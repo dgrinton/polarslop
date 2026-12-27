@@ -21,8 +21,8 @@ const BRAKE = 10; // weak: it's ice
 const REVERSE_ACCEL = 10;
 const DRAG = 0.6; // top speed = ACCEL / DRAG
 const GRIP = 1.5; // how fast sideways sliding dies out
-const TURN_RATE = 0.9;
-const TURN_RESPONSE = 10;
+const TURN_RATE = 1.5;
+const TURN_RESPONSE = 5;
 // The handbrake digs in: the car swings round fast and sheds speed whichever
 // way it is sliding. It is the only way to turn round at speed.
 const HANDBRAKE_TURN_RATE = 1.5;
@@ -39,7 +39,7 @@ export const CAR_RADIUS = 1.4;
 export const BUMPER_OFFSET = 0.85;
 export const BUMPER_RADIUS = 0.95;
 export const CAR_HEIGHT = 1.2;
-const CAR_BOUNCE = 0.6;
+const CAR_BOUNCE = 1.5;
 
 const EDGE_TIP_RATE = 1.8; // how fast a car topples over the edge
 

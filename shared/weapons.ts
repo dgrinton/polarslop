@@ -42,7 +42,7 @@ const SHELL_SPEED = 28; // forwards, on top of the car's own forward speed
 const SHELL_LOB = 14; // upwards; with the above, lands about 34 m ahead
 const SHELL_START_HEIGHT = 1.2;
 const SHELL_SINKS_AT = -12; // sea level, for shells that miss the road
-const BLAST_DAMAGE = 45; // at the centre; a direct hit does about 35
+const BLAST_DAMAGE = 200; // at the centre
 
 export const GUN_RANGE = 70; // also the length of the laser sight
 const BULLET_DAMAGE = 7;
