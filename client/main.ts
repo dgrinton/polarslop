@@ -24,6 +24,7 @@ import {
   placeStartLine,
   render,
 } from "./scene.ts";
+import { updateSound } from "./sound.ts";
 import { updateSmoke } from "./smoke.ts";
 
 let game: Prediction | null = null;
@@ -95,7 +96,6 @@ function updateViews(alpha: number) {
   updateWeapons(game, alpha);
   updateMarker(game, alpha);
   updateReticles(game, alpha);
-  game?.takeEffects().forEach(showEffect);
 }
 
 setInterval(() => updateStatus(game, serverFull), 250);
@@ -116,6 +116,8 @@ function frame(now: number) {
   const alpha = accumulator / DT;
   game?.smooth(dt);
   updateViews(alpha);
+  const effects = game?.takeEffects() ?? [];
+  effects.forEach(showEffect);
   updateEffects(dt);
   updateSmoke(game, alpha, dt);
   if (game) {
@@ -123,6 +125,7 @@ function frame(now: number) {
     // Once the camera has seen who jumped, forget it.
     game.teleported.clear();
   }
+  updateSound(game, effects, alpha);
   updateHud(game, round, alpha);
   render();
   requestAnimationFrame(frame);

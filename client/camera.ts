@@ -6,6 +6,7 @@ import type { Car } from "../shared/sim.ts";
 import { centreline } from "../shared/track.ts";
 import { isAlive, MAX_IN_VIEW, type Racer } from "../shared/world.ts";
 import { frame, type Point } from "./framing.ts";
+import type { Place } from "./synth.ts";
 import type { Prediction } from "./prediction.ts";
 import { camera, moveSun } from "./scene.ts";
 
@@ -150,5 +151,24 @@ export function offScreen(car: Point & Pick<Car, "heading">) {
   return {
     across: Math.max(0.05, Math.min(0.95, across)),
     facing: heading - car.heading,
+  };
+}
+
+/** Sounds are at full volume up to this far from the camera. */
+const FULL_VOLUME_DISTANCE = 18;
+/** Pans a little wider than the true angle, for effect. */
+const PAN_WIDTH = 1.4;
+
+/** How something sounds from the camera. It may be behind us. */
+export function heardFrom(point: Point): Place {
+  if (heading === null || !position) return { pan: 0, volume: 0 };
+  const dx = point.x - position.x;
+  const dz = point.z - position.z;
+  const distance = Math.hypot(dx, point.y - position.y, dz);
+  const right = dz * Math.sin(heading) - dx * Math.cos(heading);
+  const pan = PAN_WIDTH * right / Math.max(1, distance);
+  return {
+    pan: Math.max(-1, Math.min(1, pan)),
+    volume: Math.min(1, FULL_VOLUME_DISTANCE / distance),
   };
 }
