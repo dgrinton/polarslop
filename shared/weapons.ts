@@ -21,13 +21,13 @@ import {
 
 /** ammo: shots, or ticks of fuel. reload: ticks between shots. */
 export const WEAPONS = {
-  mortar: { ammo: 1, reload: 60 },
+  mortar: { ammo: 1, reload: 0 },
   machinegun: { ammo: 30, reload: 5 },
   flamethrower: { ammo: 100, reload: 0 },
-  oil: { ammo: 1, reload: 45 },
-  flashbang: { ammo: 1, reload: 120 },
-  shotgun: { ammo: 2, reload: 50 },
-  mine: { ammo: 1, reload: 60 },
+  oil: { ammo: 1, reload: 0 },
+  flashbang: { ammo: 1, reload: 0 },
+  shotgun: { ammo: 3, reload: 20 },
+  mine: { ammo: 1, reload: 0 },
 } as const;
 export type Weapon = keyof typeof WEAPONS;
 export const WEAPON_NAMES = Object.keys(WEAPONS) as Weapon[];
@@ -45,12 +45,12 @@ const SHELL_SINKS_AT = -12; // sea level, for shells that miss the road
 const BLAST_DAMAGE = 45; // at the centre; a direct hit does about 35
 
 export const GUN_RANGE = 70; // also the length of the laser sight
-const BULLET_DAMAGE = 3;
+const BULLET_DAMAGE = 7;
 const BULLET_PUSH = 0.5;
 const BULLET_SPREAD = 0.015; // radians either side
 
 export const FLAME_RANGE = 9;
-const FLAME_DAMAGE = 0.7; // per tick
+const FLAME_DAMAGE = 2; // per tick
 const FLAME_WIDENING = 0.3;
 
 export const SLICK_RADIUS = 2.5;
