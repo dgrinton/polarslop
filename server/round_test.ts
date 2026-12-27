@@ -1,9 +1,15 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Prediction } from "../client/prediction.ts";
 import { encode } from "../shared/protocol.ts";
-import { LAUNCH_DELAY, LOCK_TICKS } from "../shared/missiles.ts";
-import { IDLE, type Input, TOP_SPEED } from "../shared/sim.ts";
 import {
+  LAUNCH_DELAY,
+  LEVEL_DISTANCE,
+  LOCK_RADIUS,
+  LOCK_TICKS,
+} from "../shared/missiles.ts";
+import { IDLE, type Input, isOut, TOP_SPEED } from "../shared/sim.ts";
+import {
+  aimGun,
   castRay,
   giveWeapon,
   GUN_RANGE,
@@ -20,6 +26,7 @@ import {
   MAX_HEALTH,
 } from "../shared/world.ts";
 import {
+  ALL_WALLS,
   centreline,
   distanceToHairpin,
   gridSlot,
@@ -589,7 +596,7 @@ Deno.test("a missile needs the reticle held on a car for a while", () => {
     game.tick();
   }
   assertEquals([ghost.lock, game.world.missiles.length], [LOCK_TICKS - 1, 0]);
-  aim(0.2, fire);
+  aim(LOCK_RADIUS + 0.05, fire);
   game.tick();
   assertEquals([ghost.target, ghost.lock], [null, 0]);
   for (let i = 0; i < LOCK_TICKS; i++) {
@@ -619,7 +626,10 @@ Deno.test("a missile chases its target along the straight and hits it", () => {
 });
 
 Deno.test("a missile hits cars close behind its target, but clears others", () => {
-  for (const [gap, isHit] of [[5, true], [12, false], [25, false]] as const) {
+  const clear = LEVEL_DISTANCE + 8;
+  for (
+    const [gap, isHit] of [[5, true], [clear, false], [25, false]] as const
+  ) {
     const h = haunted(110, 3);
     const { game, target, other } = h;
     place(other, 110 - gap);
@@ -1028,4 +1038,130 @@ Deno.test("flamethrowers set oil alight, which then burns away sooner", () => {
   assertEquals(game.world.slicks.map((s) => s.burning), [true, false, false]);
   run(game, 240);
   assertEquals(game.world.slicks.map((s) => s.id), [2, 3]);
+});
+
+Deno.test("walls change each round, but not during one", () => {
+  const { game } = startedRound(2, 1);
+  const seen = new Set<number>();
+  for (let i = 0; i < 20; i++) {
+    game.receive(game.players[0], { type: "reset" });
+    game.tick();
+    const { walls } = game.world;
+    seen.add(walls);
+    run(game, 30);
+    assertEquals(game.world.walls, walls);
+  }
+  assert(seen.size > 15, `${seen.size} different`);
+  // Every wall is sometimes there and sometimes not.
+  let ever = 0, always = ALL_WALLS;
+  for (const walls of seen) [ever, always] = [ever | walls, always & walls];
+  assertEquals([ever, always], [ALL_WALLS, 0]);
+});
+
+Deno.test("without a wall, cars go over the edge and bullets go on", () => {
+  const attempt = (walls: number) => {
+    const { game, shooter, target } = duel("machinegun");
+    game.world.walls = walls;
+    target.car.z = -60;
+    // Facing out of the end of the yard.
+    Object.assign(shooter.car, { x: -5, z: STRAIGHT_HALF + 10, heading: 0 });
+    const { distance } = castRay(game.world, shooter);
+    shooter.car.vz = 20;
+    let out = false;
+    for (let i = 0; i < 150; i++) {
+      game.tick();
+      out ||= isOut(shooter.car);
+    }
+    return { distance, out };
+  };
+  assertAlmostEquals(attempt(ALL_WALLS).distance, 15, 0.01);
+  assertEquals(attempt(ALL_WALLS).out, false);
+  assertEquals(attempt(0), { distance: GUN_RANGE, out: true });
+});
+
+Deno.test("machineguns turn a little to aim at cars", () => {
+  const { game, shooter, target } = duel("machinegun");
+  const degrees = () => {
+    const { heading } = shooter.car;
+    return (aimGun(game.world, shooter) - heading) * 180 / Math.PI;
+  };
+  const at = (angle: number) => {
+    const turn = angle * Math.PI / 180;
+    target.car.x = shooter.car.x + Math.sin(turn) * 50;
+    target.car.z = shooter.car.z + Math.cos(turn) * 50;
+  };
+  for (const angle of [-3, 0, 3]) {
+    at(angle);
+    assertAlmostEquals(degrees(), angle, 1e-6);
+  }
+  at(6);
+  assertEquals(degrees(), 0, "too far to the side");
+
+  // It's enough to hit someone the gun would otherwise miss.
+  at(3);
+  assertEquals(castRay(game.world, shooter).target, null);
+  press(game, shooter, fire);
+  run(game, 5);
+  assert(target.health < MAX_HEALTH);
+  target.health = 0;
+  assertEquals(degrees(), 0, "not at wrecks");
+});
+
+Deno.test("machineguns aim at mines they can reach, but not through walls", () => {
+  const { game, shooter, target } = duel("machinegun");
+  target.car.z = -60;
+  const angleTo = (away: number, arming = 0) => {
+    const turn = 3 * Math.PI / 180;
+    const x = shooter.car.x + Math.sin(turn) * away;
+    const z = shooter.car.z + Math.cos(turn) * away;
+    game.world.mines = [{ id: 1, x, z, arming }];
+    return (aimGun(game.world, shooter) - shooter.car.heading) * 180 / Math.PI;
+  };
+  assertAlmostEquals(angleTo(GUN_RANGE), 3, 1e-6);
+  assertEquals(angleTo(GUN_RANGE / 2), 0);
+  assertEquals(angleTo(GUN_RANGE, 10), 0);
+  angleTo(GUN_RANGE);
+  press(game, shooter, fire);
+  run(game, 10);
+  assertEquals(game.world.mines.length, 0);
+
+  // Aiming across the gap, at a car behind the inner wall.
+  const from = { x: 0, y: 0, z: STRAIGHT_HALF - 20, heading: 0 };
+  Object.assign(target.car, { x: 1, z: STRAIGHT_HALF + 5 });
+  game.world.walls = ALL_WALLS;
+  assertEquals(aimGun(game.world, shooter, from), 0);
+  game.world.walls = 0;
+  assert(aimGun(game.world, shooter, from) > 0);
+});
+
+Deno.test("a flashbang stops missiles following anyone while it lasts", () => {
+  // Whether it turns towards a car that moves aside.
+  const chase = (flash: boolean) => {
+    const h = haunted(110);
+    launch(h);
+    const { game, target } = h;
+    const [missile] = game.world.missiles;
+    if (flash) {
+      arm(target, "flashbang");
+      press(game, target, fire);
+      game.tick();
+      press(game, target, IDLE);
+      assert(missile.blind > 100);
+    }
+    target.car.x += 4;
+    const { heading, y } = missile;
+    run(game, 20);
+    return { game, missile, turned: missile.heading !== heading, y };
+  };
+  assert(chase(false).turned);
+  const { game, missile, turned, y } = chase(true);
+  assert(!turned);
+  assertEquals(missile.y, y, "it keeps its height");
+
+  // Then it finds them again.
+  assertEquals(game.world.missiles, [missile]);
+  missile.blind = 1;
+  const { heading } = missile;
+  run(game, 5);
+  assert(missile.heading !== heading);
 });

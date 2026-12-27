@@ -69,7 +69,8 @@ function banner(game: Prediction, round: Round) {
     return String(Math.ceil(world.locked / COUNT_TICKS));
   }
   if (me && !isAlive(me)) return "";
-  const coming = world.missiles.some((m) => m.target === game.id) ||
+  const coming =
+    world.missiles.some((m) => m.target === game.id && m.blind === 0) ||
     world.racers.some((r) => r.launching > 0 && r.target === game.id);
   if (coming) return MISSILE;
   if (me && behindLeader(world, me) > MAX_IN_VIEW) {

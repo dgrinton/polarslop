@@ -2,9 +2,11 @@
 import type { ClientMessage, Round, Snapshot } from "../shared/protocol.ts";
 import { IDLE, type Input, spawnCar, SUNK_Y } from "../shared/sim.ts";
 import {
+  ALL_WALLS,
   MAX_PLAYERS,
   nearestStart,
   progressAt,
+  randomWalls,
   STARTS,
 } from "../shared/track.ts";
 import { explode, nextShotId } from "../shared/weapons.ts";
@@ -54,6 +56,8 @@ interface Options {
   /** Rounds need this many cars, at least one of them driven by a person. */
   minPlayers?: number;
   pickups?: boolean;
+  /** Put up a random selection of the walls each round, instead of them all. */
+  changeWalls?: boolean;
   random?: () => number;
   /** Let players use the controls that are meant for testing. */
   debug?: boolean;
@@ -66,6 +70,7 @@ export class Game {
     slicks: [],
     mines: [],
     missiles: [],
+    walls: ALL_WALLS,
     locked: 0,
   };
   round: Round = { phase: "waiting", winner: null };
@@ -81,15 +86,22 @@ export class Game {
   #effects: Effect[] = [];
   readonly debug: boolean;
   readonly #minPlayers: number;
+  readonly #changeWalls: boolean;
   readonly #random: () => number;
   readonly #pickups: Pickups | null;
 
   constructor(
-    { minPlayers = 2, pickups = true, random = Math.random, debug = false }:
-      Options = {},
+    {
+      minPlayers = 2,
+      pickups = true,
+      changeWalls = true,
+      random = Math.random,
+      debug = false,
+    }: Options = {},
   ) {
     this.debug = debug;
     this.#minPlayers = minPlayers;
+    this.#changeWalls = changeWalls;
     this.#random = random;
     this.#pickups = pickups ? new Pickups(random) : null;
   }
@@ -285,6 +297,7 @@ export class Game {
   #startRound() {
     this.round = { phase: "playing", winner: null };
     this.#lineUp();
+    if (this.#changeWalls) this.world.walls = randomWalls(this.#random);
     this.world.locked = COUNTDOWN_TICKS;
   }
 

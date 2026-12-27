@@ -19,9 +19,9 @@ import {
 } from "./world.ts";
 
 /** The size of the reticle, which must be over a car, in half screen heights. */
-export const LOCK_RADIUS = 0.15;
+export const LOCK_RADIUS = 0.30;
 /** And for how long. */
-export const LOCK_TICKS = 1.5 * 60;
+export const LOCK_TICKS = 1.3 * 60;
 
 /** Between firing and the launch. */
 export const LAUNCH_DELAY = 1 * 60;
@@ -34,7 +34,7 @@ const LAUNCH_CLEARANCE = 25;
  * level this close to it. So they pass over any car that's well behind it.
  */
 const GLIDE_SLOPE = 0.3;
-const LEVEL_DISTANCE = 4;
+export const LEVEL_DISTANCE = 8;
 /** The fastest they lose height, in metres per second. */
 const SINK_SPEED = 15;
 /**
@@ -123,6 +123,7 @@ function launch(world: World, racer: Racer, target: Racer) {
     z: zAt(along),
     heading: flip > 0 ? 0 : Math.PI,
     fuse: FUSE_TICKS,
+    blind: 0,
   });
 }
 
@@ -144,7 +145,9 @@ export function stepMissiles(world: World, effects: Effect[]) {
 
 /** Advance a missile by one tick. Returns whether it goes off. */
 function stepMissile(missile: Missile, world: World) {
-  const car = targetOf(missile, world);
+  const blind = missile.blind > 0;
+  if (blind) missile.blind--;
+  const car = blind ? undefined : targetOf(missile, world);
   const step = speedOf(missile, car) * DT;
   const along = missile.z * Math.sign(Math.cos(missile.heading)) +
     STRAIGHT_HALF;
@@ -154,6 +157,20 @@ function stepMissile(missile: Missile, world: World) {
     if (car) sinkTo(missile, heightAt(distanceTo(missile, car)));
     return false;
   }
+  // When blinded, fly straight on, and level.
+  if (!blind) steer(missile, step, car);
+
+  const dx = Math.sin(missile.heading) * step;
+  const dz = Math.cos(missile.heading) * step;
+  const wall = wallAlong(world.walls, missile.x, missile.z, dx, dz);
+  missile.x += dx * Math.min(1, wall);
+  missile.z += dz * Math.min(1, wall);
+  return wall <= 1 || --missile.fuse <= 0 ||
+    !isOverRoad(missile.x, missile.z) ||
+    world.racers.some(({ car }) => !isOut(car) && touchesCar(missile, car));
+}
+
+function steer(missile: Missile, step: number, car?: Car) {
   // Without a target in sight, follow the track, and come down to crash.
   const seen = car && isInSight(missile, car) ? car : null;
   sinkTo(missile, seen ? heightAt(distanceTo(missile, seen)) : MUZZLE_HEIGHT);
@@ -164,15 +181,6 @@ function stepMissile(missile: Missile, world: World) {
   const error = Math.atan2(Math.sin(turn), Math.cos(turn));
   const most = step / TURNING_CIRCLE;
   missile.heading += Math.max(-most, Math.min(most, error));
-
-  const dx = Math.sin(missile.heading) * step;
-  const dz = Math.cos(missile.heading) * step;
-  const wall = wallAlong(missile.x, missile.z, dx, dz);
-  missile.x += dx * Math.min(1, wall);
-  missile.z += dz * Math.min(1, wall);
-  return wall <= 1 || --missile.fuse <= 0 ||
-    !isOverRoad(missile.x, missile.z) ||
-    world.racers.some(({ car }) => !isOut(car) && touchesCar(missile, car));
 }
 
 function sinkTo(missile: Missile, height: number) {

@@ -25,6 +25,7 @@ import {
   createCarView,
   placeStartLine,
   render,
+  showWalls,
 } from "./scene.ts";
 import { updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
@@ -51,6 +52,7 @@ const send = connect((message) => {
     round = message.round;
     pickups = message.pickups;
     placeStartLine(message.start);
+    showWalls(message.world.walls);
   }
 }, () => {
   game = null;

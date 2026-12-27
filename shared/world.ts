@@ -5,7 +5,7 @@
  */
 import { type Car, collide, IDLE, type Input, isOut, stepCar } from "./sim.ts";
 import { stepMissiles, stepTargeting } from "./missiles.ts";
-import { LAP_LENGTH, progressAt } from "./track.ts";
+import { LAP_LENGTH, progressAt, type Standing } from "./track.ts";
 import {
   fireWeapon,
   stepMines,
@@ -90,6 +90,8 @@ export interface Missile {
   heading: number;
   /** Ticks left before it goes off by itself. */
   fuse: number;
+  /** Ticks left of being blinded by a flashbang, and so not following. */
+  blind: number;
 }
 
 export interface Mine {
@@ -126,6 +128,8 @@ export interface World<R extends Racer = Racer> {
   slicks: Slick[];
   mines: Mine[];
   missiles: Missile[];
+  /** Which walls are standing. Changes every round. */
+  walls: Standing;
   /** Ticks left of the countdown, during which nobody can drive or shoot. */
   locked: number;
 }
@@ -180,7 +184,7 @@ export function stepWorld(world: World): Effect[] {
     const power = 1 + CATCH_UP_BOOST * Math.min(1, behind[i] / MAX_BEHIND) +
       (r.boost > 0 ? BOOST_POWER : 0);
     if (r.boost > 0) r.boost--;
-    stepCar(r.car, input, r.oiled > 0, power);
+    stepCar(r.car, input, r.oiled > 0, power, world.walls);
     if (r.reload > 0) r.reload--;
     else if (input.fire) fireWeapon(world, r, effects);
   }

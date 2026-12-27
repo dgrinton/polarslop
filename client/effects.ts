@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { isAirborne } from "../shared/sim.ts";
 import {
+  aimGun,
   castRay,
   FLAME_RANGE,
   isFlaming,
@@ -240,19 +241,21 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
   for (const racer of game?.racers ?? []) {
     const { id, weapon, car } = racer;
     const { x, y, z, heading } = game!.pose(id, alpha);
-    const beam = (offset: number, length: number): Beam => ({
+    const beam = (offset: number, length: number, way = heading): Beam => ({
       id,
-      x: x + Math.sin(heading) * offset,
+      x: x + Math.sin(way) * offset,
       y: y + MUZZLE_HEIGHT,
-      z: z + Math.cos(heading) * offset,
-      heading,
+      z: z + Math.cos(way) * offset,
+      heading: way,
       length,
     });
     if (
       weapon === "machinegun" && isAlive(racer) && !isAirborne(car)
     ) {
-      const { distance } = castRay(game!.world, racer, { x, y, z, heading });
-      lasers.push(beam(NOSE, Math.max(0.01, distance - NOSE)));
+      const { world } = game!;
+      const way = aimGun(world, racer, { x, y, z, heading });
+      const { distance } = castRay(world, racer, { x, y, z, heading: way });
+      lasers.push(beam(NOSE, Math.max(0.01, distance - NOSE), way));
     }
     if (isFlaming(game!.world, racer)) flames.push(beam(-NOSE, FLAME_RANGE));
     if (racer.boost > 0) boosts.push(beam(-NOSE, BOOST_FLAME));

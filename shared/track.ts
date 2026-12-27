@@ -76,6 +76,17 @@ export const ROAD: readonly Rect[] = [
 
 export const WALLS: readonly Segment[] = atBothEnds(YARD_WALLS);
 
+/** Which of the WALLS are standing, as one bit for each. */
+export type Standing = number;
+export const ALL_WALLS: Standing = 2 ** WALLS.length - 1;
+
+export const isStanding = (walls: Standing, index: number) =>
+  (walls >> index & 1) === 1;
+
+/** Each wall has an even chance of standing. */
+export const randomWalls = (random: () => number): Standing =>
+  WALLS.reduce((walls, _, i) => random() < 0.5 ? walls | 1 << i : walls, 0);
+
 /** The nearest point of the road surface. */
 export function nearestRoad(x: number, z: number) {
   let best = { x, z, distance: Infinity };
@@ -106,9 +117,16 @@ export function nearestOnWall(wall: Segment, x: number, z: number) {
  * How far something gets along a move of (dx, dz) before crossing a wall, as
  * a fraction of the move. Infinity if it doesn't.
  */
-export function wallAlong(x: number, z: number, dx: number, dz: number) {
+export function wallAlong(
+  walls: Standing,
+  x: number,
+  z: number,
+  dx: number,
+  dz: number,
+) {
   let nearest = Infinity;
-  for (const w of WALLS) {
+  for (const [i, w] of WALLS.entries()) {
+    if (!isStanding(walls, i)) continue;
     const ex = w.x2 - w.x1;
     const ez = w.z2 - w.z1;
     const ax = w.x1 - x;

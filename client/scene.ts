@@ -4,10 +4,13 @@ import type { Weapon } from "../shared/weapons.ts";
 import type { Pose } from "./prediction.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 import {
+  ALL_WALLS,
   centreline,
   isOverRoad,
+  isStanding,
   ROAD,
   type Segment,
+  type Standing,
   STARTS,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
@@ -76,6 +79,8 @@ function mesh(geo: THREE.BufferGeometry, color: number, shadow = true) {
 const SEA_LEVEL = -12;
 const SLAB_THICKNESS = 1.5;
 const WALL_THICKNESS = 0.6;
+/** Width of the paint along open edges. */
+const EDGE_LINE = 0.4;
 
 function box(
   size: [number, number, number],
@@ -91,7 +96,10 @@ function box(
   return m;
 }
 
-/** A wall standing just outside the road, with a painted top. */
+/**
+ * A wall standing just outside the road, with a painted top. Also the line to
+ * paint along the edge when it isn't there.
+ */
 function buildWall({ x1, z1, x2, z2 }: Segment) {
   const length = Math.hypot(x2 - x1, z2 - z1);
   const dx = (x2 - x1) / length;
@@ -115,8 +123,24 @@ function buildWall({ x1, z1, x2, z2 }: Segment) {
   const long = Math.abs(dz) * (length + before + after) + Math.abs(dx) * t;
   const top = 0.15;
   const height = WALL_HEIGHT - top + SLAB_THICKNESS;
-  box([wide, height, long], 0xf2f4f5, x, height / 2 - SLAB_THICKNESS, z);
-  box([wide, top, long], 0xe0483e, x, WALL_HEIGHT - top / 2, z);
+  const wall = new THREE.Group().add(
+    box([wide, height, long], 0xf2f4f5, x, height / 2 - SLAB_THICKNESS, z),
+    box([wide, top, long], 0xe0483e, x, WALL_HEIGHT - top / 2, z),
+  );
+  const line = box(
+    [
+      Math.abs(dx) * length + Math.abs(dz) * EDGE_LINE,
+      0.02,
+      Math.abs(dz) * length + Math.abs(dx) * EDGE_LINE,
+    ],
+    0xe0483e,
+    midX - dz * out * EDGE_LINE / 2,
+    0.01,
+    midZ + dx * out * EDGE_LINE / 2,
+    false,
+  );
+  scene.add(wall);
+  return { wall, line };
 }
 
 function buildTrack() {
@@ -136,14 +160,13 @@ function buildTrack() {
     );
     slab.material.roughness = 0.6;
   }
-  WALLS.forEach(buildWall);
 
   const w = TRACK_HALF_WIDTH;
   // Painted edge lines: past these there is nothing.
   for (const side of [-1, 1]) {
     for (const edge of [-w + 0.2, w - 0.2]) {
       const x = side * TURN_RADIUS + edge;
-      box([0.4, 0.02, STRAIGHT_HALF * 2], 0xe0483e, x, 0.01, 0, false);
+      box([EDGE_LINE, 0.02, STRAIGHT_HALF * 2], 0xe0483e, x, 0.01, 0, false);
     }
   }
 
@@ -172,6 +195,16 @@ function buildTrack() {
   }
 }
 buildTrack();
+
+const walls = WALLS.map(buildWall);
+
+export function showWalls(standing: Standing) {
+  walls.forEach(({ wall, line }, i) => {
+    wall.visible = isStanding(standing, i);
+    line.visible = !wall.visible;
+  });
+}
+showWalls(ALL_WALLS);
 
 const startLine = mesh(
   new THREE.PlaneGeometry(TRACK_HALF_WIDTH * 2 - 0.8, 1).rotateX(-Math.PI / 2),

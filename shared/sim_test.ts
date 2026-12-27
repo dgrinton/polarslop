@@ -142,7 +142,7 @@ Deno.test("a blast from behind flips the car nose-first and it lands level", () 
     apex = Math.max(apex, car.y);
     assert(++ticks < 300);
   }
-  assert(apex > 2, `apex ${apex}`);
+  assert(apex > 1.5, `apex ${apex}`);
   // Nearly a full turn just before touchdown, so levelling out is invisible.
   assertAlmostEquals(lastPitch, 2 * Math.PI, 0.25);
   run(car, idle, 120);

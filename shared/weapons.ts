@@ -49,6 +49,8 @@ export const GUN_RANGE = 70; // also the length of the laser sight
 const BULLET_DAMAGE = 7;
 const BULLET_PUSH = 0.5;
 const BULLET_SPREAD = 0.015; // radians either side
+/** The gun turns this far by itself, either way, to aim at something. */
+const AUTO_AIM = 4 * Math.PI / 180;
 
 export const FLAME_RANGE = 9;
 const FLAME_DAMAGE = 1.5; // per tick
@@ -75,7 +77,10 @@ const MINE_ARMING_TICKS = 25;
 /** How far behind the car oil and mines are dropped. */
 const DROP_OFFSET = 2.5;
 
-/** Everyone sees white for a second, which then fades. */
+/**
+ * Everyone sees white for a second, which then fades. Missiles lose track of
+ * their target for all of it.
+ */
 export const BLIND_TICKS = 180;
 export const BLIND_FADE_TICKS = 120;
 
@@ -97,14 +102,16 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
   const { weapon, car } = racer;
   if (!weapon) return;
   // These need ground to lie on.
-  if ((weapon === "oil" || weapon === "mine") && !canDrop(car)) return;
+  if ((weapon === "oil" || weapon === "mine") && !canDrop(world, car)) return;
   if (weapon === "mortar") fireMortar(world, racer);
   else if (weapon === "machinegun") fireBullet(world, racer, effects);
   else if (weapon === "flamethrower") burn(world, racer);
   else if (weapon === "oil") racer.spilling = SLICK_SPOTS * SLICK_DELAY;
   else if (weapon === "mine") dropMine(world, racer);
   else if (weapon === "shotgun") fireShotgun(world, racer, effects);
-  else for (const r of world.racers) r.blind = BLIND_TICKS;
+  else {for (const r of [...world.racers, ...world.missiles]) {
+      r.blind = BLIND_TICKS;
+    }}
 
   racer.reload = WEAPONS[weapon].reload;
   if (--racer.ammo <= 0) racer.weapon = null;
@@ -127,9 +134,13 @@ function targets(world: World, shooter: Racer) {
   );
 }
 
-function isWallBetween(a: Car, b: Pick<Car, "x" | "y" | "z">) {
+function isWallBetween(
+  { walls }: World,
+  a: Car,
+  b: Pick<Car, "x" | "y" | "z">,
+) {
   return Math.min(a.y, b.y) + MUZZLE_HEIGHT < WALL_HEIGHT &&
-    wallAlong(a.x, a.z, b.x - a.x, b.z - a.z) <= 1;
+    wallAlong(walls, a.x, a.z, b.x - a.x, b.z - a.z) <= 1;
 }
 
 /** Where a straight shot from a car ends up, and what it hits, if anything. */
@@ -142,7 +153,10 @@ export function castRay(
   const dz = Math.cos(heading);
   let distance = GUN_RANGE;
   if (y + MUZZLE_HEIGHT < WALL_HEIGHT) {
-    distance *= Math.min(1, wallAlong(x, z, dx * GUN_RANGE, dz * GUN_RANGE));
+    distance *= Math.min(
+      1,
+      wallAlong(world.walls, x, z, dx * GUN_RANGE, dz * GUN_RANGE),
+    );
   }
   let target: Racer | null = null;
   for (const r of targets(world, shooter)) {
@@ -159,12 +173,47 @@ export function castRay(
   return { distance, target, x: x + dx * distance, z: z + dz * distance };
 }
 
+/**
+ * Which way a machinegun points: at the car or mine nearest to straight ahead,
+ * out of those it could hit.
+ */
+export function aimGun(
+  world: World,
+  shooter: Racer,
+  from: Pick<Car, "x" | "y" | "z" | "heading"> = shooter.car,
+) {
+  let best = from.heading;
+  let least = AUTO_AIM;
+  const consider = (
+    { x, z }: { x: number; z: number },
+    canHit: (hit: ReturnType<typeof castRay>) => boolean,
+  ) => {
+    const turn = Math.atan2(x - from.x, z - from.z) - from.heading;
+    const error = Math.atan2(Math.sin(turn), Math.cos(turn));
+    if (Math.abs(error) >= least) return;
+    const heading = from.heading + error;
+    if (!canHit(castRay(world, shooter, { ...from, heading }))) return;
+    best = heading;
+    least = Math.abs(error);
+  };
+  for (const r of world.racers) {
+    if (r !== shooter && isAlive(r)) consider(r.car, (h) => h.target === r);
+  }
+  for (const m of world.mines) {
+    // Bullets only come down to the ground at the end of their range.
+    const gap = Math.hypot(m.x - from.x, m.z - from.z) - GUN_RANGE;
+    if (m.arming > 0 || Math.abs(gap) >= MINE_TRIGGER_DISTANCE) continue;
+    consider(m, (h) => h.distance === GUN_RANGE);
+  }
+  return best;
+}
+
 function fireBullet(world: World, racer: Racer, effects: Effect[]) {
   const { car } = racer;
   const id = nextShotId(racer);
   // Scattered, but the same way on client and server.
   const spread = ((racer.shots * 7) % 11 / 5 - 1) * BULLET_SPREAD;
-  const heading = car.heading + spread;
+  const heading = aimGun(world, racer) + spread;
   const hit = castRay(world, racer, { ...car, heading });
   if (hit.target) {
     hurt(hit.target, BULLET_DAMAGE);
@@ -194,11 +243,15 @@ export function isFlaming(world: World, racer: Racer) {
 function burn(world: World, racer: Racer) {
   const { car } = racer;
   for (const target of targets(world, racer)) {
-    if (isInFlame(car, target.car, BUMPER_RADIUS)) hurt(target, FLAME_DAMAGE);
+    if (isInFlame(world, car, target.car, BUMPER_RADIUS)) {
+      hurt(target, FLAME_DAMAGE);
+    }
   }
   if (isAirborne(car)) return;
   for (const s of world.slicks) {
-    if (s.burning || !isInFlame(car, { ...s, y: 0 }, SLICK_RADIUS)) continue;
+    if (s.burning || !isInFlame(world, car, { ...s, y: 0 }, SLICK_RADIUS)) {
+      continue;
+    }
     s.burning = true;
     s.ticks = Math.min(s.ticks, SLICK_BURN_TICKS);
   }
@@ -206,6 +259,7 @@ function burn(world: World, racer: Racer) {
 
 /** Whether a flame from the back of a car reaches something this wide. */
 function isInFlame(
+  world: World,
   car: Car,
   to: Pick<Car, "x" | "y" | "z">,
   radius: number,
@@ -217,7 +271,7 @@ function isInFlame(
   const along = dx * bx + dz * bz;
   const aside = Math.abs(dx * bz - dz * bx);
   return along >= 0 && along <= FLAME_RANGE + MUZZLE_OFFSET &&
-    aside <= radius + along * FLAME_WIDENING && !isWallBetween(car, to);
+    aside <= radius + along * FLAME_WIDENING && !isWallBetween(world, car, to);
 }
 
 function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
@@ -233,7 +287,7 @@ function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
       const aside = Math.abs(dx * az - dz * ax);
       if (along < 0 || along > SHOTGUN_RANGE) continue;
       if (aside > BUMPER_RADIUS + along * SHOTGUN_WIDENING) continue;
-      if (isWallBetween(car, target.car)) break;
+      if (isWallBetween(world, car, target.car)) break;
       const strength = 1 - along / SHOTGUN_RANGE / 2;
       hurt(target, SHOTGUN_DAMAGE * strength);
       target.car.vx += ax * SHOTGUN_PUSH * strength;
@@ -258,12 +312,17 @@ function dropSpot(car: Car, aside = 0) {
 }
 
 /** Whether there's road there, with no wall in between. */
-function isWithinReach(car: Car, { x, z }: { x: number; z: number }) {
-  return isOverRoad(x, z) && wallAlong(car.x, car.z, x - car.x, z - car.z) > 1;
+function isWithinReach(
+  { walls }: World,
+  car: Car,
+  { x, z }: { x: number; z: number },
+) {
+  return isOverRoad(x, z) &&
+    wallAlong(walls, car.x, car.z, x - car.x, z - car.z) > 1;
 }
 
-function canDrop(car: Car) {
-  return !isAirborne(car) && isWithinReach(car, dropSpot(car));
+function canDrop(world: World, car: Car) {
+  return !isAirborne(car) && isWithinReach(world, car, dropSpot(car));
 }
 
 /** Leave spots in a zigzag behind a moving car, except where there's no road. */
@@ -276,7 +335,7 @@ function spillOil(world: World, racer: Racer) {
   }
   const side = spilling / SLICK_DELAY % 2 === 0 ? 1 : -1;
   const spot = dropSpot(car, side * SLICK_ASIDE);
-  if (!isWithinReach(car, spot)) return;
+  if (!isWithinReach(world, car, spot)) return;
   world.slicks.push({
     id: nextShotId(racer),
     ...spot,
@@ -364,7 +423,7 @@ function fireMortar(world: World, racer: Racer) {
 }
 
 export function stepShells(world: World, effects: Effect[]) {
-  const exploding = world.shells.filter((s) => stepShell(s, world.racers));
+  const exploding = world.shells.filter((s) => stepShell(s, world));
   world.shells = world.shells.filter((s) => !exploding.includes(s));
   for (const s of exploding) {
     effects.push(explode(world, s));
@@ -373,14 +432,14 @@ export function stepShells(world: World, effects: Effect[]) {
 }
 
 /** Advance a shell by one tick. Returns whether it goes off. */
-function stepShell(shell: Shell, racers: Racer[]) {
+function stepShell(shell: Shell, { racers, walls }: World) {
   const wasAbove = shell.y > 0;
   shell.vy -= GRAVITY * DT;
   shell.y += shell.vy * DT;
   const dx = shell.vx * DT;
   const dz = shell.vz * DT;
   const wall = shell.y > 0 && shell.y < WALL_HEIGHT
-    ? wallAlong(shell.x, shell.z, dx, dz)
+    ? wallAlong(walls, shell.x, shell.z, dx, dz)
     : Infinity;
   shell.x += dx * Math.min(1, wall);
   shell.z += dz * Math.min(1, wall);

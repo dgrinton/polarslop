@@ -5,10 +5,13 @@
  * Axes: y is up. Heading 0 faces +z and increases to the left.
  */
 import {
+  ALL_WALLS,
   gridSlot,
   isOverRoad,
+  isStanding,
   nearestOnWall,
   nearestRoad,
+  type Standing,
   STRAIGHT_HALF,
   WALL_HEIGHT,
   WALLS,
@@ -43,7 +46,7 @@ const CAR_BOUNCE = 1.5;
 
 const EDGE_TIP_RATE = 1.8; // how fast a car topples over the edge
 
-const BLAST_RADIUS = 9;
+const BLAST_RADIUS = 6;
 const BLAST_UP = 15;
 const BLAST_OUT = 14;
 
@@ -167,7 +170,13 @@ export function collide(a: Car, b: Car) {
  * Advance one car by one tick, in place. Boost multiplies engine power, and so
  * top speed too.
  */
-export function stepCar(car: Car, input: Input, oiled = false, boost = 1) {
+export function stepCar(
+  car: Car,
+  input: Input,
+  oiled = false,
+  boost = 1,
+  walls = ALL_WALLS,
+) {
   if (!isAirborne(car) && !isOverRoad(car.x, car.z)) tipOverEdge(car);
   else if (isAirborne(car)) fly(car);
   else drive(car, input, oiled, boost);
@@ -175,7 +184,7 @@ export function stepCar(car: Car, input: Input, oiled = false, boost = 1) {
   car.heading += car.yawRate * DT;
   car.x += car.vx * DT;
   car.z += car.vz * DT;
-  hitWalls(car);
+  hitWalls(car, walls);
 }
 
 function drive(car: Car, input: Input, oiled: boolean, boost: number) {
@@ -249,9 +258,10 @@ function fly(car: Car) {
 }
 
 /** Cars bounce off walls, but can fly over them. */
-function hitWalls(car: Car) {
+function hitWalls(car: Car, walls: Standing) {
   if (isOut(car) || car.y > WALL_HEIGHT) return;
-  for (const wall of WALLS) {
+  for (const [i, wall] of WALLS.entries()) {
+    if (!isStanding(walls, i)) continue;
     const near = nearestOnWall(wall, car.x, car.z);
     const distance = Math.hypot(near.x - car.x, near.z - car.z);
     if (distance >= CAR_RADIUS || distance === 0) continue;

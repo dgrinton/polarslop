@@ -113,10 +113,10 @@ export function updateReticles(game: Prediction | null, alpha: number) {
   }
 }
 
-/** Cars with a missile after them, or about to be launched at them. */
+/** Cars with a missile following them, or about to be launched at them. */
 function targeted({ world }: Prediction) {
   const ids = new Set([
-    ...world.missiles.map((m) => m.target),
+    ...world.missiles.filter((m) => m.blind === 0).map((m) => m.target),
     ...world.racers.filter((r) => r.launching > 0).map((r) => r.target),
   ]);
   return world.racers.filter((r) => ids.has(r.id) && isAlive(r))
