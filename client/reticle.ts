@@ -67,21 +67,61 @@ function nearestCar(game: Prediction, alpha: number): Aim | null {
 }
 
 const container = document.getElementById("reticles")!;
-const views = new Map<number, SVGSVGElement>();
+const views = new Map<string, SVGSVGElement>();
+
+/** Four corners, turning round a car that a missile is after. */
+const TARGETED = `<g><path d="M-0.9 -0.45V-0.9H-0.45M0.45 -0.9H0.9V-0.45
+  M0.9 0.45V0.9H0.45M-0.45 0.9H-0.9V0.45" /></g>`;
+const TARGETED_SPIN = 90; // degrees per second
+const AIMING = `<circle r="1" /><circle />
+  <path d="M0 -1.3V-0.75M0 1.3V0.75M-1.3 0H-0.75M1.3 0H0.75" />`;
 
 export function updateReticles(game: Prediction | null, alpha: number) {
-  const shown = new Set<number>();
+  const shown = new Set<string>();
+  const show = (key: string, shape: string, place: Place) => {
+    shown.add(key);
+    return viewAt(key, shape, place);
+  };
+
   for (const r of game?.racers ?? []) {
     const place = placeOf(game!, r, alpha);
     if (!place) continue;
-    shown.add(r.id);
-    draw(r, place);
+    const view = show(`aim${r.id}`, AIMING, place);
+    const progress = r.lock / LOCK_TICKS;
+    view.style.stroke = progress >= 1 ? LOCKED_COLOR : cssColor(r.id);
+    // Closes in on the outer ring while locking on.
+    view.children[1].setAttribute("r", String(progress));
   }
-  for (const [id, view] of views) {
-    if (shown.has(id)) continue;
+  for (const id of game ? targeted(game) : []) {
+    const place = carOnScreen(game!, id, alpha);
+    if (!place) continue;
+    const view = show(`targeted${id}`, TARGETED, place);
+    view.style.stroke = LOCKED_COLOR;
+    const angle = performance.now() / 1000 * TARGETED_SPIN % 360;
+    view.children[0].setAttribute("transform", `rotate(${angle})`);
+  }
+
+  for (const [key, view] of views) {
+    if (shown.has(key)) continue;
     view.remove();
-    views.delete(id);
+    views.delete(key);
   }
+}
+
+/** Cars with a missile after them, or about to be launched at them. */
+function targeted({ world }: Prediction) {
+  const ids = new Set([
+    ...world.missiles.map((m) => m.target),
+    ...world.racers.filter((r) => r.launching > 0).map((r) => r.target),
+  ]);
+  return world.racers.filter((r) => ids.has(r.id) && isAlive(r))
+    .map((r) => r.id);
+}
+
+/** In half screen heights from the middle. */
+interface Place {
+  right: number;
+  up: number;
 }
 
 function placeOf(game: Prediction, r: Racer, alpha: number) {
@@ -95,26 +135,19 @@ function placeOf(game: Prediction, r: Racer, alpha: number) {
     : null;
 }
 
-function draw(r: Racer, { right, up }: { right: number; up: number }) {
-  let view = views.get(r.id);
+function viewAt(key: string, shape: string, { right, up }: Place) {
+  let view = views.get(key);
   if (!view) {
     container.insertAdjacentHTML(
       "beforeend",
-      `<svg viewBox="-1 -1 2 2" fill="none" stroke-width="0.09">
-        <circle r="1" />
-        <circle />
-        <path d="M0 -1.3V-0.75M0 1.3V0.75M-1.3 0H-0.75M1.3 0H0.75" />
-      </svg>`,
+      `<svg viewBox="-1 -1 2 2" fill="none" stroke-width="0.09">${shape}</svg>`,
     );
     view = container.lastElementChild as SVGSVGElement;
     // The view is this many half screen heights across.
     view.style.width = view.style.height = `${LOCK_RADIUS * 100}vh`;
-    views.set(r.id, view);
+    views.set(key, view);
   }
-  const progress = r.lock / LOCK_TICKS;
   view.style.left = `calc(50vw + ${right * 50}vh)`;
   view.style.top = `${50 - up * 50}vh`;
-  view.style.stroke = progress >= 1 ? LOCKED_COLOR : cssColor(r.id);
-  // Closes in on the outer ring while locking on.
-  view.children[1].setAttribute("r", String(progress));
+  return view;
 }

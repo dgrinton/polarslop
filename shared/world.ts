@@ -27,7 +27,7 @@ const CATCH_UP_BOOST = 0.1;
 /** Nobody covers this much of a lap in one tick without cutting across. */
 const SHORTCUT = 10;
 
-/** A car and whoever is driving it. The id is also the grid slot, from 0. */
+/** A car and whoever is driving it. The id also decides its colour. */
 export interface Racer {
   id: number;
   car: Car;
@@ -48,7 +48,7 @@ export interface Racer {
   /** When knocked out: the car being aimed at, and for how many ticks. */
   target: number | null;
   lock: number;
-  /** Ticks until their missile launches, once fired. */
+  /** Ticks until their missile launches, once fired. Held at 1 for turns. */
   launching: number;
   /** Rounds won. */
   wins: number;

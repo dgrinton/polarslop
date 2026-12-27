@@ -1,5 +1,4 @@
 /** The authoritative game. Knows nothing about sockets or clocks. */
-import { launch } from "../shared/missiles.ts";
 import type { ClientMessage, Round, Snapshot } from "../shared/protocol.ts";
 import { IDLE, type Input, spawnCar, SUNK_Y } from "../shared/sim.ts";
 import {
@@ -43,6 +42,8 @@ export interface Player extends Racer {
   starved: number;
   shortestQueue: number;
   deadTicks: number;
+  /** Place on the starting grid, from 0. Drawn at random for each round. */
+  slot: number;
   wantsKill: boolean;
   wantsBoom: boolean;
   /** Drives instead of the network, if set. */
@@ -101,9 +102,12 @@ export class Game {
     let id = 0;
     while (this.players.some((p) => p.id === id)) id++;
     if (id >= MAX_PLAYERS) return null;
+    let slot = 0;
+    while (this.players.some((p) => p.slot === slot)) slot++;
     const player: Player = {
       id,
-      car: spawnCar(id, this.start),
+      slot,
+      car: spawnCar(slot, this.start),
       input: { ...IDLE },
       health: MAX_HEALTH,
       weapon: null,
@@ -152,7 +156,9 @@ export class Game {
     else if (message.type === "kill") player.wantsKill = true;
     else if (message.type === "missile") {
       if (isAlive(player) && this.world.locked === 0) {
-        launch(this.world, player, player);
+        // As if they had fired at themselves, with the countdown nearly done.
+        player.target = player.id;
+        player.launching = 1;
       }
     } else if (message.type === "boom") player.wantsBoom = true;
     else if (message.seq > player.received) {
@@ -207,7 +213,17 @@ export class Game {
     });
     this.#pickups?.reset();
     this.#testing = false;
+    this.#drawSlots();
     for (const p of this.players) this.#respawn(p);
+  }
+
+  /** Give out the front places on the grid in a random order. */
+  #drawSlots() {
+    const slots = this.players.map((_, i) => i);
+    for (const p of this.players) {
+      const pick = Math.floor(this.#random() * slots.length);
+      [p.slot] = slots.splice(pick, 1);
+    }
   }
 
   #updateRound() {
@@ -274,7 +290,7 @@ export class Game {
   }
 
   #respawn(p: Player) {
-    p.car = spawnCar(p.id, this.start);
+    p.car = spawnCar(p.slot, this.start);
     const { x, z } = p.car;
     const clear = (hazard: { x: number; z: number }) =>
       Math.hypot(hazard.x - x, hazard.z - z) > CLEAR_AROUND_START;

@@ -79,6 +79,7 @@ function banner(game: Prediction, round: Round) {
 /** What a knocked-out player should do next. */
 function aimingHint({ world }: Prediction, me: Racer) {
   if (world.missiles.some((m) => m.owner === me.id)) return "Missile away!";
+  if (me.launching === 1) return "Waiting for a straight…";
   if (me.launching > 0) return `Launching in ${Math.ceil(me.launching / 60)}…`;
   if (me.lock >= LOCK_TICKS) return "Locked on: fire!";
   if (me.lock > 0) return "Locking on…";

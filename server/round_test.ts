@@ -18,6 +18,7 @@ import {
 } from "../shared/world.ts";
 import {
   centreline,
+  distanceToHairpin,
   gridSlot,
   isOverRoad,
   LAP_LENGTH,
@@ -437,7 +438,8 @@ Deno.test("two cars going out together is a draw", () => {
 
 Deno.test("a car too far behind the leader blows up", () => {
   const { game, players: [a, b, c] } = startedRound(3);
-  const start = a.distance;
+  const start = 24;
+  for (const p of [a, b, c]) place(p, start);
   // In small steps, as if driven there.
   const drive = (p: Player, from: number, to: number) => {
     for (let d = from; d <= to; d += 5) {
@@ -615,6 +617,7 @@ Deno.test("a missile hits other cars in its way", () => {
 Deno.test("no missile makes it round a turn", () => {
   // Whatever the target's place, and wherever it then goes.
   for (let from = 0; from < LAP_LENGTH; from += 10) {
+    if (distanceToHairpin(from) === 0) continue;
     for (const lead of [15, 30, 60, 90]) {
       const h = haunted(from);
       launch(h);
@@ -681,11 +684,13 @@ Deno.test("the missile button launches one at you, if you're still in", () => {
   const { game, players: [a] } = startedRound();
   place(a, 90);
   game.receive(a, { type: "missile" });
+  game.tick();
   assertEquals(game.world.missiles.map((m) => m.target), [a.id]);
   until(game, () => game.world.missiles.length === 0);
   assert(a.health < MAX_HEALTH);
   a.health = 0;
   game.receive(a, { type: "missile" });
+  game.tick();
   assertEquals(game.world.missiles.length, 0);
 });
 
@@ -703,15 +708,18 @@ Deno.test("a missile isn't launched if its target is knocked out first", () => {
 
 Deno.test("missiles start well away from every car, and still arrive", () => {
   for (let from = 0; from < LAP_LENGTH; from += 7) {
+    if (distanceToHairpin(from) === 0) continue;
     for (const gap of [20, 45, 60]) {
       const { game, players: [a, b] } = startedRound();
       place(a, from);
       place(b, (from - gap + LAP_LENGTH) % LAP_LENGTH);
       game.receive(a, { type: "missile" });
+      game.tick();
       const [m] = game.world.missiles;
       for (const { car } of [a, b]) {
         const distance = Math.hypot(car.x - m.x, car.z - m.z);
-        assert(distance >= 25, `${distance} m, from ${from}, gap ${gap}`);
+        // It has already flown for a tick.
+        assert(distance >= 24, `${distance} m, from ${from}, gap ${gap}`);
       }
       until(game, () => game.world.missiles.length === 0);
     }
@@ -720,6 +728,7 @@ Deno.test("missiles start well away from every car, and still arrive", () => {
   const { game, players: [a] } = startedRound();
   place(a, 5);
   game.receive(a, { type: "missile" });
+  game.tick();
   until(game, () => game.world.missiles.length === 0);
   assert(a.health < MAX_HEALTH);
 });
@@ -729,15 +738,53 @@ Deno.test("a missile gets close quickly, then takes its time", () => {
   place(a, 40);
   a.car.vz = TOP_SPEED;
   game.receive(a, { type: "missile" });
-  const gap = () => a.car.z - (game.world.missiles[0]?.z ?? a.car.z);
-  const drive = () => press(game, a, { ...IDLE, throttle: 1 });
-  let far = 0, near = 0;
-  while (gap() > 0) {
-    if (gap() > 10) far++;
-    else near++;
-    drive();
+  game.tick();
+  /** Metres it gains on the car in some time. */
+  const gained = (ticks: number) => {
+    const gap = () => a.car.z - game.world.missiles[0].z;
+    const before = gap();
+    for (let i = 0; i < ticks; i++) {
+      press(game, a, { ...IDLE, throttle: 1 });
+      game.tick();
+    }
+    return before - gap();
+  };
+  const first = gained(30);
+  gained(60);
+  const later = gained(30);
+  assert(later > 0 && first > later * 3, `${first} m, then ${later} m`);
+});
+
+Deno.test("each round shuffles the grid, filling it from the front", () => {
+  const { game, players } = startedRound(5);
+  const places = () =>
+    players.map(({ car }) =>
+      players.findIndex((_, slot) => {
+        const { x, z } = gridSlot(slot, game.start);
+        return Math.hypot(car.x - x, car.z - z) < 0.01;
+      })
+    );
+  const orders = new Set<string>();
+  for (let round = 0; round < 12; round++) {
+    game.receive(players[0], { type: "reset" });
+    game.tick();
+    assertEquals(places().toSorted(), [0, 1, 2, 3, 4]);
+    orders.add(places().join());
+  }
+  assert(orders.size > 3, `only ${orders.size} different orders`);
+});
+
+Deno.test("a launch waits for the target to reach a straight", () => {
+  const { game, ghost, target, aim } = haunted(180);
+  for (let i = 0; i < LOCK_TICKS; i++) {
+    aim(0, fire);
     game.tick();
   }
-  assert(far < 1.6 * 60 && near > 60, `${far} ticks far, ${near} near`);
-  assert(a.health < MAX_HEALTH);
+  run(game, LAUNCH_DELAY + 120);
+  assertEquals([ghost.launching, game.world.missiles.length], [1, 0]);
+  place(target, LAP_LENGTH / 2 + 5);
+  game.tick();
+  assertEquals([ghost.launching, game.world.missiles.length], [0, 1]);
+  // On the straight the target is now on, not the one before the turn.
+  assert(game.world.missiles[0].x > 0);
 });

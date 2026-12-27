@@ -2,6 +2,7 @@
 import { DT, isOut, TOP_SPEED } from "./sim.ts";
 import {
   centreline,
+  distanceToHairpin,
   isOverRoad,
   LAP_LENGTH,
   progressAt,
@@ -34,12 +35,12 @@ const GLIDE_SLOPE = 0.25;
  * Missiles match their target's speed, plus a closing speed. They catch up fast
  * until they're about on screen, then creep the rest of the way.
  */
-const CREEP_DISTANCE = 8;
+const CREEP_DISTANCE = 20;
 const CREEP_SPEED = 4;
 /** Extra closing speed for each metre beyond the creep distance. */
 const CATCH_UP = 3;
-const MAX_CLOSING_SPEED = 40;
-const MIN_SPEED = 15;
+const MAX_CLOSING_SPEED = 30;
+const MIN_SPEED = 30;
 /** In metres. Far too wide to get round the turns, whatever the speed. */
 const TURNING_CIRCLE = 60;
 const LOOK_AHEAD = 20;
@@ -72,17 +73,25 @@ function aim(world: World, r: Racer) {
   if (fire && r.lock === LOCK_TICKS && !flying) r.launching = LAUNCH_DELAY;
 }
 
-/** Count down to the launch, which is off if the target's knocked out. */
+/**
+ * Count down to the launch, then hold it until the target is on a straight.
+ * It's off if the target's knocked out.
+ */
 function prepareLaunch(world: World, r: Racer) {
   const target = world.racers.find((t) => t.id === r.target && isAlive(t));
-  r.launching = target ? r.launching - 1 : 0;
-  if (r.launching > 0) return;
-  if (target) launch(world, r, target);
+  if (target) {
+    if (r.launching > 1) r.launching--;
+    if (r.launching > 1 || !isOnStraight(target)) return;
+    launch(world, r, target);
+  }
+  r.launching = 0;
   r.lock = 0;
 }
 
-/** Launch a missile straight away. */
-export function launch(world: World, racer: Racer, target: Racer) {
+const isOnStraight = ({ car }: Racer) =>
+  distanceToHairpin(progressAt(car.x, car.z)) > 0;
+
+function launch(world: World, racer: Racer, target: Racer) {
   const half = LAP_LENGTH / 2;
   const progress = progressAt(target.car.x, target.car.z);
   const flip = progress < half ? 1 : -1;
