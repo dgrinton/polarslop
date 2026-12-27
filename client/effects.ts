@@ -106,7 +106,9 @@ export const updateMissiles = objectPerItem<Missile>(() => {
   return missile;
 }, (object, { x, y, z, heading }) => {
   object.position.set(x, y + 0.2, z);
-  object.rotation.y = heading;
+  // Nose down, until it levels off beside its target.
+  const dive = Math.min(1, Math.max(0, y - MUZZLE_HEIGHT)) * 0.29;
+  object.rotation.set(dive, heading, 0, "YXZ");
   object.children[4].scale.z = 0.8 + Math.random() * 0.4;
 });
 

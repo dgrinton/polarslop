@@ -1,5 +1,5 @@
 /** Revenge for knocked-out players: lock on to a car, then launch a missile. */
-import { DT, isOut, TOP_SPEED } from "./sim.ts";
+import { type Car, DT, isOut, TOP_SPEED } from "./sim.ts";
 import {
   centreline,
   distanceToHairpin,
@@ -29,8 +29,14 @@ export const LAUNCH_DELAY = 1 * 60;
 const LAUNCH_DISTANCE = 50;
 /** It starts further back still if any car would be closer than this. */
 const LAUNCH_CLEARANCE = 25;
-/** Missiles that start before the straight glide down to it, this steeply. */
-const GLIDE_SLOPE = 0.25;
+/**
+ * Missiles come down on their target from above, this steeply, and only fly
+ * level this close to it. So they pass over any car that's well behind it.
+ */
+const GLIDE_SLOPE = 0.3;
+const LEVEL_DISTANCE = 4;
+/** The fastest they lose height, in metres per second. */
+const SINK_SPEED = 15;
 /**
  * Missiles match their target's speed, plus a closing speed. They catch up fast
  * until they're about on screen, then creep the rest of the way.
@@ -46,6 +52,10 @@ const TURNING_CIRCLE = 60;
 const LOOK_AHEAD = 20;
 const FUSE_TICKS = 15 * 60;
 
+/** Players can't aim again until their missile is gone. */
+export const hasMissile = (world: World, { id }: Racer) =>
+  world.missiles.some((m) => m.owner === id);
+
 /** Let everyone who's out aim, and fire once locked on. */
 export function stepTargeting(world: World) {
   for (const r of world.racers) {
@@ -57,6 +67,7 @@ export function stepTargeting(world: World) {
 function aim(world: World, r: Racer) {
   const { aim, fire } = r.input;
   const target = !isAlive(r) && world.locked === 0 && aim &&
+      !hasMissile(world, r) &&
       Math.hypot(aim.right, aim.up) < LOCK_RADIUS
     ? world.racers.find((t) => t.id === aim.car && isAlive(t))
     : undefined;
@@ -68,9 +79,7 @@ function aim(world: World, r: Racer) {
   if (r.target !== target.id) r.lock = 0;
   r.target = target.id;
   r.lock = Math.min(LOCK_TICKS, r.lock + 1);
-  // One at a time each.
-  const flying = world.missiles.some((m) => m.owner === r.id);
-  if (fire && r.lock === LOCK_TICKS && !flying) r.launching = LAUNCH_DELAY;
+  if (fire && r.lock === LOCK_TICKS) r.launching = LAUNCH_DELAY;
 }
 
 /**
@@ -110,15 +119,22 @@ function launch(world: World, racer: Racer, target: Racer) {
     owner: racer.id,
     target: target.id,
     x,
-    y: heightAt(along),
+    y: heightAt(Math.abs(target.car.z - zAt(along))),
     z: zAt(along),
     heading: flip > 0 ? 0 : Math.PI,
     fuse: FUSE_TICKS,
   });
 }
 
-const heightAt = (along: number) =>
-  MUZZLE_HEIGHT + Math.max(0, -along) * GLIDE_SLOPE;
+/** How high to fly at some distance from the target. */
+const heightAt = (gap: number) =>
+  MUZZLE_HEIGHT + Math.max(0, gap - LEVEL_DISTANCE) * GLIDE_SLOPE;
+
+const distanceTo = ({ x, z }: Missile, car: Car) =>
+  Math.hypot(car.x - x, car.z - z);
+
+const targetOf = ({ target }: Missile, world: World) =>
+  world.racers.find((r) => r.id === target && isAlive(r))?.car;
 
 export function stepMissiles(world: World, effects: Effect[]) {
   const exploding = world.missiles.filter((m) => stepMissile(m, world));
@@ -128,16 +144,21 @@ export function stepMissiles(world: World, effects: Effect[]) {
 
 /** Advance a missile by one tick. Returns whether it goes off. */
 function stepMissile(missile: Missile, world: World) {
-  const step = speedOf(missile, world) * DT;
+  const car = targetOf(missile, world);
+  const step = speedOf(missile, car) * DT;
   const along = missile.z * Math.sign(Math.cos(missile.heading)) +
     STRAIGHT_HALF;
   if (along < 0) {
     // Not there yet. Come in over the wall and the yard.
     missile.z += Math.cos(missile.heading) * step;
-    missile.y = heightAt(along + step);
+    if (car) sinkTo(missile, heightAt(distanceTo(missile, car)));
     return false;
   }
-  const aim = aimPoint(missile, world);
+  // Without a target in sight, follow the track, and come down to crash.
+  const seen = car && isInSight(missile, car) ? car : null;
+  sinkTo(missile, seen ? heightAt(distanceTo(missile, seen)) : MUZZLE_HEIGHT);
+  const aim = seen ??
+    centreline(progressAt(missile.x, missile.z) + LOOK_AHEAD);
   const turn = Math.atan2(aim.x - missile.x, aim.z - missile.z) -
     missile.heading;
   const error = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -154,23 +175,25 @@ function stepMissile(missile: Missile, world: World) {
     world.racers.some(({ car }) => !isOut(car) && touchesCar(missile, car));
 }
 
-function speedOf({ x, z, heading, target }: Missile, world: World) {
-  const car = world.racers.find((r) => r.id === target && isAlive(r))?.car;
+function sinkTo(missile: Missile, height: number) {
+  missile.y = Math.min(
+    missile.y,
+    Math.max(height, missile.y - SINK_SPEED * DT),
+  );
+}
+
+function speedOf(missile: Missile, car?: Car) {
   if (!car) return TOP_SPEED;
-  const gap = Math.hypot(car.x - x, car.z - z);
+  const { heading } = missile;
+  const gap = distanceTo(missile, car);
   const closing = CREEP_SPEED + Math.max(0, gap - CREEP_DISTANCE) * CATCH_UP;
   const pace = car.vx * Math.sin(heading) + car.vz * Math.cos(heading);
   return Math.max(MIN_SPEED, pace + Math.min(MAX_CLOSING_SPEED, closing));
 }
 
-/** Straight at the target if there's road all the way, else along the track. */
-function aimPoint({ x, z, target }: Missile, world: World) {
-  const car = world.racers.find((r) => r.id === target && isAlive(r))?.car;
-  if (car) {
-    const clear = [0.2, 0.4, 0.6, 0.8].every((t) =>
-      isOverRoad(x + (car.x - x) * t, z + (car.z - z) * t)
-    );
-    if (clear) return car;
-  }
-  return centreline(progressAt(x, z) + LOOK_AHEAD);
+/** Whether there's road all the way. */
+function isInSight({ x, z }: Missile, car: Car) {
+  return [0.2, 0.4, 0.6, 0.8].every((t) =>
+    isOverRoad(x + (car.x - x) * t, z + (car.z - z) * t)
+  );
 }

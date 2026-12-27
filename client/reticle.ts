@@ -4,7 +4,7 @@
  * nearest car, so that others see it over the same car whatever their delay or
  * the shape of their window.
  */
-import { LOCK_RADIUS, LOCK_TICKS } from "../shared/missiles.ts";
+import { hasMissile, LOCK_RADIUS, LOCK_TICKS } from "../shared/missiles.ts";
 import { type Aim, DT, type Input } from "../shared/sim.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
 import { onScreen } from "./camera.ts";
@@ -125,7 +125,8 @@ interface Place {
 }
 
 function placeOf(game: Prediction, r: Racer, alpha: number) {
-  if (isAlive(r) || game.world.locked > 0) return null;
+  const fired = r.launching > 0 || hasMissile(game.world, r);
+  if (isAlive(r) || game.world.locked > 0 || fired) return null;
   if (r.id === game.id) return ours();
   const { aim } = r.input;
   const target = game.racers.find((c) => c.id === aim?.car && isAlive(c));

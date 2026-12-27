@@ -604,14 +604,38 @@ Deno.test("a missile chases its target along the straight and hits it", () => {
   assert(target.health < MAX_HEALTH);
 });
 
-Deno.test("a missile hits other cars in its way", () => {
+Deno.test("a missile hits cars close behind its target, but clears others", () => {
+  for (const [gap, isHit] of [[5, true], [12, false], [25, false]] as const) {
+    const h = haunted(110, 3);
+    const { game, target, other } = h;
+    place(other, 110 - gap);
+    launch(h);
+    // Which one it goes off beside. The blast can reach both.
+    let z = 0;
+    until(game, () => {
+      z = game.world.missiles[0]?.z ?? z;
+      return game.world.missiles.length === 0;
+    });
+    const beside = Math.abs(z - other.car.z) < Math.abs(z - target.car.z);
+    const hurt = (isHit ? other : target).health;
+    assert(hurt < MAX_HEALTH, `${gap} m behind`);
+    if (gap > 5) assert(!beside, `${gap} m behind`);
+  }
+});
+
+Deno.test("a missile that loses its target comes down and crashes", () => {
   const h = haunted(110, 3);
-  const { game, target, other } = h;
-  place(other, 90);
   launch(h);
-  until(game, () => game.world.missiles.length === 0);
-  assert(other.health < MAX_HEALTH);
-  assertEquals(target.health, MAX_HEALTH);
+  const { game, target } = h;
+  const { y } = game.world.missiles[0];
+  assert(y > 5);
+  target.health = 0;
+  let last = y;
+  until(game, () => {
+    last = game.world.missiles[0]?.y ?? last;
+    return game.world.missiles.length === 0;
+  });
+  assert(last < 1);
 });
 
 Deno.test("no missile makes it round a turn", () => {
@@ -787,4 +811,18 @@ Deno.test("a launch waits for the target to reach a straight", () => {
   assertEquals([ghost.launching, game.world.missiles.length], [0, 1]);
   // On the straight the target is now on, not the one before the turn.
   assert(game.world.missiles[0].x > 0);
+});
+
+Deno.test("nobody can lock on again while their missile is in flight", () => {
+  const h = haunted();
+  launch(h);
+  const { game, ghost, aim } = h;
+  until(game, () => {
+    aim(0, fire);
+    if (game.world.missiles.length === 0) return true;
+    assertEquals([ghost.target, ghost.lock, ghost.launching], [null, 0, 0]);
+    return false;
+  });
+  run(game, 10);
+  assert(ghost.lock > 0 && ghost.lock <= 11);
 });
