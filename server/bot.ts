@@ -71,7 +71,7 @@ export class Bot {
       this.#reversing--;
       // Steering is mirrored in reverse, so this swings the nose to the target.
       const steer = -clamp(error * 3);
-      return { throttle: -1, steer, handbrake: false, fire };
+      return { throttle: -1, steer, handbrake: false, fire, aim: null };
     }
 
     const limit = Math.min(
@@ -87,6 +87,7 @@ export class Bot {
       handbrake: turning ||
         (Math.abs(error) > HANDBRAKE_ERROR && speed > HANDBRAKE_SPEED),
       fire,
+      aim: null,
     };
   }
 

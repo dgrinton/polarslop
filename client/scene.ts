@@ -183,6 +183,9 @@ export const CAR_COLORS = [
   0x1fb5b0,
   0xe45aa5,
 ];
+
+export const cssColor = (id: number) =>
+  `#${CAR_COLORS[id].toString(16).padStart(6, "0")}`;
 const WRECK_COLOR = 0x2b2826;
 const ROOF = 1.3;
 const PIVOT = 0.6; // tumble around the middle of the body, not the wheels

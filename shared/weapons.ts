@@ -32,14 +32,15 @@ export const WEAPONS = {
 export type Weapon = keyof typeof WEAPONS;
 export const WEAPON_NAMES = Object.keys(WEAPONS) as Weapon[];
 
+/** Of mortar shells and missiles. */
+const PROJECTILE_RADIUS = 0.3;
 /** Height of guns above the ground. */
-const MUZZLE_HEIGHT = 0.7;
+export const MUZZLE_HEIGHT = 0.7;
 const MUZZLE_OFFSET = 2.2;
 
 const SHELL_SPEED = 28; // forwards, on top of the car's own forward speed
 const SHELL_LOB = 14; // upwards; with the above, lands about 34 m ahead
 const SHELL_START_HEIGHT = 1.2;
-const SHELL_RADIUS = 0.3;
 const SHELL_SINKS_AT = -12; // sea level, for shells that miss the road
 const BLAST_DAMAGE = 45; // at the centre; a direct hit does about 35
 
@@ -320,17 +321,20 @@ function stepShell(shell: Shell, racers: Racer[]) {
     return true;
   }
   return racers.some(({ id, car }) =>
-    id !== shell.owner && !isOut(car) && shellTouches(shell, car)
+    id !== shell.owner && !isOut(car) && touchesCar(shell, car)
   );
 }
 
-function shellTouches(shell: Shell, car: Car) {
-  if (Math.abs(shell.y - MUZZLE_HEIGHT - car.y) > CAR_HEIGHT) return false;
+export function touchesCar(
+  { x, y, z }: { x: number; y: number; z: number },
+  car: Car,
+) {
+  if (Math.abs(y - MUZZLE_HEIGHT - car.y) > CAR_HEIGHT) return false;
   return [-BUMPER_OFFSET, BUMPER_OFFSET].some((o) =>
     Math.hypot(
-      car.x + Math.sin(car.heading) * o - shell.x,
-      car.z + Math.cos(car.heading) * o - shell.z,
-    ) < BUMPER_RADIUS + SHELL_RADIUS
+      car.x + Math.sin(car.heading) * o - x,
+      car.z + Math.cos(car.heading) * o - z,
+    ) < BUMPER_RADIUS + PROJECTILE_RADIUS
   );
 }
 

@@ -9,6 +9,7 @@ import {
   isOverRoad,
   nearestOnWall,
   nearestRoad,
+  STRAIGHT_HALF,
   WALL_HEIGHT,
   WALLS,
 } from "./track.ts";
@@ -49,11 +50,32 @@ const BLAST_OUT = 14;
 /** Fallen cars stop here, out of sight below the sea. */
 export const SUNK_Y = -20;
 
+/** The speed a car reaches by the end of a straight, from a standing start. */
+export const TOP_SPEED = (() => {
+  let speed = 0;
+  for (let driven = 0; driven < 2 * STRAIGHT_HALF; driven += speed * DT) {
+    speed = (speed + ACCEL * DT) * Math.exp(-DRAG * DT);
+  }
+  return speed;
+})();
+
+/**
+ * Where a knocked-out player is aiming: how far right of and above the nearest
+ * car on the screen, in half screen heights.
+ */
+export interface Aim {
+  car: number;
+  right: number;
+  up: number;
+}
+
 export interface Input {
   throttle: number; // -1 (brake/reverse) to 1
   steer: number; // -1 (right) to 1 (left)
   handbrake: boolean;
   fire: boolean;
+  /** Only for players who have been knocked out. */
+  aim: Aim | null;
 }
 
 export const IDLE: Readonly<Input> = {
@@ -61,6 +83,7 @@ export const IDLE: Readonly<Input> = {
   steer: 0,
   handbrake: false,
   fire: false,
+  aim: null,
 };
 
 export interface Car {

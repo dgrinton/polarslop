@@ -1,4 +1,5 @@
 /** The authoritative game. Knows nothing about sockets or clocks. */
+import { launch } from "../shared/missiles.ts";
 import type { ClientMessage, Round, Snapshot } from "../shared/protocol.ts";
 import { IDLE, type Input, spawnCar, SUNK_Y } from "../shared/sim.ts";
 import { MAX_PLAYERS, progressAt } from "../shared/track.ts";
@@ -34,7 +35,7 @@ export interface Player extends Racer {
   starved: number;
   shortestQueue: number;
   deadTicks: number;
-  wantsReset: boolean;
+  wantsKill: boolean;
   wantsBoom: boolean;
   /** Drives instead of the network, if set. */
   bot?: Bot;
@@ -53,10 +54,14 @@ export class Game {
     shells: [],
     slicks: [],
     mines: [],
+    missiles: [],
     locked: 0,
   };
   round: Round = { phase: "waiting", winner: null };
   #overTicks = 0;
+  #wantsReset = false;
+  /** Someone used the kill button, so let the round run on with one car. */
+  #testing = false;
   #tick = 0;
   #effects: Effect[] = [];
   readonly #minPlayers: number;
@@ -96,6 +101,9 @@ export class Game {
       shots: this.#tick,
       oiled: 0,
       blind: 0,
+      target: null,
+      lock: 0,
+      launching: 0,
       distance: 0,
       wins: 0,
       queue: [],
@@ -104,7 +112,7 @@ export class Game {
       starved: 0,
       shortestQueue: Infinity,
       deadTicks: 0,
-      wantsReset: false,
+      wantsKill: false,
       wantsBoom: false,
     };
     player.distance = progressAt(player.car.x, player.car.z);
@@ -128,8 +136,13 @@ export class Game {
   }
 
   receive(player: Player, message: ClientMessage) {
-    if (message.type === "reset") player.wantsReset = true;
-    else if (message.type === "boom") player.wantsBoom = true;
+    if (message.type === "reset") this.#wantsReset = true;
+    else if (message.type === "kill") player.wantsKill = true;
+    else if (message.type === "missile") {
+      if (isAlive(player) && this.world.locked === 0) {
+        launch(this.world, player, player);
+      }
+    } else if (message.type === "boom") player.wantsBoom = true;
     else if (message.seq > player.received) {
       player.received = message.seq;
       player.queue.push({ seq: message.seq, input: message.input });
@@ -139,6 +152,7 @@ export class Game {
 
   tick() {
     this.#tick++;
+    if (this.#wantsReset) this.#reset();
     this.#updateRound();
     for (const p of this.players) {
       if (p.bot) p.input = p.bot.drive(p, this.pickups);
@@ -149,14 +163,45 @@ export class Game {
     this.#pickups?.tick(this.players);
   }
 
+  #reset() {
+    this.#wantsReset = false;
+    for (const p of this.players) p.wins = 0;
+    if (this.#canStart()) this.#startRound();
+    else {
+      this.round = { phase: "waiting", winner: null };
+      this.#clearTrack();
+    }
+  }
+
+  /** Everyone back on the grid, and nothing lying around. */
+  #clearTrack() {
+    Object.assign(this.world, {
+      shells: [],
+      slicks: [],
+      mines: [],
+      missiles: [],
+      locked: 0,
+    });
+    this.#pickups?.reset();
+    this.#testing = false;
+    for (const p of this.players) this.#respawn(p);
+  }
+
   #updateRound() {
     if (this.round.phase === "waiting") {
       if (this.#canStart()) this.#startRound();
       else this.#runSandbox();
     } else if (this.round.phase === "playing") {
+      for (const p of this.players) {
+        if (p.wantsKill && isAlive(p)) {
+          p.health = 0;
+          this.#testing = true;
+        }
+        p.wantsKill = p.wantsBoom = false;
+      }
       const alive = this.players.filter(isAlive);
-      // Don't make people wait for bots to finish each other off.
-      if (alive.length > 1 && alive.some((p) => !p.bot)) return;
+      const enough = this.#testing ? 1 : 2;
+      if (alive.length >= enough && this.players.some((p) => !p.bot)) return;
       const winner = alive.length === 1 ? alive[0] : null;
       if (winner) winner.wins++;
       this.round = { phase: "over", winner: winner?.id ?? null };
@@ -165,7 +210,7 @@ export class Game {
       if (this.#canStart()) this.#startRound();
       else {
         this.round = { phase: "waiting", winner: null };
-        for (const p of this.players) this.#respawn(p);
+        this.#clearTrack();
       }
     }
   }
@@ -191,20 +236,17 @@ export class Game {
 
   #startRound() {
     this.round = { phase: "playing", winner: null };
-    this.world.shells = [];
-    this.world.slicks = [];
-    this.world.mines = [];
-    this.#pickups?.reset();
+    this.#clearTrack();
     this.world.locked = COUNTDOWN_TICKS;
-    for (const p of this.players) this.#respawn(p);
   }
 
   #runSandbox() {
     for (const p of this.players) {
       p.deadTicks = isAlive(p) ? 0 : p.deadTicks + 1;
-      if (p.wantsReset || p.deadTicks > RESPAWN_TICKS) this.#respawn(p);
+      if (p.wantsKill) p.health = 0;
+      if (p.deadTicks > RESPAWN_TICKS) this.#respawn(p);
       if (p.wantsBoom) this.#boomBeside(p);
-      p.wantsReset = p.wantsBoom = false;
+      p.wantsKill = p.wantsBoom = false;
     }
   }
 
@@ -219,7 +261,10 @@ export class Game {
         0;
     p.deadTicks = 0;
     p.distance = progressAt(p.car.x, p.car.z);
-    p.wantsReset = p.wantsBoom = false;
+    p.wantsKill = p.wantsBoom = false;
+    p.target = null;
+    p.lock = 0;
+    p.launching = 0;
   }
 
   /**
@@ -273,7 +318,8 @@ export class Game {
 /** Leaves out the server's own data about a player. */
 function publicState(p: Player): Racer {
   const { id, car, input, health, distance, wins } = p;
-  const { weapon, ammo, reload, shots, oiled, blind } = p;
+  const { weapon, ammo, reload, shots, oiled, blind, target, lock, launching } =
+    p;
   return {
     id,
     car,
@@ -287,5 +333,8 @@ function publicState(p: Player): Racer {
     shots,
     oiled,
     blind,
+    target,
+    lock,
+    launching,
   };
 }

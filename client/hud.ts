@@ -1,5 +1,6 @@
 import type { Round } from "../shared/protocol.ts";
 import { DT } from "../shared/sim.ts";
+import { LOCK_TICKS } from "../shared/missiles.ts";
 import { BLIND_FADE_TICKS, type Weapon, WEAPONS } from "../shared/weapons.ts";
 import {
   behindLeader,
@@ -10,7 +11,7 @@ import {
 } from "../shared/world.ts";
 import { offScreen } from "./camera.ts";
 import type { Prediction } from "./prediction.ts";
-import { CAR_COLORS } from "./scene.ts";
+import { cssColor } from "./scene.ts";
 
 const COLOR_NAMES = [
   "Blue",
@@ -33,6 +34,8 @@ const WEAPON_LABELS: Record<Weapon, string> = {
 };
 const GO_SECONDS = 1;
 const LEFT_BEHIND = "Too far behind!";
+const MISSILE = "Missile incoming!";
+const WARNINGS = [LEFT_BEHIND, MISSILE];
 
 const el = (id: string) => document.getElementById(id)!;
 const speedEl = el("speed");
@@ -43,6 +46,7 @@ const weaponEl = el("weapon");
 const flashEl = el("flash");
 const reloadEl = el("reload");
 const barsEl = el("bars");
+const hintEl = el("hint");
 const pointerEl = el("pointer");
 const sandboxHelpEl = el("sandbox-help");
 
@@ -61,15 +65,24 @@ function banner(game: Prediction, round: Round) {
     goUntil = performance.now() + GO_SECONDS * 1000;
     return String(Math.ceil(world.locked * DT));
   }
-  if (me && !isAlive(me)) return "You're out";
+  if (me && !isAlive(me)) return "";
+  const coming = world.missiles.some((m) => m.target === game.id) ||
+    world.racers.some((r) => r.launching > 0 && r.target === game.id);
+  if (coming) return MISSILE;
   if (me && behindLeader(world, me) > MAX_IN_VIEW) {
     return LEFT_BEHIND;
   }
   return performance.now() < goUntil ? "GO!" : "";
 }
 
-const cssColor = (id: number) =>
-  `#${CAR_COLORS[id].toString(16).padStart(6, "0")}`;
+/** What a knocked-out player should do next. */
+function aimingHint({ world }: Prediction, me: Racer) {
+  if (world.missiles.some((m) => m.owner === me.id)) return "Missile away!";
+  if (me.launching > 0) return `Launching in ${Math.ceil(me.launching / 60)}…`;
+  if (me.lock >= LOCK_TICKS) return "Locked on: fire!";
+  if (me.lock > 0) return "Locking on…";
+  return "You're out. Hold the target over a car (mouse or driving keys)";
+}
 
 /** Everything that changes from frame to frame. */
 export function updateHud(
@@ -80,8 +93,12 @@ export function updateHud(
   const me = game?.me;
   const text = game && round ? banner(game, round) : "";
   if (bannerEl.textContent !== text) bannerEl.textContent = text;
-  bannerEl.classList.toggle("warning", text === LEFT_BEHIND);
+  bannerEl.classList.toggle("warning", WARNINGS.includes(text));
   barsEl.hidden = speedEl.hidden = !me || !isAlive(me);
+  const aiming = game && me && !isAlive(me) && round?.phase === "playing" &&
+    game.world.locked === 0;
+  const hint = aiming ? aimingHint(game, me) : "";
+  if (hintEl.textContent !== hint) hintEl.textContent = hint;
   sandboxHelpEl.hidden = round?.phase !== "waiting";
   flashEl.style.opacity = String(
     Math.min(1, (me?.blind ?? 0) / BLIND_FADE_TICKS),

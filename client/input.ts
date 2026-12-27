@@ -27,6 +27,7 @@ export function readInput(): Input {
     steer: down("KeyA", "ArrowLeft") - down("KeyD", "ArrowRight"),
     // Many keyboards can't report Up + Left + Space together; Shift gets through.
     handbrake: down("Space", "ShiftLeft", "ShiftRight") === 1,
+    aim: null,
     fire: down("KeyF", "Enter", "Click") === 1,
   };
 }

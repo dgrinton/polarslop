@@ -4,6 +4,7 @@
  * no clocks and no randomness.
  */
 import { type Car, collide, IDLE, type Input, isOut, stepCar } from "./sim.ts";
+import { stepMissiles, stepTargeting } from "./missiles.ts";
 import { LAP_LENGTH, progressAt } from "./track.ts";
 import {
   fireWeapon,
@@ -41,6 +42,11 @@ export interface Racer {
   blind: number;
   /** Metres driven along the lap since the start line of the first lap. */
   distance: number;
+  /** When knocked out: the car being aimed at, and for how many ticks. */
+  target: number | null;
+  lock: number;
+  /** Ticks until their missile launches, once fired. */
+  launching: number;
   /** Rounds won. */
   wins: number;
 }
@@ -55,6 +61,19 @@ export interface Shell {
   vx: number;
   vy: number;
   vz: number;
+}
+
+/** Launched by a knocked-out player. */
+export interface Missile {
+  id: number;
+  owner: number;
+  target: number;
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  /** Ticks left before it goes off by itself. */
+  fuse: number;
 }
 
 export interface Mine {
@@ -88,6 +107,7 @@ export interface World<R extends Racer = Racer> {
   shells: Shell[];
   slicks: Slick[];
   mines: Mine[];
+  missiles: Missile[];
   /** Ticks left of the countdown, during which nobody can drive or shoot. */
   locked: number;
 }
@@ -137,6 +157,8 @@ export function stepWorld(world: World): Effect[] {
   for (const r of racers) if (isAlive(r)) trackDistance(r);
   stepSlicks(world);
   stepMines(world, effects);
+  stepTargeting(world);
+  stepMissiles(world, effects);
   stepShells(world, effects);
   return effects;
 }

@@ -1,7 +1,8 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Prediction } from "../client/prediction.ts";
 import { encode } from "../shared/protocol.ts";
-import { IDLE, type Input } from "../shared/sim.ts";
+import { LAUNCH_DELAY, LOCK_TICKS } from "../shared/missiles.ts";
+import { IDLE, type Input, TOP_SPEED } from "../shared/sim.ts";
 import {
   castRay,
   giveWeapon,
@@ -431,13 +432,135 @@ Deno.test("nobody is left behind while driving alone", () => {
   assert(isAlive(target));
 });
 
-Deno.test("the round ends when only bots are left", () => {
+Deno.test("a round goes on between bots while someone is watching", () => {
   const { game, players: [person] } = startedRound(1, 2);
+  person.health = 0;
   run(game, 60);
   assertEquals(game.round.phase, "playing");
-  person.health = 0;
+  game.leave(person);
   game.tick();
   assertEquals(game.round, { phase: "over", winner: null });
+});
+
+Deno.test("the kill button knocks you out, and one car can carry on", () => {
+  const { game, players: [person, bot] } = startedRound(1, 1);
+  game.receive(person, { type: "kill" });
+  run(game, 120);
+  assert(!isAlive(person) && isAlive(bot));
+  assertEquals(game.round.phase, "playing");
+  bot.health = 0;
+  game.tick();
+  assertEquals(game.round.phase, "over");
+});
+
+Deno.test("the reset button restarts the round and clears the scores", () => {
+  const { game, players: [a, b] } = startedRound();
+  a.wins = 3;
+  b.health = 0;
+  game.world.mines.push({ id: 1, x: 0, z: 0, arming: 0 });
+  game.receive(a, { type: "reset" });
+  game.tick();
+  assertEquals([a.wins, game.world.mines.length], [0, 0]);
+  assert(isAlive(b) && game.world.locked > 0);
+  assertEquals(game.round.phase, "playing");
+});
+
+/** Put a car somewhere on the lap, as if it had driven there. */
+function place(p: Player, progress: number) {
+  Object.assign(p.car, centreline(progress), { y: 0, vx: 0, vz: 0 });
+  p.distance = progress;
+}
+
+/** The first player is out; the second is at some point of the lap. */
+function haunted(progress = 90, people = 2) {
+  const { game, players } = startedRound(people);
+  const [ghost, target, other] = players;
+  game.receive(ghost, { type: "kill" });
+  game.tick();
+  ghost.car.y = -20;
+  place(target, progress);
+  const aim = (right: number, input = IDLE) =>
+    press(game, ghost, { ...input, aim: { car: target.id, right, up: 0 } });
+  return { game, ghost, target, other, aim };
+}
+
+/** Lock on and launch. */
+function launch({ game, aim }: ReturnType<typeof haunted>) {
+  for (let i = 0; i < LOCK_TICKS; i++) {
+    aim(0, fire);
+    game.tick();
+  }
+  assertEquals(game.world.missiles.length, 0);
+  run(game, LAUNCH_DELAY);
+  assertEquals(game.world.missiles.length, 1);
+}
+
+Deno.test("a missile needs the reticle held on a car for a while", () => {
+  const { game, ghost, aim } = haunted();
+  for (let i = 0; i < LOCK_TICKS - 1; i++) {
+    aim(0.1, fire);
+    game.tick();
+  }
+  assertEquals([ghost.lock, game.world.missiles.length], [LOCK_TICKS - 1, 0]);
+  aim(0.2, fire);
+  game.tick();
+  assertEquals([ghost.target, ghost.lock], [null, 0]);
+  for (let i = 0; i < LOCK_TICKS; i++) {
+    aim(0.1, fire);
+    game.tick();
+  }
+  assertEquals(ghost.launching, LAUNCH_DELAY);
+});
+
+Deno.test("players still in the round can't launch missiles", () => {
+  const { game, shooter, target } = duel();
+  for (let i = 0; i < 200; i++) {
+    press(game, shooter, { ...fire, aim: { car: target.id, right: 0, up: 0 } });
+    game.tick();
+    assertEquals(game.world.missiles.length, 0);
+  }
+});
+
+Deno.test("a missile chases its target along the straight and hits it", () => {
+  const h = haunted();
+  launch(h);
+  const { game, target } = h;
+  assert(game.world.missiles[0].z < target.car.z - 45);
+  target.car.x += 4;
+  until(game, () => game.world.missiles.length === 0);
+  assert(target.health < MAX_HEALTH);
+});
+
+Deno.test("a missile hits other cars in its way", () => {
+  const h = haunted(110, 3);
+  const { game, target, other } = h;
+  place(other, 90);
+  launch(h);
+  until(game, () => game.world.missiles.length === 0);
+  assert(other.health < MAX_HEALTH);
+  assertEquals(target.health, MAX_HEALTH);
+});
+
+Deno.test("no missile makes it round a turn", () => {
+  // Whatever the target's place, and wherever it then goes.
+  for (let from = 0; from < LAP_LENGTH; from += 10) {
+    for (const lead of [15, 30, 60, 90]) {
+      const h = haunted(from);
+      launch(h);
+      const { game, target } = h;
+      const turnsAt = Math.sign(game.world.missiles[0].x);
+      until(game, () => {
+        const [m] = game.world.missiles;
+        if (!m) return true;
+        const next = (progressAt(m.x, m.z) + lead) % LAP_LENGTH;
+        place(target, next);
+        const roundTheTurn = Math.sign(m.x) !== turnsAt &&
+          Math.abs(m.z) < STRAIGHT_HALF - 10;
+        assert(!roundTheTurn, `from ${from}, ${lead} ahead`);
+        return false;
+      });
+    }
+  }
 });
 
 Deno.test("leaving hands over the win, and latecomers wait their turn", () => {
@@ -481,4 +604,69 @@ Deno.test("clients show their own shots at once and each explosion once", () => 
   assertEquals(shown, 1);
   const seen = client.racers.find((r) => r.id === target.id)!;
   assertAlmostEquals(seen.health, target.health, 0.01);
+});
+
+Deno.test("the missile button launches one at you, if you're still in", () => {
+  const { game, players: [a] } = startedRound();
+  place(a, 90);
+  game.receive(a, { type: "missile" });
+  assertEquals(game.world.missiles.map((m) => m.target), [a.id]);
+  until(game, () => game.world.missiles.length === 0);
+  assert(a.health < MAX_HEALTH);
+  a.health = 0;
+  game.receive(a, { type: "missile" });
+  assertEquals(game.world.missiles.length, 0);
+});
+
+Deno.test("a missile isn't launched if its target is knocked out first", () => {
+  const { game, ghost, target, aim } = haunted(90, 3);
+  for (let i = 0; i < LOCK_TICKS; i++) {
+    aim(0, fire);
+    game.tick();
+  }
+  assertEquals(ghost.launching, LAUNCH_DELAY);
+  target.health = 0;
+  run(game, LAUNCH_DELAY + 1);
+  assertEquals([ghost.launching, game.world.missiles.length], [0, 0]);
+});
+
+Deno.test("missiles start well away from every car, and still arrive", () => {
+  for (let from = 0; from < LAP_LENGTH; from += 7) {
+    for (const gap of [20, 45, 60]) {
+      const { game, players: [a, b] } = startedRound();
+      place(a, from);
+      place(b, (from - gap + LAP_LENGTH) % LAP_LENGTH);
+      game.receive(a, { type: "missile" });
+      const [m] = game.world.missiles;
+      for (const { car } of [a, b]) {
+        const distance = Math.hypot(car.x - m.x, car.z - m.z);
+        assert(distance >= 25, `${distance} m, from ${from}, gap ${gap}`);
+      }
+      until(game, () => game.world.missiles.length === 0);
+    }
+  }
+  // Even at the very start of a straight, the target gets hit.
+  const { game, players: [a] } = startedRound();
+  place(a, 5);
+  game.receive(a, { type: "missile" });
+  until(game, () => game.world.missiles.length === 0);
+  assert(a.health < MAX_HEALTH);
+});
+
+Deno.test("a missile gets close quickly, then takes its time", () => {
+  const { game, players: [a] } = startedRound();
+  place(a, 40);
+  a.car.vz = TOP_SPEED;
+  game.receive(a, { type: "missile" });
+  const gap = () => a.car.z - (game.world.missiles[0]?.z ?? a.car.z);
+  const drive = () => press(game, a, { ...IDLE, throttle: 1 });
+  let far = 0, near = 0;
+  while (gap() > 0) {
+    if (gap() > 10) far++;
+    else near++;
+    drive();
+    game.tick();
+  }
+  assert(far < 1.6 * 60 && near > 60, `${far} ticks far, ${near} near`);
+  assert(a.health < MAX_HEALTH);
 });

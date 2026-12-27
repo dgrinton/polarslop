@@ -113,27 +113,42 @@ export function updateCamera(game: Prediction, alpha: number, dt: number) {
   );
 }
 
+/** A point as the camera sees it. Right and up are in half screen heights. */
+function project({ x, y, z }: Point, minDepth = 0) {
+  if (heading === null || !position) return null;
+  const dx = x - position.x;
+  const dy = y - position.y;
+  const dz = z - position.z;
+  const flat = dx * Math.sin(heading) + dz * Math.cos(heading);
+  const depth = flat * Math.cos(PITCH) - dy * Math.sin(PITCH);
+  const scale = Math.tan(camera.fov * Math.PI / 360) *
+    Math.max(depth, minDepth);
+  return {
+    right: (dz * Math.sin(heading) - dx * Math.cos(heading)) / scale,
+    up: (flat * Math.sin(PITCH) + dy * Math.cos(PITCH)) / scale,
+    depth,
+  };
+}
+
+/** Where a point is on the screen, or null if it's out of view. */
+export function onScreen(point: Point) {
+  const at = project(point);
+  return at && at.depth > 0 && Math.abs(at.up) < 1 &&
+      Math.abs(at.right) < camera.aspect
+    ? at
+    : null;
+}
+
 /**
  * If a car is out of view: how far across the screen it would be, from 0 to 1,
  * and which way it faces, clockwise from straight ahead. Otherwise null.
  */
-export function offScreen(car: Pick<Car, "x" | "y" | "z" | "heading">) {
-  if (heading === null || !position) return null;
-  const dx = car.x - position.x;
-  const dy = car.y - position.y;
-  const dz = car.z - position.z;
-  const flat = dx * Math.sin(heading) + dz * Math.cos(heading);
-  const right = dz * Math.sin(heading) - dx * Math.cos(heading);
-  const depth = flat * Math.cos(PITCH) - dy * Math.sin(PITCH);
-  const up = flat * Math.sin(PITCH) + dy * Math.cos(PITCH);
-  const edge = Math.tan(camera.fov * Math.PI / 360);
-  if (
-    depth > 0 && Math.abs(up) < edge * depth &&
-    Math.abs(right) < edge * camera.aspect * depth
-  ) return null;
-  const across = right / (edge * camera.aspect * Math.max(depth, MIN_DISTANCE));
+export function offScreen(car: Point & Pick<Car, "heading">) {
+  const at = project(car, MIN_DISTANCE);
+  if (heading === null || !at || onScreen(car)) return null;
+  const across = 0.5 + at.right / camera.aspect / 2;
   return {
-    across: Math.max(0.05, Math.min(0.95, 0.5 + across / 2)),
+    across: Math.max(0.05, Math.min(0.95, across)),
     facing: heading - car.heading,
   };
 }

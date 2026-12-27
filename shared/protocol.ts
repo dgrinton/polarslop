@@ -1,12 +1,16 @@
 /** Messages between client and server, as JSON over a WebSocket. */
-import type { Input } from "./sim.ts";
+import type { Aim, Input } from "./sim.ts";
 import type { Effect, World } from "./world.ts";
 
 export type ClientMessage =
   /** One per client tick. seq goes up by one each time. */
   | { type: "input"; seq: number; input: Input }
-  /** Back to the grid. Only while waiting. */
+  /** For testing: clear the scores and start again. */
   | { type: "reset" }
+  /** For testing: knock out the sender. */
+  | { type: "kill" }
+  /** For testing: launch a missile at the sender. */
+  | { type: "missile" }
   /** Test explosion beside the sender's car. Only while waiting. */
   | { type: "boom" };
 
@@ -46,6 +50,13 @@ export function encode(message: ServerMessage | ClientMessage) {
   );
 }
 
+function parseAim(aim: unknown): Aim | null {
+  const { car, right, up } = (aim ?? {}) as Partial<Aim>;
+  return Number.isInteger(car) && Number.isFinite(right) && Number.isFinite(up)
+    ? { car: car!, right: right!, up: up! }
+    : null;
+}
+
 /** Check a message from a client, which can't be trusted. */
 export function parseClientMessage(data: unknown): ClientMessage | null {
   if (typeof data !== "string" || data.length > 500) return null;
@@ -55,9 +66,11 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   } catch {
     return null;
   }
-  if (m?.type === "reset" || m?.type === "boom") return { type: m.type };
+  if (["reset", "kill", "missile", "boom"].includes(m?.type)) {
+    return { type: m.type };
+  }
   if (m?.type !== "input" || !Number.isSafeInteger(m.seq)) return null;
-  const { throttle, steer, handbrake, fire } = m.input ?? {};
+  const { throttle, steer, handbrake, fire, aim } = m.input ?? {};
   if (!Number.isFinite(throttle) || !Number.isFinite(steer)) return null;
   const clamp = (v: number) => Math.max(-1, Math.min(1, v));
   return {
@@ -68,6 +81,7 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
       steer: clamp(steer),
       handbrake: handbrake === true,
       fire: fire === true,
+      aim: parseAim(aim),
     },
   };
 }

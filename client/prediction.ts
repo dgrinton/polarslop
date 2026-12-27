@@ -6,12 +6,9 @@
  */
 import type { Snapshot } from "../shared/protocol.ts";
 import type { Car, Input } from "../shared/sim.ts";
-import {
-  type Effect,
-  type Shell,
-  stepWorld,
-  type World,
-} from "../shared/world.ts";
+import { type Effect, stepWorld, type World } from "../shared/world.ts";
+
+type Shot = { id: number; x: number; y: number; z: number };
 
 export type Pose = Pick<Car, "x" | "y" | "z" | "heading" | "pitch" | "roll">;
 
@@ -33,7 +30,14 @@ const wrapAngle = (a: number) =>
   a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
 export class Prediction {
-  world: World = { racers: [], shells: [], slicks: [], mines: [], locked: 0 };
+  world: World = {
+    racers: [],
+    shells: [],
+    slicks: [],
+    mines: [],
+    missiles: [],
+    locked: 0,
+  };
   /** Our inputs that the server hasn't acknowledged. */
   pending: { seq: number; input: Input }[] = [];
   /** Cars that jumped to a new place. The camera clears this. */
@@ -41,7 +45,8 @@ export class Prediction {
 
   #seq = 0;
   #previous = new Map<number, Car>();
-  #previousShells = new Map<number, Shell>();
+  /** Shells and missiles, a tick ago. */
+  #previousShots = new Map<number, Shot>();
   /** Effects already handed out, and those still to be. */
   #seenEffects = new Map<number, Effect>();
   #newEffects: Effect[] = [];
@@ -69,8 +74,11 @@ export class Prediction {
 
   #step(input: Input) {
     this.#previous = new Map(this.racers.map((r) => [r.id, { ...r.car }]));
-    this.#previousShells = new Map(
-      this.world.shells.map((r) => [r.id, { ...r }]),
+    this.#previousShots = new Map(
+      [...this.world.shells, ...this.world.missiles].map((s) => [
+        s.id,
+        { ...s },
+      ]),
     );
     this.me!.input = input;
     this.#addEffects(stepWorld(this.world));
@@ -110,7 +118,7 @@ export class Prediction {
     this.world = snapshot.world;
     this.#addEffects(snapshot.effects);
     this.#previous.clear();
-    this.#previousShells.clear();
+    this.#previousShots.clear();
     this.#errors.clear();
     this.pending = this.pending.filter((p) => p.seq > snapshot.ack);
     if (this.me) { for (const { input } of this.pending) this.#step(input); }
@@ -135,10 +143,10 @@ export class Prediction {
     }
   }
 
-  /** Where to draw the shells. */
-  shellPositions(alpha: number) {
-    return this.world.shells.map((now) => {
-      const before = this.#previousShells.get(now.id) ?? now;
+  /** Shells or missiles, moved to where they should be drawn. */
+  inFlight<T extends Shot>(shots: T[], alpha: number): T[] {
+    return shots.map((now) => {
+      const before = this.#previousShots.get(now.id) ?? now;
       const position = { ...now };
       for (const k of POSITIONS) {
         position[k] = before[k] + (now[k] - before[k]) * alpha;

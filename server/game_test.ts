@@ -286,7 +286,13 @@ Deno.test("bad client messages are rejected or made safe", () => {
     {
       type: "input",
       seq: 1,
-      input: { throttle: 1, steer: -1, handbrake: false, fire: false },
+      input: {
+        throttle: 1,
+        steer: -1,
+        handbrake: false,
+        fire: false,
+        aim: null,
+      },
     },
   );
 });

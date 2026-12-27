@@ -13,6 +13,7 @@ import {
   type Effect,
   isAlive,
   type Mine,
+  type Missile,
   type Shell,
   type Slick,
 } from "../shared/world.ts";
@@ -74,6 +75,40 @@ export const updateShells = objectPerItem<Shell>(() => {
   shell.castShadow = true;
   return shell;
 }, (object, { x, y, z }) => object.position.set(x, y, z));
+
+// Missiles
+
+const missileBody = new THREE.CylinderGeometry(0.3, 0.3, 2.2, 12)
+  .rotateX(Math.PI / 2);
+const missileNose = new THREE.ConeGeometry(0.3, 0.8, 12)
+  .rotateX(Math.PI / 2).translate(0, 0, 1.5);
+const missileFin = new THREE.BoxGeometry(1.3, 0.08, 0.6).translate(0, 0, -0.9);
+const missileTail = new THREE.BoxGeometry(0.08, 1.3, 0.6)
+  .translate(0, 0, -0.9);
+const missileExhaust = new THREE.ConeGeometry(0.35, 2.6, 12)
+  .rotateX(-Math.PI / 2).translate(0, 0, -2.4);
+const missileWhite = new THREE.MeshStandardMaterial({ color: 0xf0f2f4 });
+const missileRed = new THREE.MeshStandardMaterial({
+  color: 0xe02020,
+  emissive: 0x801010,
+});
+const missileFlame = glow(0xffa030, 0.9);
+
+export const updateMissiles = objectPerItem<Missile>(() => {
+  const missile = new THREE.Group().add(
+    new THREE.Mesh(missileBody, missileWhite),
+    new THREE.Mesh(missileNose, missileRed),
+    new THREE.Mesh(missileFin, missileRed),
+    new THREE.Mesh(missileTail, missileRed),
+    new THREE.Mesh(missileExhaust, missileFlame),
+  );
+  missile.children.forEach((m, i) => m.castShadow = i < 4);
+  return missile;
+}, (object, { x, y, z, heading }) => {
+  object.position.set(x, y + 0.2, z);
+  object.rotation.y = heading;
+  object.children[4].scale.z = 0.8 + Math.random() * 0.4;
+});
 
 // Oil slicks
 

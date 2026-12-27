@@ -1,10 +1,12 @@
 import type { Round, Snapshot } from "../shared/protocol.ts";
 import { DT } from "../shared/sim.ts";
+import { isAlive } from "../shared/world.ts";
 import {
   showEffect,
   updateEffects,
   updateMarker,
   updateMines,
+  updateMissiles,
   updatePickups,
   updateShells,
   updateSlicks,
@@ -15,6 +17,7 @@ import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readInput } from "./input.ts";
 import { connect } from "./net.ts";
 import { Prediction } from "./prediction.ts";
+import { aimWith, updateReticles } from "./reticle.ts";
 import { type CarView, createCarView, render } from "./scene.ts";
 
 let game: Prediction | null = null;
@@ -41,8 +44,29 @@ const send = connect((message) => {
   pickups = [];
 });
 
-onPress("KeyR", () => send({ type: "reset" }));
+/** A debug action, with both a key and a button on the screen. */
+function debugAction(
+  key: string,
+  id: string,
+  type: "reset" | "kill" | "missile",
+) {
+  onPress(key, () => send({ type }));
+  const button = document.getElementById(id)!;
+  // Don't also fire, or take the keyboard focus.
+  button.addEventListener("pointerdown", (e) => e.stopPropagation());
+  button.addEventListener("mousedown", (e) => e.preventDefault());
+  button.addEventListener("click", () => send({ type }));
+}
+debugAction("KeyR", "reset", "reset");
+debugAction("KeyK", "kill", "kill");
+debugAction("KeyM", "missile", "missile");
 onPress("KeyE", () => send({ type: "boom" }));
+
+function currentInput(game: Prediction) {
+  const input = readInput();
+  const driving = !game.me || isAlive(game.me);
+  return driving ? input : aimWith(input, game, 1);
+}
 
 function updateViews(alpha: number) {
   const racers = game?.racers ?? [];
@@ -56,12 +80,14 @@ function updateViews(alpha: number) {
     if (!views.has(id)) views.set(id, createCarView(id));
     views.get(id)!.update(game!.pose(id, alpha), health <= 0, weapon);
   }
-  updateShells(game?.shellPositions(alpha) ?? []);
+  updateShells(game?.inFlight(game.world.shells, alpha) ?? []);
   updateSlicks(game?.world.slicks ?? []);
   updateMines(game?.world.mines ?? []);
+  updateMissiles(game?.inFlight(game.world.missiles, alpha) ?? []);
   updatePickups(pickups);
   updateWeapons(game, alpha);
   updateMarker(game, alpha);
+  updateReticles(game, alpha);
   game?.takeEffects().forEach(showEffect);
 }
 
@@ -75,7 +101,7 @@ function frame(now: number) {
   last = now;
   accumulator += dt;
   while (accumulator >= DT) {
-    const sent = game?.tick(readInput());
+    const sent = game?.tick(currentInput(game));
     if (sent) send({ type: "input", ...sent });
     accumulator -= DT;
   }
