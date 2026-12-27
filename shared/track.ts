@@ -1,0 +1,174 @@
+/**
+ * The circuit: two long straights along z, open to the sea on both sides,
+ * joined at each end by a walled yard with stepped corners.
+ * Traffic runs up the x < 0 straight, turns left, and comes back down x > 0.
+ */
+
+/** Half the width of the straights. */
+export const TRACK_HALF_WIDTH = 7;
+/** Distance from the middle to each straight; also the ideal line's radius. */
+export const TURN_RADIUS = 12.5;
+/** The straights span z = -STRAIGHT_HALF to +STRAIGHT_HALF. */
+export const STRAIGHT_HALF = 70;
+export const WALL_HEIGHT = 1.5;
+
+export interface Rect {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+}
+/** A line from one point to another. */
+export type Segment = Rect;
+
+const INNER = TURN_RADIUS - TRACK_HALF_WIDTH;
+const OUTER = TURN_RADIUS + TRACK_HALF_WIDTH;
+
+// The yard at the +z end, with z measured from the end of the straights.
+// Traffic arrives at x < 0, where the shallow corner juts into its lane.
+const YARD: Rect[] = [
+  { x1: -22.4, z1: 0, x2: -15.4, z2: 11 },
+  { x1: -15.4, z1: 0, x2: 5.5, z2: 25 },
+  { x1: 5.5, z1: 0, x2: 23, z2: 18 },
+];
+const YARD_OUTLINE: [x: number, z: number][] = [
+  [-OUTER, 0],
+  [-22.4, 0],
+  [-22.4, 11],
+  [-15.4, 11],
+  [-15.4, 25],
+  [5.5, 25],
+  [5.5, 18],
+  [23, 18],
+  [23, 0],
+  [OUTER, 0],
+];
+const YARD_WALLS: Segment[] = [
+  ...YARD_OUTLINE.slice(1).map(([x2, z2], i) => {
+    const [x1, z1] = YARD_OUTLINE[i];
+    return { x1, z1, x2, z2 };
+  }),
+  { x1: -INNER, z1: 0, x2: INNER, z2: 0 },
+];
+
+/** Place part of the yard at both ends; the second is rotated 180 degrees. */
+function atBothEnds(parts: Rect[]): Rect[] {
+  return [1, -1].flatMap((end) =>
+    parts.map(({ x1, z1, x2, z2 }) => ({
+      x1: x1 * end,
+      z1: (z1 + STRAIGHT_HALF) * end,
+      x2: x2 * end,
+      z2: (z2 + STRAIGHT_HALF) * end,
+    }))
+  );
+}
+
+/** Rectangles that make up the road surface. They touch but don't overlap. */
+export const ROAD: readonly Rect[] = [
+  ...[-TURN_RADIUS, TURN_RADIUS].map((x) => ({
+    x1: x - TRACK_HALF_WIDTH,
+    z1: -STRAIGHT_HALF,
+    x2: x + TRACK_HALF_WIDTH,
+    z2: STRAIGHT_HALF,
+  })),
+  ...atBothEnds(YARD),
+];
+
+export const WALLS: readonly Segment[] = atBothEnds(YARD_WALLS);
+
+/** The nearest point of the road surface. */
+export function nearestRoad(x: number, z: number) {
+  let best = { x, z, distance: Infinity };
+  for (const { x1, z1, x2, z2 } of ROAD) {
+    const nx = Math.max(Math.min(x1, x2), Math.min(Math.max(x1, x2), x));
+    const nz = Math.max(Math.min(z1, z2), Math.min(Math.max(z1, z2), z));
+    const distance = Math.hypot(x - nx, z - nz);
+    if (distance < best.distance) best = { x: nx, z: nz, distance };
+  }
+  return best;
+}
+
+export function isOverRoad(x: number, z: number) {
+  return nearestRoad(x, z).distance === 0;
+}
+
+/** The nearest point of a wall. */
+export function nearestOnWall(wall: Segment, x: number, z: number) {
+  const dx = wall.x2 - wall.x1;
+  const dz = wall.z2 - wall.z1;
+  const along = ((x - wall.x1) * dx + (z - wall.z1) * dz) /
+    (dx * dx + dz * dz);
+  const t = Math.max(0, Math.min(1, along));
+  return { x: wall.x1 + dx * t, z: wall.z1 + dz * t };
+}
+
+/**
+ * How far something gets along a move of (dx, dz) before crossing a wall, as
+ * a fraction of the move. Infinity if it doesn't.
+ */
+export function wallAlong(x: number, z: number, dx: number, dz: number) {
+  let nearest = Infinity;
+  for (const w of WALLS) {
+    const ex = w.x2 - w.x1;
+    const ez = w.z2 - w.z1;
+    const ax = w.x1 - x;
+    const az = w.z1 - z;
+    const cross = dx * ez - dz * ex;
+    if (cross === 0) continue;
+    const t = (ax * ez - az * ex) / cross;
+    const u = (ax * dz - az * dx) / cross;
+    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) nearest = Math.min(nearest, t);
+  }
+  return nearest;
+}
+
+export const MAX_PLAYERS = 8;
+/** Just out of one yard, facing the whole straight. */
+export const START_LINE_Z = -STRAIGHT_HALF + 28;
+
+/** Grid position for a player: two columns, front row first. */
+export function gridSlot(id: number) {
+  return {
+    x: -TURN_RADIUS + (id % 2 === 0 ? -2.5 : 2.5),
+    z: START_LINE_Z - 4 - Math.floor(id / 2) * 6,
+    heading: 0,
+  };
+}
+
+const STRAIGHT = 2 * STRAIGHT_HALF;
+const HAIRPIN = Math.PI * TURN_RADIUS;
+export const LAP_LENGTH = 2 * (STRAIGHT + HAIRPIN);
+
+/** Metres along the centreline, in the direction of travel, from 0 to LAP_LENGTH. */
+export function progressAt(x: number, z: number) {
+  if (z > STRAIGHT_HALF) {
+    return STRAIGHT + Math.atan2(z - STRAIGHT_HALF, -x) * TURN_RADIUS;
+  }
+  if (z < -STRAIGHT_HALF) {
+    return LAP_LENGTH - HAIRPIN +
+      Math.atan2(-STRAIGHT_HALF - z, x) * TURN_RADIUS;
+  }
+  return x < 0 ? z + STRAIGHT_HALF : STRAIGHT + HAIRPIN + STRAIGHT_HALF - z;
+}
+
+/** The point on the centreline at some progress. Inverse of progressAt. */
+export function centreline(progress: number) {
+  const half = LAP_LENGTH / 2;
+  const p = ((progress % LAP_LENGTH) + LAP_LENGTH) % LAP_LENGTH;
+  // The second half of the lap is the first, rotated by 180 degrees.
+  const flip = p < half ? 1 : -1;
+  const along = p % half;
+  if (along <= STRAIGHT) {
+    return { x: -TURN_RADIUS * flip, z: (along - STRAIGHT_HALF) * flip };
+  }
+  const angle = (along - STRAIGHT) / TURN_RADIUS;
+  return {
+    x: -Math.cos(angle) * TURN_RADIUS * flip,
+    z: (STRAIGHT_HALF + Math.sin(angle) * TURN_RADIUS) * flip,
+  };
+}
+
+/** Metres to the end of this straight, or 0 when turning. */
+export function distanceToHairpin(progress: number) {
+  return Math.max(0, STRAIGHT - progress % (LAP_LENGTH / 2));
+}

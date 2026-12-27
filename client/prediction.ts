@@ -1,0 +1,167 @@
+/**
+ * Hides network delay. The client runs the same simulation as the server, for
+ * every car, slightly ahead of it. When a snapshot arrives we rewind to it and
+ * replay our inputs the server hasn't used yet, assuming the other drivers
+ * hold their controls still. Whatever changed as a result is blended in.
+ */
+import type { Snapshot } from "../shared/protocol.ts";
+import type { Car, Input } from "../shared/sim.ts";
+import {
+  type Effect,
+  type Rocket,
+  stepWorld,
+  type World,
+} from "../shared/world.ts";
+
+export type Pose = Pick<Car, "x" | "y" | "z" | "heading" | "pitch" | "roll">;
+
+const POSITIONS = ["x", "y", "z"] as const;
+const ANGLES = ["heading", "pitch", "roll"] as const;
+
+/** Corrections fade at this rate per second... */
+const SMOOTHING = 10;
+/** ...unless the car moved further than this: then it must have respawned. */
+const TELEPORT_DISTANCE = 10;
+/** With this many ticks unanswered (2 s), stop and wait for the server. */
+const MAX_PENDING = 120;
+
+/** An effect this close to where we showed it needn't be shown again. */
+const SAME_EFFECT_DISTANCE = 4;
+const REMEMBERED_EFFECTS = 300;
+
+const wrapAngle = (a: number) =>
+  a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+
+export class Prediction {
+  world: World = { racers: [], rockets: [], slicks: [], locked: 0 };
+  /** Our inputs that the server hasn't acknowledged. */
+  pending: { seq: number; input: Input }[] = [];
+  /** Cars that jumped in the last snapshot, for the camera to follow. */
+  teleported = new Set<number>();
+
+  #seq = 0;
+  #previous = new Map<number, Car>();
+  #previousRockets = new Map<number, Rocket>();
+  /** Effects already handed out, and those still to be. */
+  #seenEffects = new Map<number, Effect>();
+  #newEffects: Effect[] = [];
+  /** Shown minus predicted pose, on its way to zero. */
+  #errors = new Map<number, Pose>();
+
+  constructor(readonly id: number) {}
+
+  get racers() {
+    return this.world.racers;
+  }
+
+  get me() {
+    return this.racers.find((r) => r.id === this.id);
+  }
+
+  /** Advance one tick. Returns what to send, or null if we have to wait. */
+  tick(input: Input) {
+    if (!this.me || this.pending.length >= MAX_PENDING) return null;
+    const entry = { seq: ++this.#seq, input };
+    this.pending.push(entry);
+    this.#step(input);
+    return entry;
+  }
+
+  #step(input: Input) {
+    this.#previous = new Map(this.racers.map((r) => [r.id, { ...r.car }]));
+    this.#previousRockets = new Map(
+      this.world.rockets.map((r) => [r.id, { ...r }]),
+    );
+    this.me!.input = input;
+    this.#addEffects(stepWorld(this.world));
+  }
+
+  /**
+   * We predict effects, meet them again in every replay, and finally hear
+   * about them from the server. Show each one once, unless we were wrong.
+   */
+  #addEffects(effects: Effect[]) {
+    for (const effect of effects) {
+      const seen = this.#seenEffects.get(effect.id);
+      if (
+        seen &&
+        Math.hypot(seen.x - effect.x, seen.z - effect.z) < SAME_EFFECT_DISTANCE
+      ) continue;
+      this.#seenEffects.set(effect.id, effect);
+      this.#newEffects.push(effect);
+      if (this.#seenEffects.size > REMEMBERED_EFFECTS) {
+        this.#seenEffects.delete(this.#seenEffects.keys().next().value!);
+      }
+    }
+  }
+
+  /** Effects to show, each returned once. */
+  takeEffects() {
+    const effects = this.#newEffects;
+    this.#newEffects = [];
+    return effects;
+  }
+
+  /** alpha: how far the display is between the last two ticks, 0 to 1. */
+  receive(snapshot: Snapshot, alpha: number) {
+    const shown = new Map(
+      this.racers.map((r) => [r.id, this.pose(r.id, alpha)]),
+    );
+    this.world = snapshot.world;
+    this.#addEffects(snapshot.effects);
+    this.#previous.clear();
+    this.#previousRockets.clear();
+    this.#errors.clear();
+    this.teleported.clear();
+    this.pending = this.pending.filter((p) => p.seq > snapshot.ack);
+    if (this.me) { for (const { input } of this.pending) this.#step(input); }
+
+    for (const { id } of this.racers) {
+      const before = shown.get(id);
+      if (!before) continue;
+      const error = this.pose(id, alpha);
+      for (const k of POSITIONS) error[k] = before[k] - error[k];
+      for (const k of ANGLES) error[k] = wrapAngle(before[k] - error[k]);
+      if (Math.hypot(error.x, error.y, error.z) < TELEPORT_DISTANCE) {
+        this.#errors.set(id, error);
+      } else this.teleported.add(id);
+    }
+  }
+
+  /** Fade out corrections. Call once per displayed frame. */
+  smooth(dt: number) {
+    const keep = Math.exp(-SMOOTHING * dt);
+    for (const error of this.#errors.values()) {
+      for (const k of [...POSITIONS, ...ANGLES]) error[k] *= keep;
+    }
+  }
+
+  /** Where to draw the rockets. */
+  rocketPositions(alpha: number) {
+    return this.world.rockets.map((now) => {
+      const before = this.#previousRockets.get(now.id) ?? now;
+      const position = { ...now };
+      for (const k of POSITIONS) {
+        position[k] = before[k] + (now[k] - before[k]) * alpha;
+      }
+      return position;
+    });
+  }
+
+  /** Where to draw a car. */
+  pose(id: number, alpha: number): Pose {
+    const now = this.racers.find((r) => r.id === id)!.car;
+    const before = this.#previous.get(id) ?? now;
+    const error = this.#errors.get(id);
+    const pose = {} as Pose;
+    for (const k of POSITIONS) {
+      pose[k] = before[k] + (now[k] - before[k]) * alpha + (error?.[k] ?? 0);
+    }
+    for (const k of ANGLES) {
+      // Wrapping matters on landing, when a full flip becomes 0 again.
+      pose[k] = before[k] + wrapAngle(now[k] - before[k]) * alpha +
+        (error?.[k] ?? 0);
+    }
+    return pose;
+  }
+}

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Polar</title>
+    <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #9fc6dd;
+    }
+    canvas {
+      display: block;
+    }
+    .hud {
+      position: fixed;
+      left: 20px;
+      color: #fff;
+      pointer-events: none;
+      font: 14px/1.5 system-ui, sans-serif;
+      text-shadow: 0 1px 3px #000a;
+    }
+    #speed {
+      bottom: 16px;
+      font-size: 40px;
+      font-weight: 700;
+    }
+    #status {
+      top: 16px;
+      left: auto;
+      right: 20px;
+      text-align: right;
+    }
+    #status i {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      margin-right: 6px;
+      border-radius: 50%;
+    }
+    #status .out {
+      opacity: 0.45;
+      text-decoration: line-through;
+    }
+    #flash {
+      position: fixed;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+    }
+    #weapon {
+      white-space: nowrap;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    #banner {
+      position: fixed;
+      top: 22%;
+      width: 100%;
+      color: #fff;
+      pointer-events: none;
+      text-align: center;
+      font: 700 56px/1.2 system-ui, sans-serif;
+      text-shadow: 0 2px 8px #000a;
+    }
+    #bars {
+      bottom: 84px;
+      width: 200px;
+    }
+    .bar {
+      margin-top: 6px;
+      border-radius: 4px;
+      background: #0006;
+      overflow: hidden;
+    }
+    .bar div {
+      height: 10px;
+    }
+    #health {
+      background: #4ccb6a;
+    }
+    #reload {
+      background: #f2b01e;
+    }
+    #help {
+      top: 16px;
+    }
+    </style>
+  </head>
+  <body>
+    <div id="flash"></div>
+    <div id="help" class="hud">
+      WASD / arrows: drive<br>Space / Shift: handbrake<br>F / Enter / click: fire
+      <span id="sandbox-help"><br>E: explosion<br>R: reset</span>
+    </div>
+    <div id="status" class="hud"></div>
+    <div id="banner"></div>
+    <div id="bars" class="hud">
+      <div id="weapon"></div>
+      <div class="bar">
+        <div id="health"></div>
+      </div>
+      <div class="bar">
+        <div id="reload"></div>
+      </div>
+    </div>
+    <div id="speed" class="hud"></div>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

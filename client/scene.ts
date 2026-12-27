@@ -1,0 +1,239 @@
+// @ts-types="@types/three"
+import * as THREE from "three";
+import type { Pose } from "./prediction.ts";
+import {
+  isOverRoad,
+  ROAD,
+  type Segment,
+  START_LINE_Z,
+  STRAIGHT_HALF,
+  TRACK_HALF_WIDTH,
+  TURN_RADIUS,
+  WALL_HEIGHT,
+  WALLS,
+} from "../shared/track.ts";
+
+export const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fc6dd);
+scene.fog = new THREE.Fog(0x9fc6dd, 80, 220);
+
+export const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 400);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.shadowMap.enabled = true;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.append(renderer.domElement);
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+resize();
+
+export function render() {
+  renderer.render(scene, camera);
+}
+
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a9a80, 1.6));
+const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.normalBias = 0.05;
+Object.assign(sun.shadow.camera, {
+  left: -45,
+  right: 45,
+  top: 45,
+  bottom: -45,
+  far: 200,
+});
+scene.add(sun, sun.target);
+
+/** Shadows only cover the area around the player's car. */
+export function moveSun(x: number, z: number) {
+  // Coarse steps, so shadow edges don't shimmer while driving.
+  sun.target.position.set(Math.round(x / 10) * 10, 0, Math.round(z / 10) * 10);
+  sun.position.copy(sun.target.position).add(new THREE.Vector3(40, 80, 25));
+}
+
+function mesh(geo: THREE.BufferGeometry, color: number, shadow = true) {
+  const m = new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.8,
+      side: THREE.DoubleSide,
+    }),
+  );
+  m.castShadow = shadow;
+  m.receiveShadow = true;
+  return m;
+}
+
+const SEA_LEVEL = -12;
+const SLAB_THICKNESS = 1.5;
+const WALL_THICKNESS = 0.6;
+
+function box(
+  size: [number, number, number],
+  color: number,
+  x: number,
+  y: number,
+  z: number,
+  shadow = true,
+) {
+  const m = mesh(new THREE.BoxGeometry(...size), color, shadow);
+  m.position.set(x, y, z);
+  scene.add(m);
+  return m;
+}
+
+/** A wall standing just outside the road, with a painted top. */
+function buildWall({ x1, z1, x2, z2 }: Segment) {
+  const length = Math.hypot(x2 - x1, z2 - z1);
+  const dx = (x2 - x1) / length;
+  const dz = (z2 - z1) / length;
+  const t = WALL_THICKNESS;
+  // Which side is the road on? Build on the other one.
+  const midX = (x1 + x2) / 2;
+  const midZ = (z1 + z2) / 2;
+  const out = isOverRoad(midX + dz * 0.1, midZ - dx * 0.1) ? -1 : 1;
+  const ox = dz * out * t / 2;
+  const oz = -dx * out * t / 2;
+  // Fill in the corners, except where that would stick out over the road.
+  const extra = (x: number, z: number, way: number) =>
+    isOverRoad(x + dx * way * t / 2 + ox, z + dz * way * t / 2 + oz) ? 0 : t;
+  const before = extra(x1, z1, -1);
+  const after = extra(x2, z2, 1);
+  const shift = (after - before) / 2;
+  const x = midX + ox + dx * shift;
+  const z = midZ + oz + dz * shift;
+  const wide = Math.abs(dx) * (length + before + after) + Math.abs(dz) * t;
+  const long = Math.abs(dz) * (length + before + after) + Math.abs(dx) * t;
+  const top = 0.15;
+  const height = WALL_HEIGHT - top + SLAB_THICKNESS;
+  box([wide, height, long], 0xf2f4f5, x, height / 2 - SLAB_THICKNESS, z);
+  box([wide, top, long], 0xe0483e, x, WALL_HEIGHT - top / 2, z);
+}
+
+function buildTrack() {
+  const sea = mesh(new THREE.PlaneGeometry(900, 900), 0x1d4e6b, false);
+  sea.rotation.x = -Math.PI / 2;
+  sea.position.y = SEA_LEVEL;
+  scene.add(sea);
+
+  for (const { x1, z1, x2, z2 } of ROAD) {
+    const slab = box(
+      [Math.abs(x2 - x1), SLAB_THICKNESS, Math.abs(z2 - z1)],
+      0xc4e2ee,
+      (x1 + x2) / 2,
+      -SLAB_THICKNESS / 2,
+      (z1 + z2) / 2,
+      false,
+    );
+    slab.material.roughness = 0.25;
+  }
+  WALLS.forEach(buildWall);
+
+  const w = TRACK_HALF_WIDTH;
+  // Painted edge lines: past these there is nothing.
+  for (const side of [-1, 1]) {
+    for (const edge of [-w + 0.2, w - 0.2]) {
+      const x = side * TURN_RADIUS + edge;
+      box([0.4, 0.02, STRAIGHT_HALF * 2], 0xe0483e, x, 0.01, 0, false);
+    }
+  }
+
+  // Centre dashes give a sense of speed; bars count down to each turn.
+  const paint = (
+    x: number,
+    z: number,
+    wide: number,
+    long: number,
+    c: number,
+  ) => {
+    const m = mesh(new THREE.PlaneGeometry(wide, long), c, false);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.01, z);
+    scene.add(m);
+  };
+  for (const side of [-1, 1]) {
+    const x = side * TURN_RADIUS;
+    for (let z = -STRAIGHT_HALF + 4; z < STRAIGHT_HALF; z += 8) {
+      paint(x, z, 0.3, 3, 0x7fa9bd);
+    }
+    // Traffic goes towards +z on the x < 0 side, and back on the other.
+    for (const before of [10, 20, 30]) {
+      paint(x, -side * (STRAIGHT_HALF - before), w * 1.6, 0.5, 0xf0a030);
+    }
+  }
+  paint(-TURN_RADIUS, START_LINE_Z, w * 2 - 0.8, 1, 0x20242c);
+}
+buildTrack();
+
+export const CAR_COLORS = [
+  0x2f7de1,
+  0xe23b3b,
+  0xf2b01e,
+  0x2fa35a,
+  0x8d4fd6,
+  0xf07a24,
+  0x1fb5b0,
+  0xe45aa5,
+];
+const WRECK_COLOR = 0x2b2826;
+const PIVOT = 0.6; // tumble around the middle of the body, not the wheels
+
+export type CarView = ReturnType<typeof createCarView>;
+
+export function createCarView(id: number) {
+  const color = CAR_COLORS[id % CAR_COLORS.length];
+  const root = new THREE.Group();
+  root.rotation.order = "YXZ";
+  const add = (
+    size: [number, number, number],
+    c: number,
+    x: number,
+    y: number,
+    z: number,
+  ) => {
+    const m = mesh(new THREE.BoxGeometry(...size), c);
+    m.position.set(x, y - PIVOT, z);
+    root.add(m);
+  };
+  add([1.7, 0.5, 3.4], color, 0, 0.6, 0);
+  add([1.3, 0.5, 1.5], 0x20242c, 0, 1.05, -0.3);
+  add([1.8, 0.1, 0.4], color, 0, 1.2, -1.6);
+  for (const x of [-0.85, 0.85]) {
+    for (const z of [-1.1, 1.1]) {
+      const wheel = mesh(
+        new THREE.CylinderGeometry(0.38, 0.38, 0.35, 16),
+        0x15161a,
+      );
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(x, 0.38 - PIVOT, z);
+      root.add(wheel);
+    }
+  }
+  scene.add(root);
+  const paint = (root.children as ReturnType<typeof mesh>[])
+    .map((m) => m.material)
+    .filter((material) => material.color.getHex() === color);
+
+  return {
+    update(pose: Pose, wrecked: boolean) {
+      paint.forEach((material) =>
+        material.color.set(wrecked ? WRECK_COLOR : color)
+      );
+      root.position.set(pose.x, pose.y + PIVOT, pose.z);
+      root.rotation.set(pose.pitch, pose.heading, pose.roll);
+    },
+    remove() {
+      scene.remove(root);
+      for (const m of root.children as ReturnType<typeof mesh>[]) {
+        m.geometry.dispose();
+        m.material.dispose();
+      }
+    },
+  };
+}

@@ -1,0 +1,292 @@
+import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import { Prediction } from "../client/prediction.ts";
+import {
+  encode,
+  parseClientMessage,
+  type Snapshot,
+} from "../shared/protocol.ts";
+import { type Car, IDLE, type Input, isOut } from "../shared/sim.ts";
+import {
+  centreline,
+  isOverRoad,
+  LAP_LENGTH,
+  MAX_PLAYERS,
+  progressAt,
+} from "../shared/track.ts";
+import { explode, WEAPON_NAMES } from "../shared/weapons.ts";
+import { Game } from "./game.ts";
+
+/** A game without rounds or weapons. */
+const sandbox = () => new Game({ minPlayers: Infinity, pickups: false });
+
+const gas: Input = { ...IDLE, throttle: 1 };
+
+/** A client talking to a game through a connection with a delay in ticks. */
+class FakeClient {
+  player;
+  prediction;
+  #up: [due: number, data: string][] = [];
+  #down: [due: number, data: string][] = [];
+  #now = 0;
+
+  constructor(
+    readonly game: Game,
+    readonly drive: (tick: number) => Input,
+    readonly delay: () => number,
+  ) {
+    this.player = game.join()!;
+    this.prediction = new Prediction(this.player.id);
+  }
+
+  #push(queue: [number, string][], data: string) {
+    const due = Math.max(this.#now + this.delay(), queue.at(-1)?.[0] ?? 0);
+    queue.push([due, data]);
+  }
+
+  send(snapshot: Snapshot) {
+    this.#push(this.#down, encode(snapshot));
+  }
+
+  tick() {
+    this.#now++;
+    while (this.#down[0]?.[0] <= this.#now) {
+      this.prediction.receive(JSON.parse(this.#down.shift()![1]), 1);
+    }
+    const sent = this.prediction.tick(this.drive(this.#now));
+    if (sent) this.#push(this.#up, encode({ type: "input", ...sent } as never));
+    while (this.#up[0]?.[0] <= this.#now) {
+      this.game.receive(
+        this.player,
+        parseClientMessage(this.#up.shift()![1])!,
+      );
+    }
+  }
+}
+
+function run(
+  game: Game,
+  clients: FakeClient[],
+  ticks: number,
+  each = () => {},
+) {
+  for (let i = 0; i < ticks; i++) {
+    for (const c of clients) c.tick();
+    game.tick();
+    if (i % 2 === 0) {
+      for (const [player, snapshot] of game.snapshots()) {
+        clients.find((c) => c.player === player)?.send(snapshot);
+      }
+    }
+    each();
+  }
+}
+
+Deno.test("a client on a steady connection predicts its own car exactly", () => {
+  const game = sandbox();
+  // Weaves up the straight, with a 200 ms round trip.
+  const client = new FakeClient(
+    game,
+    (t) => ({ ...gas, steer: Math.sin(t / 15) }),
+    () => 6,
+  );
+  // Remember every prediction, then compare once the server gets there.
+  const predicted = new Map<number, number>();
+  let compared = 0, worst = 0;
+  run(game, [client], 240, () => {
+    const seq = client.prediction.pending.at(-1)?.seq;
+    if (seq) predicted.set(seq, client.prediction.me!.car.z);
+    const expected = predicted.get(client.player.ack);
+    if (client.player.ack < 30 || expected === undefined) return;
+    compared++;
+    worst = Math.max(worst, Math.abs(expected - client.player.car.z));
+  });
+  assert(client.prediction.pending.length >= 12, "client runs ahead");
+  assert(compared > 100);
+  assert(worst < 0.01, `off by ${worst} m`);
+});
+
+Deno.test("jitter doesn't make the input queue grow for good", () => {
+  const game = sandbox();
+  let spike = true;
+  const client = new FakeClient(game, () => IDLE, () => spike ? 15 : 2);
+  run(game, [client], 120);
+  spike = false;
+  run(game, [client], 600);
+  assert(client.player.queue.length <= 2, `${client.player.queue.length}`);
+  assert(client.prediction.pending.length <= 10);
+});
+
+Deno.test("sending inputs faster doesn't make a car faster", () => {
+  const game = sandbox();
+  const honest = game.join()!;
+  const cheat = game.join()!;
+  const start = cheat.car.z;
+  for (let t = 0; t < 60; t++) {
+    game.receive(honest, { type: "input", seq: t + 1, input: gas });
+    for (let i = 1; i <= 5; i++) {
+      game.receive(cheat, { type: "input", seq: t * 5 + i, input: gas });
+    }
+    game.tick();
+  }
+  assert(honest.car.z > start + 5);
+  assertAlmostEquals(cheat.car.z, honest.car.z, 0.001);
+});
+
+Deno.test("a silent player's car coasts to a stop", () => {
+  const game = sandbox();
+  const p = game.join()!;
+  game.receive(p, { type: "input", seq: 1, input: gas });
+  for (let i = 0; i < 600; i++) game.tick();
+  assertEquals(p.input, IDLE);
+  assert(Math.abs(p.car.vz) < 0.1);
+});
+
+Deno.test("ramming passes speed on, and the cars don't overlap", () => {
+  const game = sandbox();
+  const front = game.join()!;
+  const back = game.join()!;
+  back.car.x = front.car.x;
+  back.car.z = front.car.z - 10;
+  back.car.vz = 20;
+  let hit = false;
+  for (let i = 0; i < 90; i++) {
+    game.tick();
+    hit ||= front.car.vz > 5;
+    assert(front.car.z - back.car.z > 3.5);
+  }
+  assert(hit);
+});
+
+Deno.test("both clients agree on where everyone ends up after a crash", () => {
+  const game = sandbox();
+  const a = new FakeClient(game, (t) => t < 90 ? gas : IDLE, () => 4);
+  const b = new FakeClient(game, () => IDLE, () => 7);
+  b.player.car.x = a.player.car.x;
+  b.player.car.z = a.player.car.z + 15;
+  run(game, [a, b], 600);
+  assert(b.player.car.z > a.player.car.z);
+  for (const c of [a, b]) {
+    for (const p of game.players) {
+      const pose = c.prediction.pose(p.id, 1);
+      assertAlmostEquals(pose.x, p.car.x, 0.05);
+      assertAlmostEquals(pose.z, p.car.z, 0.05);
+    }
+  }
+});
+
+Deno.test("explosions hit everyone nearby and falling cars respawn", () => {
+  const game = sandbox();
+  const a = game.join()!;
+  const b = game.join()!;
+  explode(game.world, {
+    id: 0,
+    x: (a.car.x + b.car.x) / 2,
+    y: 0,
+    z: a.car.z,
+  });
+  game.tick();
+  assert(a.car.y > 0 && b.car.y > 0);
+
+  a.car.x = -30;
+  let fell = false;
+  for (let i = 0; i < 300; i++) {
+    game.tick();
+    fell ||= isOut(a.car);
+  }
+  assert(fell && !isOut(a.car));
+});
+
+Deno.test("the game holds 8 players and reuses free places", () => {
+  const game = sandbox();
+  const players = Array.from({ length: MAX_PLAYERS }, () => game.join()!);
+  assertEquals(game.join(), null);
+  game.leave(players[3]);
+  assertEquals(game.join()!.id, 3);
+});
+
+Deno.test("progress and centreline are inverses all the way round", () => {
+  for (let p = 0; p < LAP_LENGTH; p += 0.7) {
+    const { x, z } = centreline(p);
+    assertAlmostEquals(progressAt(x, z), p, 1e-6);
+    assert(isOverRoad(x, z));
+  }
+});
+
+/** Runs the game, returning metres driven forwards by a player. */
+function distanceDriven(game: Game, p: { car: Car }, ticks: number) {
+  let total = 0;
+  let last = progressAt(p.car.x, p.car.z);
+  for (let i = 0; i < ticks; i++) {
+    game.tick();
+    assert(!isOut(p.car), `fell off at tick ${i}`);
+    const now = progressAt(p.car.x, p.car.z);
+    const step = now - last;
+    total += step - Math.round(step / LAP_LENGTH) * LAP_LENGTH;
+    last = now;
+  }
+  return total;
+}
+
+Deno.test("a bot laps from every grid slot without falling off", () => {
+  for (let slot = 0; slot < MAX_PLAYERS; slot++) {
+    const game = sandbox();
+    const bots = Array.from({ length: slot + 1 }, () => game.addBot()!);
+    for (const b of bots) if (b !== bots[slot]) game.leave(b);
+    const laps = distanceDriven(game, bots[slot], 60 * 120) / LAP_LENGTH;
+    assert(laps > 4, `slot ${slot}: ${laps} laps in two minutes`);
+  }
+});
+
+Deno.test("armed bots pick up and use every weapon", () => {
+  let seed = 1;
+  const random = () => (seed = seed * 48271 % 2147483647) / 2147483647;
+  const game = new Game({ minPlayers: Infinity, random });
+  const bots = Array.from({ length: 4 }, () => game.addBot()!);
+  const used = new Set<string>();
+  const before = bots.map(() => ({ weapon: "", ammo: 0 }));
+  for (let i = 0; i < 60 * 300; i++) {
+    game.tick();
+    bots.forEach(({ weapon, ammo }, n) => {
+      const last = before[n];
+      if (weapon === last.weapon && ammo < last.ammo) used.add(weapon!);
+      before[n] = { weapon: weapon ?? "", ammo };
+    });
+  }
+  assertEquals([...used].sort(), [...WEAPON_NAMES].sort());
+});
+
+Deno.test("a bot recovers from facing the wrong way or the wall", () => {
+  for (const heading of [Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    for (const progress of [40, 100, 155, 200, 340]) {
+      const game = sandbox();
+      const bot = game.addBot()!;
+      Object.assign(bot.car, centreline(progress), { heading });
+      const driven = distanceDriven(game, bot, 60 * 60);
+      assert(driven > LAP_LENGTH, `${heading} at ${progress}: ${driven} m`);
+    }
+  }
+});
+
+Deno.test("bad client messages are rejected or made safe", () => {
+  for (
+    const bad of [
+      "nope",
+      "null",
+      "[]",
+      '{"type":"input"}',
+      '{"type":"input","seq":1.5,"input":{"throttle":1,"steer":0}}',
+      '{"type":"input","seq":1,"input":{"throttle":"1","steer":0}}',
+      new Uint8Array(3),
+    ]
+  ) assertEquals(parseClientMessage(bad), null);
+  assertEquals(
+    parseClientMessage(
+      '{"type":"input","seq":1,"input":{"throttle":99,"steer":-5}}',
+    ),
+    {
+      type: "input",
+      seq: 1,
+      input: { throttle: 1, steer: -1, handbrake: false, fire: false },
+    },
+  );
+});
