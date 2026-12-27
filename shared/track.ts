@@ -9,7 +9,7 @@ export const TRACK_HALF_WIDTH = 7;
 /** Distance from the middle to each straight; also the ideal line's radius. */
 export const TURN_RADIUS = 12.5;
 /** The straights span z = -STRAIGHT_HALF to +STRAIGHT_HALF. */
-export const STRAIGHT_HALF = 84;
+export const STRAIGHT_HALF = 100;
 export const WALL_HEIGHT = 1.5;
 
 export interface Rect {
@@ -166,9 +166,14 @@ export function distanceToHairpin(progress: number) {
  * straights, with room for the whole grid behind them, clear of the pickups.
  */
 export const STARTS: readonly number[] = [
-  ...[28, 65, 102, 140],
-  ...[44, 76, 108, 140].map((along) => LAP_LENGTH / 2 + along),
+  ...spread(28, STRAIGHT - 28),
+  ...spread(44, STRAIGHT - 28).map((along) => LAP_LENGTH / 2 + along),
 ];
+
+/** Four evenly spaced places. */
+function spread(first: number, last: number) {
+  return [0, 1, 2, 3].map((i) => first + (last - first) * i / 3);
+}
 
 /** The start line nearest to some progress, ahead or behind. */
 export function nearestStart(progress: number) {
