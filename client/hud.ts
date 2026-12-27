@@ -11,6 +11,7 @@ import {
   type Racer,
 } from "../shared/world.ts";
 import { offScreen } from "./camera.ts";
+import { readPads } from "./gamepad.ts";
 import type { Prediction } from "./prediction.ts";
 import { cssColor } from "./scene.ts";
 
@@ -49,6 +50,7 @@ const reloadEl = el("reload");
 const barsEl = el("bars");
 const hintEl = el("hint");
 const pointerEl = el("pointer");
+const padHelpEl = el("pad-help");
 const sandboxHelpEl = el("sandbox-help");
 
 let goUntil = 0;
@@ -83,7 +85,7 @@ function aimingHint({ world }: Prediction, me: Racer) {
   if (me.launching > 0) return `Launching in ${Math.ceil(me.launching / 60)}…`;
   if (me.lock >= LOCK_TICKS) return "Locked on: fire!";
   if (me.lock > 0) return "Locking on…";
-  return "You're out. Hold the target over a car (mouse or driving keys)";
+  return "You're out. Hold the target over a car (mouse, driving keys or stick)";
 }
 
 /** Everything that changes from frame to frame. */
@@ -101,6 +103,7 @@ export function updateHud(
     game.world.locked === 0;
   const hint = aiming ? aimingHint(game, me) : "";
   if (hintEl.textContent !== hint) hintEl.textContent = hint;
+  padHelpEl.hidden = readPads().length === 0;
   sandboxHelpEl.hidden = round?.phase !== "waiting";
   flashEl.style.opacity = String(
     Math.min(1, (me?.blind ?? 0) / BLIND_FADE_TICKS),

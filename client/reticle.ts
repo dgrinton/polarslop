@@ -1,6 +1,6 @@
 /**
  * Targeting reticles of knocked-out players, drawn flat on the screen. Ours is
- * moved by the mouse or the driving controls. It's sent as an offset from the
+ * moved by the mouse, the driving keys or a controller's stick. It's sent as an offset from the
  * nearest car, so that others see it over the same car whatever their delay or
  * the shape of their window.
  */
@@ -8,10 +8,11 @@ import { hasMissile, LOCK_RADIUS, LOCK_TICKS } from "../shared/missiles.ts";
 import { type Aim, DT, type Input } from "../shared/sim.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
 import { onScreen } from "./camera.ts";
+import type { Controls } from "./input.ts";
 import type { Prediction } from "./prediction.ts";
 import { cssColor } from "./scene.ts";
 
-/** Half screens per second, when moved by keys. */
+/** Half screens per second, when moved by keys or a stick. */
 const SPEED = 1.2;
 const LIMIT = 0.95;
 /** Aim at the middle of a car, not the road beneath it. */
@@ -28,15 +29,19 @@ addEventListener("pointermove", (e) => {
   position.y = clamp(1 - e.clientY / innerHeight * 2);
 });
 
-/** Turn a tick of driving controls into aiming. */
-export function aimWith(input: Input, game: Prediction, alpha: number): Input {
-  position.x = clamp(position.x - input.steer * SPEED * DT);
-  position.y = clamp(position.y + input.throttle * SPEED * DT);
+/** Move our reticle for a tick. */
+export function aimWith(
+  { right, up, fire }: Controls,
+  game: Prediction,
+  alpha: number,
+): Input {
+  position.x = clamp(position.x + right * SPEED * DT);
+  position.y = clamp(position.y + up * SPEED * DT);
   return {
     throttle: 0,
     steer: 0,
     handbrake: false,
-    fire: input.fire,
+    fire,
     aim: nearestCar(game, alpha),
   };
 }

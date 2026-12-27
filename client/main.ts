@@ -1,5 +1,5 @@
 import type { Round, Snapshot } from "../shared/protocol.ts";
-import { DT } from "../shared/sim.ts";
+import { DT, type Input } from "../shared/sim.ts";
 import { isAlive } from "../shared/world.ts";
 import {
   showEffect,
@@ -14,7 +14,7 @@ import {
 } from "./effects.ts";
 import { resetCamera, updateCamera } from "./camera.ts";
 import { updateHud, updateStatus } from "./hud.ts";
-import { onPress, readInput } from "./input.ts";
+import { onPress, readControls } from "./input.ts";
 import { connect } from "./net.ts";
 import { Prediction } from "./prediction.ts";
 import { aimWith, updateReticles } from "./reticle.ts";
@@ -70,10 +70,11 @@ debugAction("KeyK", "kill", "kill");
 debugAction("KeyM", "missile", "missile");
 onPress("KeyE", () => send({ type: "boom" }));
 
-function currentInput(game: Prediction) {
-  const input = readInput();
-  const driving = !game.me || isAlive(game.me);
-  return driving ? input : aimWith(input, game, 1);
+function currentInput(game: Prediction): Input {
+  const controls = readControls();
+  if (game.me && !isAlive(game.me)) return aimWith(controls, game, 1);
+  const { throttle, right, handbrake, fire } = controls;
+  return { throttle, steer: -right, handbrake, fire, aim: null };
 }
 
 function updateViews(alpha: number) {

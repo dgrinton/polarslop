@@ -1,4 +1,4 @@
-import type { Input } from "../shared/sim.ts";
+import { readPads } from "./gamepad.ts";
 
 const held = new Set<string>();
 const pressHandlers = new Map<string, () => void>();
@@ -20,14 +20,37 @@ export function onPress(code: string, handler: () => void) {
   pressHandlers.set(code, handler);
 }
 
-export function readInput(): Input {
+/** What the player is doing, whether they're driving or aiming. */
+export interface Controls {
+  throttle: number;
+  /** Steers a car, or moves the reticle. */
+  right: number;
+  /** Only moves the reticle. */
+  up: number;
+  handbrake: boolean;
+  fire: boolean;
+}
+
+const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+
+/** The keyboard, mouse and any game controllers together. */
+export function readControls(): Controls {
   const down = (...codes: string[]) => Number(codes.some((c) => held.has(c)));
-  return {
-    throttle: down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
-    steer: down("KeyA", "ArrowLeft") - down("KeyD", "ArrowRight"),
+  const throttle = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
+  const controls = {
+    throttle,
+    right: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
+    up: throttle,
     // Many keyboards can't report Up + Left + Space together; Shift gets through.
     handbrake: down("Space", "ShiftLeft", "ShiftRight") === 1,
-    aim: null,
     fire: down("KeyF", "Enter", "Click") === 1,
   };
+  for (const pad of readPads()) {
+    controls.throttle = clamp(controls.throttle + pad.throttle);
+    controls.right = clamp(controls.right + pad.right);
+    controls.up = clamp(controls.up + pad.up);
+    controls.handbrake ||= pad.handbrake;
+    controls.fire ||= pad.fire;
+  }
+  return controls;
 }
