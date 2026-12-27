@@ -1,7 +1,8 @@
 /**
  * Serves the client and runs the game.
  * Options: --host=0.0.0.0 (to allow other machines), --port=8000,
- * --bots=1 (test cars that drive themselves)
+ * --bots=1 (test cars that drive themselves), --debug (let any player reset the
+ * game, knock themselves out and so on)
  */
 import {
   encode,
@@ -21,7 +22,7 @@ const FILES: Record<string, [path: string, type: string]> = {
   "/main.js": ["dist/main.js", "text/javascript; charset=utf-8"],
 };
 
-const game = new Game();
+const game = new Game({ debug: Deno.args.includes("--debug") });
 const sockets = new Map<Player, WebSocket>();
 
 function connect(socket: WebSocket) {
@@ -35,7 +36,7 @@ function connect(socket: WebSocket) {
       return;
     }
     sockets.set(player, socket);
-    send({ type: "welcome", id: player.id });
+    send({ type: "welcome", id: player.id, debug: game.debug });
     console.log(`Player ${player.id} joined (${sockets.size} playing)`);
   };
   socket.onmessage = (e) => {

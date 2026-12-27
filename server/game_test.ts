@@ -17,7 +17,8 @@ import { explode, WEAPON_NAMES } from "../shared/weapons.ts";
 import { Game } from "./game.ts";
 
 /** A game without rounds or weapons. */
-const sandbox = () => new Game({ minPlayers: Infinity, pickups: false });
+const sandbox = () =>
+  new Game({ minPlayers: Infinity, pickups: false, debug: true });
 
 const gas: Input = { ...IDLE, throttle: 1 };
 

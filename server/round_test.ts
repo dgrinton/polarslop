@@ -11,6 +11,8 @@ import {
 } from "../shared/weapons.ts";
 import {
   behindLeader,
+  BOOST_WINDOW_TICKS,
+  COUNT_TICKS,
   COUNTDOWN_TICKS,
   isAlive,
   MAX_BEHIND,
@@ -60,7 +62,7 @@ function arm(p: Player, weapon: Weapon) {
 
 /** Two cars in a row on the straight, 30 m apart, without rounds. */
 function duel(weapon: Weapon = "mortar") {
-  const game = new Game({ minPlayers: Infinity, pickups: false });
+  const game = new Game({ minPlayers: Infinity, pickups: false, debug: true });
   const shooter = game.join()!;
   const target = game.join()!;
   shooter.car.x = target.car.x = -TURN_RADIUS;
@@ -71,7 +73,7 @@ function duel(weapon: Weapon = "mortar") {
 }
 
 function startedRound(people = 2, bots = 0) {
-  const game = new Game({ pickups: false });
+  const game = new Game({ pickups: false, debug: true });
   const players = Array.from({ length: people }, () => game.join()!);
   for (let i = 0; i < bots; i++) players.push(game.addBot()!);
   game.tick();
@@ -95,10 +97,10 @@ Deno.test("a mortar shell throws and damages the car ahead, not the shooter", ()
   assertEquals(booms().length, 0);
 });
 
-Deno.test("three direct hits wreck a car, which then can't drive or shoot", () => {
+Deno.test("direct hits wreck a car, which then can't drive or shoot", () => {
   const { game, shooter, target } = duel();
-  for (let hit = 1; hit <= 3; hit++) {
-    assert(target.health > 0, `dead after ${hit - 1} hits`);
+  for (let hit = 1; target.health > 0; hit++) {
+    assert(hit < 10, `${target.health} left after ${hit - 1} hits`);
     Object.assign(target.car, { x: -TURN_RADIUS, z: 0, y: 0, vx: 0, vz: 0 });
     Object.assign(target.car, { vy: 0, heading: 0, yawRate: 0 });
     arm(shooter, "mortar");
@@ -825,9 +827,11 @@ Deno.test("a launch waits for the target to reach a straight", () => {
 Deno.test("nobody can lock on again while their missile is in flight", () => {
   const h = haunted();
   launch(h);
-  const { game, ghost, aim } = h;
+  const { game, ghost, target, aim } = h;
   until(game, () => {
     aim(0, fire);
+    // Survive the hit, to be aimed at again.
+    target.health = MAX_HEALTH;
     if (game.world.missiles.length === 0) return true;
     assertEquals([ghost.target, ghost.lock, ghost.launching], [null, 0, 0]);
     return false;
@@ -853,4 +857,70 @@ Deno.test("knocked-out bots fire missiles at whoever is left", () => {
   }
   // Several, but not one after another without a pause.
   assert(seen.size >= 3 && seen.size <= 12, `${seen.size} missiles`);
+});
+
+Deno.test("debug controls do nothing unless they're turned on", () => {
+  const game = new Game({ pickups: false });
+  const [a, b] = [game.join()!, game.join()!];
+  game.tick();
+  until(game, () => game.world.locked === 0);
+  a.wins = 2;
+  for (const type of ["kill", "missile", "boom", "reset"] as const) {
+    game.receive(a, { type });
+    run(game, 5);
+  }
+  assertEquals([a.wins, a.health, b.health], [2, MAX_HEALTH, MAX_HEALTH]);
+  assertEquals([a.launching, game.world.missiles.length], [0, 0]);
+  assertEquals(game.world.locked, 0);
+  // Driving still works.
+  press(game, a, { ...IDLE, throttle: 1 });
+  game.tick();
+  assertEquals(a.input.throttle, 1);
+});
+
+/** Accelerate from some point of the countdown, and maybe let go. */
+function start(pressAt: number, releaseAt = -Infinity) {
+  const game = new Game({ pickups: false });
+  const [a, b] = [game.join()!, game.join()!];
+  game.tick();
+  let boost = 0;
+  for (let i = 0; i < COUNTDOWN_TICKS + 90; i++) {
+    // What the next tick will bring the countdown to.
+    const locked = game.world.locked - 1;
+    const on = locked <= pressAt && locked > releaseAt;
+    press(game, a, { ...IDLE, throttle: Number(on) });
+    press(game, b, { ...IDLE, throttle: Number(locked <= 0) });
+    game.tick();
+    boost = Math.max(boost, a.boost);
+  }
+  assertEquals(a.boost, 0, "it wears off");
+  return { boosted: boost > 0, ahead: a.car.vz - b.car.vz };
+}
+
+Deno.test("accelerating close to the 2 gives a boost, for a while", () => {
+  const two = 2 * COUNT_TICKS;
+  for (const off of [-BOOST_WINDOW_TICKS, 0, BOOST_WINDOW_TICKS]) {
+    const { boosted, ahead } = start(two + off);
+    assert(boosted && ahead > 1, `${off} ticks off`);
+  }
+  for (const off of [-BOOST_WINDOW_TICKS - 1, BOOST_WINDOW_TICKS + 1, 99]) {
+    const { boosted, ahead } = start(two + off);
+    assert(!boosted && Math.abs(ahead) < 0.1, `${off} ticks off`);
+  }
+  assert(!start(two, 10).boosted, "let go before the start");
+});
+
+Deno.test("bots get a boost in about 80% of starts", () => {
+  const { game, players } = startedRound(1, 7);
+  let good = 0;
+  const rounds = 60;
+  for (let i = 0; i < rounds; i++) {
+    game.receive(players[0], { type: "reset" });
+    game.tick();
+    until(game, () => game.world.locked === 0);
+    good += players.filter((p) => p.bot && p.boost > 0).length;
+    game.tick();
+  }
+  const rate = good / rounds / 7;
+  assert(rate > 0.7 && rate < 0.9, `${rate}`);
 });

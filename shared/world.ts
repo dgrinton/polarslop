@@ -18,6 +18,13 @@ export const MAX_HEALTH = 100;
 /** Rounds start with a count of 3, 2, 1, each shown for half a second. */
 export const COUNT_TICKS = 30;
 export const COUNTDOWN_TICKS = 3 * COUNT_TICKS;
+/**
+ * Accelerate just as the 2 appears, and hold on until the start, for extra
+ * engine power. This is how far off you can be, and what you get.
+ */
+export const BOOST_WINDOW_TICKS = 10;
+export const BOOST_TICKS = 60;
+const BOOST_POWER = 0.3;
 /** The camera shows cars up to this many metres of lap behind the leader. */
 export const MAX_IN_VIEW = 60;
 /** Off screen, they have until this far back to recover before they're out. */
@@ -50,6 +57,10 @@ export interface Racer {
   lock: number;
   /** Ticks until their missile launches, once fired. Held at 1 for turns. */
   launching: number;
+  /** World.locked when they began accelerating in the countdown, or 0. */
+  revving: number;
+  /** Ticks left of the boost for a well-timed start. */
+  boost: number;
   /** Rounds won. */
   wins: number;
 }
@@ -136,19 +147,36 @@ function trackDistance(racer: Racer) {
   racer.distance += step > SHORTCUT ? step - LAP_LENGTH : step;
 }
 
+/** Whether accelerating at this point of the countdown earns a boost. */
+export const isBoostStart = (locked: number) =>
+  Math.abs(locked - 2 * COUNT_TICKS) <= BOOST_WINDOW_TICKS;
+
+function countDown(world: World) {
+  world.locked--;
+  for (const r of world.racers) {
+    if (world.locked === 0) {
+      r.boost = isBoostStart(r.revving) ? BOOST_TICKS : 0;
+      r.revving = 0;
+    } else if (r.input.throttle < 0.5) r.revving = 0;
+    else if (r.revving === 0) r.revving = world.locked;
+  }
+}
+
 /** Advance everything by one tick, in place. Returns new effects. */
 export function stepWorld(world: World): Effect[] {
   const { racers } = world;
   const effects: Effect[] = [];
-  if (world.locked > 0) world.locked--;
+  if (world.locked > 0) countDown(world);
   const behind = racers.map((r) => behindLeader(world, r));
   for (const [i, r] of racers.entries()) {
     if (r.oiled > 0) r.oiled--;
     if (r.blind > 0) r.blind--;
     // Wrecks still slide and get blown about, but nobody is driving.
     const input = world.locked > 0 || !isAlive(r) ? IDLE : r.input;
-    const boost = 1 + CATCH_UP_BOOST * Math.min(1, behind[i] / MAX_BEHIND);
-    stepCar(r.car, input, r.oiled > 0, boost);
+    const power = 1 + CATCH_UP_BOOST * Math.min(1, behind[i] / MAX_BEHIND) +
+      (r.boost > 0 ? BOOST_POWER : 0);
+    if (r.boost > 0) r.boost--;
+    stepCar(r.car, input, r.oiled > 0, power);
     if (r.reload > 0) r.reload--;
     else if (input.fire) fireWeapon(world, r, effects);
   }

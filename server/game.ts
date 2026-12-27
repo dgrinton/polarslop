@@ -55,6 +55,8 @@ interface Options {
   minPlayers?: number;
   pickups?: boolean;
   random?: () => number;
+  /** Let players use the controls that are meant for testing. */
+  debug?: boolean;
 }
 
 export class Game {
@@ -77,13 +79,16 @@ export class Game {
   #testing = false;
   #tick = 0;
   #effects: Effect[] = [];
+  readonly debug: boolean;
   readonly #minPlayers: number;
   readonly #random: () => number;
   readonly #pickups: Pickups | null;
 
   constructor(
-    { minPlayers = 2, pickups = true, random = Math.random }: Options = {},
+    { minPlayers = 2, pickups = true, random = Math.random, debug = false }:
+      Options = {},
   ) {
+    this.debug = debug;
     this.#minPlayers = minPlayers;
     this.#random = random;
     this.#pickups = pickups ? new Pickups(random) : null;
@@ -120,6 +125,8 @@ export class Game {
       target: null,
       lock: 0,
       launching: 0,
+      revving: 0,
+      boost: 0,
       distance: 0,
       wins: 0,
       queue: [],
@@ -152,7 +159,13 @@ export class Game {
   }
 
   receive(player: Player, message: ClientMessage) {
-    if (message.type === "reset") this.#wantsReset = true;
+    if (message.type === "input") {
+      if (message.seq <= player.received) return;
+      player.received = message.seq;
+      player.queue.push({ seq: message.seq, input: message.input });
+      if (player.queue.length > MAX_QUEUE) player.queue.shift();
+    } else if (!this.debug) return;
+    else if (message.type === "reset") this.#wantsReset = true;
     else if (message.type === "kill") player.wantsKill = true;
     else if (message.type === "missile") {
       if (isAlive(player) && this.world.locked === 0) {
@@ -160,12 +173,7 @@ export class Game {
         player.target = player.id;
         player.launching = 1;
       }
-    } else if (message.type === "boom") player.wantsBoom = true;
-    else if (message.seq > player.received) {
-      player.received = message.seq;
-      player.queue.push({ seq: message.seq, input: message.input });
-      if (player.queue.length > MAX_QUEUE) player.queue.shift();
-    }
+    } else player.wantsBoom = true;
   }
 
   tick() {
@@ -309,6 +317,8 @@ export class Game {
     p.target = null;
     p.lock = 0;
     p.launching = 0;
+    p.revving = 0;
+    p.boost = 0;
   }
 
   /**
@@ -362,8 +372,8 @@ export class Game {
 /** Leaves out the server's own data about a player. */
 function publicState(p: Player): Racer {
   const { id, car, input, health, distance, wins } = p;
-  const { weapon, ammo, reload, shots, oiled, blind, target, lock, launching } =
-    p;
+  const { weapon, ammo, reload, shots, oiled, blind } = p;
+  const { target, lock, launching, revving, boost } = p;
   return {
     id,
     car,
@@ -380,5 +390,7 @@ function publicState(p: Player): Racer {
     target,
     lock,
     launching,
+    revving,
+    boost,
   };
 }

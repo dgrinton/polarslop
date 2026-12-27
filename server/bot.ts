@@ -13,7 +13,13 @@ import {
   progressAt,
 } from "../shared/track.ts";
 import { BLIND_FADE_TICKS } from "../shared/weapons.ts";
-import { isAlive, type Racer, type World } from "../shared/world.ts";
+import {
+  BOOST_WINDOW_TICKS,
+  COUNT_TICKS,
+  isAlive,
+  type Racer,
+  type World,
+} from "../shared/world.ts";
 import type { Pickup } from "./pickups.ts";
 
 const CRUISE_SPEED = 36;
@@ -47,6 +53,9 @@ const AIM_FROM = 0.8;
 const AIM_SPEED = 2;
 const AIM_SHAKE = 0.05;
 
+/** How often it times its start well enough for a boost. */
+const GOOD_START_CHANCE = 0.8;
+
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
 
 export class Bot {
@@ -58,11 +67,16 @@ export class Bot {
     | { rest: number; target: number | null; angle: number; far: number }
     | null = null;
 
+  /** When in the countdown it will accelerate. */
+  #startAt: number | null = null;
+
   constructor(readonly random: () => number) {}
 
   drive(racer: Racer, pickups: Pickup[], world: World): Input {
     if (!isAlive(racer)) return this.#haunt(racer, world);
     this.#aim = null;
+    if (world.locked > 0) return this.#start(world.locked);
+    this.#startAt = null;
     if (racer.blind > BLIND_FADE_TICKS) return { ...IDLE };
     const fire = this.#trigger(racer);
     const { car } = racer;
@@ -106,6 +120,17 @@ export class Bot {
       fire,
       aim: null,
     };
+  }
+
+  /** Wait for the countdown, and perhaps earn a boost. */
+  #start(locked: number): Input {
+    if (this.#startAt === null) {
+      const good = this.random() < GOOD_START_CHANCE;
+      // Comfortably inside the window, or well after it.
+      const off = (this.random() * 2 - 1) * (BOOST_WINDOW_TICKS - 3);
+      this.#startAt = (good ? 2 : 1) * COUNT_TICKS + off;
+    }
+    return { ...IDLE, throttle: locked <= this.#startAt ? 1 : 0 };
   }
 
   /** Aim at someone who's still in, and fire once locked on. */

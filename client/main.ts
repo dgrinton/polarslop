@@ -31,6 +31,8 @@ let game: Prediction | null = null;
 let round: Round | null = null;
 let pickups: Snapshot["pickups"] = [];
 let serverFull = false;
+let debug = false;
+const debugEl = document.getElementById("debug")!;
 let accumulator = 0;
 const views = new Map<number, CarView>();
 
@@ -38,6 +40,8 @@ const send = connect((message) => {
   if (message.type === "full") serverFull = true;
   else if (message.type === "welcome") {
     serverFull = false;
+    debug = message.debug;
+    debugEl.hidden = !debug;
     game = new Prediction(message.id);
     resetCamera();
   } else if (game) {
@@ -58,7 +62,7 @@ function debugAction(
   id: string,
   type: "reset" | "kill" | "missile",
 ) {
-  onPress(key, () => send({ type }));
+  onPress(key, () => debug && send({ type }));
   const button = document.getElementById(id)!;
   // Don't also fire, or take the keyboard focus.
   button.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -68,7 +72,7 @@ function debugAction(
 debugAction("KeyR", "reset", "reset");
 debugAction("KeyK", "kill", "kill");
 debugAction("KeyM", "missile", "missile");
-onPress("KeyE", () => send({ type: "boom" }));
+onPress("KeyE", () => debug && send({ type: "boom" }));
 
 function currentInput(game: Prediction): Input {
   const controls = readControls();

@@ -23,6 +23,8 @@ import { createWeaponModel } from "./weapon_models.ts";
 
 const MUZZLE_HEIGHT = 0.7;
 const NOSE = 1.8;
+/** Length of the flame behind a car that's getting a boost. */
+const BOOST_FLAME = 2.8;
 
 /**
  * Keeps one object in the scene per item: creates, updates, and removes them.
@@ -212,25 +214,29 @@ const flameGeometry = new THREE.ConeGeometry(0.32, 1, 14, 1, true)
   .rotateX(Math.PI / 2).translate(0, 0, -0.5);
 const flameMaterials = [glow(0xff5a10, 0.45), glow(0xffd040, 0.65)];
 
-const updateFlames = objectPerItem<Beam>(
-  () =>
-    new THREE.Group().add(
-      ...flameMaterials.map((m) => new THREE.Mesh(flameGeometry, m)),
-    ),
-  (object, { x, y, z, heading, length }) => {
-    object.position.set(x, y, z);
-    object.rotation.y = heading;
-    object.children.forEach((flame, i) => {
-      const size = length * (i === 0 ? 1 : 0.65);
-      const flicker = 0.85 + Math.random() * 0.15;
-      flame.scale.set(size * flicker, size * flicker * 0.6, size * flicker);
-    });
-  },
+/** One set for flamethrowers, and one for cars getting a starting boost. */
+const [updateFlames, updateBoosts] = [1, 2].map(() =>
+  objectPerItem<Beam>(
+    () =>
+      new THREE.Group().add(
+        ...flameMaterials.map((m) => new THREE.Mesh(flameGeometry, m)),
+      ),
+    (object, { x, y, z, heading, length }) => {
+      object.position.set(x, y, z);
+      object.rotation.y = heading;
+      object.children.forEach((flame, i) => {
+        const size = length * (i === 0 ? 1 : 0.65);
+        const flicker = 0.85 + Math.random() * 0.15;
+        flame.scale.set(size * flicker, size * flicker * 0.6, size * flicker);
+      });
+    },
+  )
 );
 
 export function updateWeapons(game: Prediction | null, alpha: number) {
   const lasers: Beam[] = [];
   const flames: Beam[] = [];
+  const boosts: Beam[] = [];
   for (const racer of game?.racers ?? []) {
     const { id, weapon, car } = racer;
     const { x, y, z, heading } = game!.pose(id, alpha);
@@ -249,9 +255,11 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
       lasers.push(beam(NOSE, Math.max(0.01, distance - NOSE)));
     }
     if (isFlaming(game!.world, racer)) flames.push(beam(-NOSE, FLAME_RANGE));
+    if (racer.boost > 0) boosts.push(beam(-NOSE, BOOST_FLAME));
   }
   updateLasers(lasers);
   updateFlames(flames);
+  updateBoosts(boosts);
 }
 
 // An arrow over our own car

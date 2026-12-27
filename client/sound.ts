@@ -16,6 +16,7 @@ const ENGINE_VOLUME = 0.07;
 const OWN_ENGINE = 1.8;
 const MISSILE_VOLUME = 0.6;
 const FLAME_VOLUME = 0.6;
+const BOOST_VOLUME = 0.4;
 /** The speed each gear is good for, as a fraction of the top speed. */
 const GEARS = [0.25, 0.5, 0.75, 1.1];
 
@@ -153,6 +154,9 @@ function playVoices(
     );
     if (isFlaming(game.world, r)) {
       sustain(`flame${r.id}`, () => synth.flame(), place, FLAME_VOLUME);
+    }
+    if (r.boost > 0) {
+      sustain(`boost${r.id}`, () => synth.flame(), place, BOOST_VOLUME);
     }
   }
   for (const m of game.inFlight(game.world.missiles, alpha)) {

@@ -75,6 +75,7 @@ function banner(game: Prediction, round: Round) {
   if (me && behindLeader(world, me) > MAX_IN_VIEW) {
     return LEFT_BEHIND;
   }
+  if (me && me.boost > 0) return "BOOST!";
   return performance.now() < goUntil ? "GO!" : "";
 }
 

@@ -40,7 +40,8 @@ export interface Snapshot {
 }
 
 export type ServerMessage =
-  | { type: "welcome"; id: number }
+  /** debug: whether the messages that are for testing will work. */
+  | { type: "welcome"; id: number; debug: boolean }
   | { type: "full" }
   | Snapshot;
 
