@@ -12,11 +12,13 @@ import {
 import {
   type Effect,
   isAlive,
-  type Rocket,
+  type Mine,
+  type Shell,
   type Slick,
 } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
 import { scene } from "./scene.ts";
+import { createWeaponModel } from "./weapon_models.ts";
 
 const MUZZLE_HEIGHT = 0.7;
 const NOSE = 1.8;
@@ -58,26 +60,20 @@ const glow = (color: number, opacity = 1) =>
     side: THREE.DoubleSide,
   });
 
-// Rockets
+// Mortar shells
 
-const rocketGeometry = new THREE.CylinderGeometry(0.12, 0.2, 1.1, 10)
-  .rotateX(Math.PI / 2);
-const rocketMaterial = new THREE.MeshStandardMaterial({ color: 0x30343c });
-const exhaustGeometry = new THREE.ConeGeometry(0.22, 1.6, 10)
-  .rotateX(-Math.PI / 2).translate(0, 0, -1.3);
-const exhaustMaterial = glow(0xffb040);
-
-export const updateRockets = objectPerItem<Rocket>(() => {
-  const body = new THREE.Mesh(rocketGeometry, rocketMaterial);
-  body.castShadow = true;
-  return new THREE.Group().add(
-    body,
-    new THREE.Mesh(exhaustGeometry, exhaustMaterial),
-  );
-}, (object, { x, y, z, vx, vz }) => {
-  object.position.set(x, y, z);
-  object.rotation.y = Math.atan2(vx, vz);
+const shellGeometry = new THREE.SphereGeometry(0.35, 14, 10);
+const shellMaterial = new THREE.MeshStandardMaterial({
+  color: 0x24262c,
+  emissive: 0xff5a10,
+  emissiveIntensity: 0.5,
 });
+
+export const updateShells = objectPerItem<Shell>(() => {
+  const shell = new THREE.Mesh(shellGeometry, shellMaterial);
+  shell.castShadow = true;
+  return shell;
+}, (object, { x, y, z }) => object.position.set(x, y, z));
 
 // Oil slicks
 
@@ -96,6 +92,13 @@ export const updateSlicks = objectPerItem<Slick>(
     // Dries up over its last second.
     object.scale.setScalar(Math.min(1, ticks / 60));
   },
+);
+
+// Mines
+
+export const updateMines = objectPerItem<Mine>(
+  () => createWeaponModel("mine"),
+  (object, { x, z }) => object.position.set(x, 0, z),
 );
 
 // Pickups
@@ -136,7 +139,7 @@ export const updatePickups = objectPerItem<
   object.rotation.y = t * 1.5;
 });
 
-// Laser sights and flames, which stay attached to a car
+// The laser sight and flames, which stay attached to a car
 
 interface Beam {
   id: number;
@@ -202,8 +205,9 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
       heading,
       length,
     });
-    const aims = weapon === "rocket" || weapon === "machinegun";
-    if (aims && isAlive(racer) && !isAirborne(car)) {
+    if (
+      weapon === "machinegun" && isAlive(racer) && !isAirborne(car)
+    ) {
       const { distance } = castRay(game!.world, racer, { x, y, z, heading });
       lasers.push(beam(NOSE, Math.max(0.01, distance - NOSE)));
     }

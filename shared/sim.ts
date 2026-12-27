@@ -18,18 +18,18 @@ export const DT = 1 / 60;
 const ACCEL = 28;
 const BRAKE = 10; // weak: it's ice
 const REVERSE_ACCEL = 10;
-const DRAG = 0.9; // top speed = ACCEL / DRAG
+const DRAG = 0.6; // top speed = ACCEL / DRAG
 const GRIP = 1.5; // how fast sideways sliding dies out
 const TURN_RATE = 0.9;
 const TURN_RESPONSE = 10;
 // The handbrake digs in: the car swings round fast and sheds speed whichever
 // way it is sliding. It is the only way to turn round at speed.
-const HANDBRAKE_TURN_RATE = 2.0;
-const HANDBRAKE_SCRUB = 1.0;
+const HANDBRAKE_TURN_RATE = 1.5;
+const HANDBRAKE_SCRUB = 0.8;
 // On oil there is no grip, little drive, and the controls barely respond.
 const OILED_DRIVE = 0.3;
 const OILED_TURN_RESPONSE = 0.5;
-const GRAVITY = 25;
+export const GRAVITY = 25;
 const LANDING_BOUNCE = 0.25;
 const MIN_BOUNCE_SPEED = 6;
 const WALL_BOUNCE = 0.4;

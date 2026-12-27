@@ -248,7 +248,7 @@ Deno.test("armed bots pick up and use every weapon", () => {
     game.tick();
     bots.forEach(({ weapon, ammo }, n) => {
       const last = before[n];
-      if (weapon === last.weapon && ammo < last.ammo) used.add(weapon!);
+      if (last.weapon && ammo < last.ammo) used.add(last.weapon);
       before[n] = { weapon: weapon ?? "", ammo };
     });
   }

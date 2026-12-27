@@ -9,7 +9,7 @@ export const TRACK_HALF_WIDTH = 7;
 /** Distance from the middle to each straight; also the ideal line's radius. */
 export const TURN_RADIUS = 12.5;
 /** The straights span z = -STRAIGHT_HALF to +STRAIGHT_HALF. */
-export const STRAIGHT_HALF = 70;
+export const STRAIGHT_HALF = 84;
 export const WALL_HEIGHT = 1.5;
 
 export interface Rect {

@@ -8,7 +8,7 @@ import type { Snapshot } from "../shared/protocol.ts";
 import type { Car, Input } from "../shared/sim.ts";
 import {
   type Effect,
-  type Rocket,
+  type Shell,
   stepWorld,
   type World,
 } from "../shared/world.ts";
@@ -33,7 +33,7 @@ const wrapAngle = (a: number) =>
   a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
 export class Prediction {
-  world: World = { racers: [], rockets: [], slicks: [], locked: 0 };
+  world: World = { racers: [], shells: [], slicks: [], mines: [], locked: 0 };
   /** Our inputs that the server hasn't acknowledged. */
   pending: { seq: number; input: Input }[] = [];
   /** Cars that jumped in the last snapshot, for the camera to follow. */
@@ -41,7 +41,7 @@ export class Prediction {
 
   #seq = 0;
   #previous = new Map<number, Car>();
-  #previousRockets = new Map<number, Rocket>();
+  #previousShells = new Map<number, Shell>();
   /** Effects already handed out, and those still to be. */
   #seenEffects = new Map<number, Effect>();
   #newEffects: Effect[] = [];
@@ -69,8 +69,8 @@ export class Prediction {
 
   #step(input: Input) {
     this.#previous = new Map(this.racers.map((r) => [r.id, { ...r.car }]));
-    this.#previousRockets = new Map(
-      this.world.rockets.map((r) => [r.id, { ...r }]),
+    this.#previousShells = new Map(
+      this.world.shells.map((r) => [r.id, { ...r }]),
     );
     this.me!.input = input;
     this.#addEffects(stepWorld(this.world));
@@ -110,7 +110,7 @@ export class Prediction {
     this.world = snapshot.world;
     this.#addEffects(snapshot.effects);
     this.#previous.clear();
-    this.#previousRockets.clear();
+    this.#previousShells.clear();
     this.#errors.clear();
     this.teleported.clear();
     this.pending = this.pending.filter((p) => p.seq > snapshot.ack);
@@ -136,10 +136,10 @@ export class Prediction {
     }
   }
 
-  /** Where to draw the rockets. */
-  rocketPositions(alpha: number) {
-    return this.world.rockets.map((now) => {
-      const before = this.#previousRockets.get(now.id) ?? now;
+  /** Where to draw the shells. */
+  shellPositions(alpha: number) {
+    return this.world.shells.map((now) => {
+      const before = this.#previousShells.get(now.id) ?? now;
       const position = { ...now };
       for (const k of POSITIONS) {
         position[k] = before[k] + (now[k] - before[k]) * alpha;

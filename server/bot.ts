@@ -97,18 +97,18 @@ export class Bot {
     return this.#firing > 0;
   }
 
-  /** The next pickup, if one is needed and there is road all the way to it. */
+  /** The closest pickup ahead, if one is needed and the road leads there. */
   #wantedPickup({ weapon, car }: Racer, pickups: Pickup[], progress: number) {
     if (weapon) return null;
     let best = null, nearest = PICKUP_SIGHT;
     for (const p of pickups) {
       const gap = progressAt(p.x, p.z) - progress;
-      const ahead = (gap + LAP_LENGTH) % LAP_LENGTH;
-      if (ahead < 1 || ahead > nearest) continue;
+      if ((gap + LAP_LENGTH) % LAP_LENGTH > PICKUP_SIGHT || gap === 0) continue;
+      const distance = Math.hypot(p.x - car.x, p.z - car.z);
       const clear = [0.2, 0.4, 0.6, 0.8].every((t) =>
         isOverRoad(car.x + (p.x - car.x) * t, car.z + (p.z - car.z) * t)
       );
-      if (clear) [best, nearest] = [p, ahead];
+      if (clear && distance < nearest) [best, nearest] = [p, distance];
     }
     return best;
   }

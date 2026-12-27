@@ -46,7 +46,13 @@ interface Options {
 }
 
 export class Game {
-  world: World<Player> = { racers: [], rockets: [], slicks: [], locked: 0 };
+  world: World<Player> = {
+    racers: [],
+    shells: [],
+    slicks: [],
+    mines: [],
+    locked: 0,
+  };
   round: Round = { phase: "waiting", winner: null };
   #overTicks = 0;
   #tick = 0;
@@ -166,8 +172,9 @@ export class Game {
 
   #startRound() {
     this.round = { phase: "playing", winner: null };
-    this.world.rockets = [];
+    this.world.shells = [];
     this.world.slicks = [];
+    this.world.mines = [];
     this.#pickups?.reset();
     this.world.locked = COUNTDOWN_TICKS;
     for (const p of this.players) this.#respawn(p);

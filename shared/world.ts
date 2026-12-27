@@ -4,7 +4,13 @@
  * no clocks and no randomness.
  */
 import { type Car, collide, IDLE, type Input, isOut, stepCar } from "./sim.ts";
-import { fireWeapon, stepRockets, stepSlicks, type Weapon } from "./weapons.ts";
+import {
+  fireWeapon,
+  stepMines,
+  stepShells,
+  stepSlicks,
+  type Weapon,
+} from "./weapons.ts";
 
 export const MAX_HEALTH = 100;
 
@@ -28,16 +34,24 @@ export interface Racer {
   wins: number;
 }
 
-export interface Rocket {
+/** Fired by a mortar. */
+export interface Shell {
   id: number;
   owner: number;
   x: number;
   y: number;
   z: number;
   vx: number;
+  vy: number;
   vz: number;
-  /** Ticks left before it goes off by itself. */
-  fuse: number;
+}
+
+export interface Mine {
+  id: number;
+  x: number;
+  z: number;
+  /** Ticks until it's live. */
+  arming: number;
 }
 
 export interface Slick {
@@ -60,8 +74,9 @@ export type Effect =
 /** R lets the server attach its own data to each racer. */
 export interface World<R extends Racer = Racer> {
   racers: R[];
-  rockets: Rocket[];
+  shells: Shell[];
   slicks: Slick[];
+  mines: Mine[];
   /** Ticks left of the countdown, during which nobody can drive or shoot. */
   locked: number;
 }
@@ -91,6 +106,7 @@ export function stepWorld(world: World): Effect[] {
     }
   }
   stepSlicks(world);
-  stepRockets(world, effects);
+  stepMines(world, effects);
+  stepShells(world, effects);
   return effects;
 }

@@ -4,8 +4,9 @@ import { isAlive } from "../shared/world.ts";
 import {
   showEffect,
   updateEffects,
+  updateMines,
   updatePickups,
-  updateRockets,
+  updateShells,
   updateSlicks,
   updateWeapons,
 } from "./effects.ts";
@@ -98,12 +99,13 @@ function updateViews(alpha: number) {
     view.remove();
     views.delete(id);
   }
-  for (const { id, health } of racers) {
+  for (const { id, health, weapon } of racers) {
     if (!views.has(id)) views.set(id, createCarView(id));
-    views.get(id)!.update(game!.pose(id, alpha), health <= 0);
+    views.get(id)!.update(game!.pose(id, alpha), health <= 0, weapon);
   }
-  updateRockets(game?.rocketPositions(alpha) ?? []);
+  updateShells(game?.shellPositions(alpha) ?? []);
   updateSlicks(game?.world.slicks ?? []);
+  updateMines(game?.world.mines ?? []);
   updatePickups(pickups);
   updateWeapons(game, alpha);
   game?.takeEffects().forEach(showEffect);

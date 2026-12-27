@@ -10,7 +10,9 @@ import {
 } from "../shared/weapons.ts";
 import { isAlive, MAX_HEALTH } from "../shared/world.ts";
 import {
+  gridSlot,
   isOverRoad,
+  MAX_PLAYERS,
   START_LINE_Z,
   STRAIGHT_HALF,
   TURN_RADIUS,
@@ -42,7 +44,7 @@ function arm(p: Player, weapon: Weapon) {
 }
 
 /** Two cars in a row on the straight, 30 m apart, without rounds. */
-function duel(weapon: Weapon = "rocket") {
+function duel(weapon: Weapon = "mortar") {
   const game = new Game({ minPlayers: Infinity, pickups: false });
   const shooter = game.join()!;
   const target = game.join()!;
@@ -63,13 +65,13 @@ function startedRound(people = 2, bots = 0) {
   return { game, players };
 }
 
-Deno.test("a rocket launches and damages the car ahead, not the shooter", () => {
+Deno.test("a mortar shell throws and damages the car ahead, not the shooter", () => {
   const { game, shooter, target } = duel();
   press(game, shooter, fire);
   game.tick();
-  assertEquals(game.world.rockets.length, 1);
+  assertEquals(game.world.shells.length, 1);
   until(game, () => target.health < MAX_HEALTH);
-  assertEquals(game.world.rockets.length, 0);
+  assertEquals(game.world.shells.length, 0);
   assert(target.car.vy > 5 && target.car.vz > 5, "thrown up and away");
   assertEquals(shooter.health, MAX_HEALTH);
   const booms = () =>
@@ -84,7 +86,7 @@ Deno.test("three direct hits wreck a car, which then can't drive or shoot", () =
     assert(target.health > 0, `dead after ${hit - 1} hits`);
     Object.assign(target.car, { x: -TURN_RADIUS, z: 0, y: 0, vx: 0, vz: 0 });
     Object.assign(target.car, { vy: 0, heading: 0, yawRate: 0 });
-    shooter.reload = 0;
+    arm(shooter, "mortar");
     const before = target.health;
     press(game, shooter, fire);
     game.tick();
@@ -94,12 +96,12 @@ Deno.test("three direct hits wreck a car, which then can't drive or shoot", () =
   assertEquals(target.health, 0);
   press(game, target, { ...fire, throttle: 1 });
   game.tick();
-  assertEquals(game.world.rockets.length, 0);
+  assertEquals(game.world.shells.length, 0);
 });
 
 Deno.test("holding fire shoots at the reload rate", () => {
-  const { game, shooter } = duel();
-  const { ammo, reload } = WEAPONS.rocket;
+  const { game, shooter } = duel("machinegun");
+  const { ammo, reload } = WEAPONS.machinegun;
   for (let i = 0; i < reload * 3; i++) {
     press(game, shooter, fire);
     game.tick();
@@ -107,13 +109,35 @@ Deno.test("holding fire shoots at the reload rate", () => {
   assertEquals(shooter.ammo, ammo - 3);
 });
 
-Deno.test("rockets explode on the hairpin wall", () => {
+Deno.test("shells fly over nearby cars and explode where they land", () => {
   const { game, shooter, target } = duel();
-  game.leave(target);
-  shooter.car.z = STRAIGHT_HALF - 10;
+  target.car.z = shooter.car.z + 14;
   press(game, shooter, fire);
   game.tick();
-  assert(until(game, () => game.world.rockets.length === 0) < 60);
+  let apex = 0;
+  let last = { ...game.world.shells[0] };
+  until(game, () => {
+    if (game.world.shells.length) last = { ...game.world.shells[0] };
+    apex = Math.max(apex, last.y);
+    return game.world.shells.length === 0;
+  });
+  assert(apex > 4);
+  assertAlmostEquals(last.z - shooter.car.z, 33, 2);
+  assertEquals(target.health, MAX_HEALTH);
+});
+
+Deno.test("shells hit walls when low, and clear them when high", () => {
+  for (const [before, overWall] of [[8, false], [-10, true]] as const) {
+    const { game, shooter, target } = duel();
+    game.leave(target);
+    shooter.car.z = STRAIGHT_HALF - before;
+    press(game, shooter, fire);
+    game.tick();
+    until(game, () => game.world.shells.length === 0);
+    const [boom] = game.snapshots()[0][1].effects;
+    const beyond = boom.z - (STRAIGHT_HALF + 25);
+    assert(overWall ? beyond > 1 && boom.y < -11 : Math.abs(beyond) < 0.1);
+  }
 });
 
 Deno.test("a weapon is gone when its ammo runs out", () => {
@@ -192,39 +216,101 @@ Deno.test("the shotgun hits on all four sides, but not far away", () => {
   }
 });
 
-Deno.test("four spread-out pickups, one just past the start line", () => {
-  for (let i = 0; i < 100; i++) {
-    const { pickups } = new Game();
-    assertEquals(pickups.length, 4);
-    assertAlmostEquals(pickups[0].x, -TURN_RADIUS);
-    assert(pickups[0].z > START_LINE_Z && pickups[0].z < START_LINE_Z + 10);
-    for (const p of pickups) assert(isOverRoad(p.x, p.z));
+Deno.test("rows of pickups past the start line and either side of turns", () => {
+  const { pickups } = new Game();
+  assertEquals(pickups.length, 16);
+  assertEquals(new Set(pickups.map((p) => p.id)).size, 16);
+  for (const p of pickups) assert(isOverRoad(p.x, p.z));
+  const startRow = pickups.filter((p) =>
+    p.x < 0 && p.z > START_LINE_Z && p.z < START_LINE_Z + 10
+  );
+  assertEquals(startRow.length, 4);
+  // Nobody may start the round on top of one.
+  for (let id = 0; id < MAX_PLAYERS; id++) {
+    const { x, z } = gridSlot(id);
+    for (const p of pickups) assert(Math.hypot(p.x - x, p.z - z) > 5);
   }
 });
 
-Deno.test("pickups replace the weapon, disappear, and come back", () => {
-  let next: number | null = null;
-  const random = () => next ?? Math.random();
+Deno.test("only an unarmed car takes a box, which later comes back", () => {
+  const random = () => 0.99; // the last weapon on the list
   const game = new Game({ minPlayers: Infinity, random });
   const p = game.join()!;
   assertEquals(p.weapon, null);
-  arm(p, "rocket");
+  arm(p, "mortar");
   Object.assign(p.car, { x: game.pickups[0].x, z: game.pickups[0].z });
-  next = 0.99; // the last weapon on the list
   game.tick();
-  next = null;
-  assertEquals(p.weapon, "shotgun");
-  assertEquals(game.pickups.length, 3);
-  p.car.z += 20;
+  assertEquals([p.weapon, game.pickups.length], ["mortar", 16]);
+
+  p.weapon = null;
+  game.tick();
+  assertEquals([p.weapon, game.pickups.length], ["mine", 15]);
   run(game, 200);
-  assertEquals(game.pickups.length, 4);
-  assertEquals(p.weapon, "shotgun");
+  assertEquals([p.weapon, game.pickups.length], ["mine", 16]);
+});
+
+Deno.test("a mine arms after a moment, then blows up any car", () => {
+  const { game, shooter, target } = duel("mine");
+  press(game, shooter, fire);
+  game.tick();
+  const [mine] = game.world.mines;
+  assert(mine.z < shooter.car.z - 3);
+  Object.assign(target.car, { x: mine.x, z: mine.z });
+  run(game, 30);
+  assertEquals(target.health, MAX_HEALTH);
+  run(game, 20);
+  assert(target.health < MAX_HEALTH - 20 && target.car.y > 0);
+  assertEquals(game.world.mines.length, 0);
+});
+
+Deno.test("mines and oil are cleared for a new round", () => {
+  const { game, players: [a, b] } = startedRound();
+  game.world.mines.push({ id: 1, x: 0, z: 0, arming: 0 });
+  game.world.slicks.push({ id: 2, x: 0, z: 0, ticks: 9999 });
+  a.health = b.health = 0;
+  until(game, () => game.round.phase === "over");
+  until(game, () => game.round.phase === "playing");
+  assertEquals([game.world.mines, game.world.slicks], [[], []]);
+});
+
+Deno.test("driving through the row gets exactly one weapon, on any line", () => {
+  for (let offset = -5; offset <= 5; offset += 0.25) {
+    const game = new Game({ minPlayers: Infinity });
+    const p = game.join()!;
+    Object.assign(p.car, { x: -TURN_RADIUS + offset, vz: 30 });
+    run(game, 60);
+    assert(p.car.z > START_LINE_Z + 10);
+    assert(p.weapon, `missed at ${offset}`);
+    assertEquals(game.pickups.length, 15);
+  }
+});
+
+Deno.test("a player waits 5 seconds between pickups, but others don't", () => {
+  const game = new Game({ minPlayers: Infinity });
+  const p = game.join()!;
+  const other = game.join()!;
+  const [first, second] = game.pickups;
+  Object.assign(p.car, { x: first.x, z: first.z });
+  game.tick();
+  assert(p.weapon);
+  p.weapon = null;
+  Object.assign(p.car, { x: second.x, z: second.z });
+  run(game, 298);
+  assertEquals(p.weapon, null);
+  assert(game.pickups.some((b) => b.id === second.id));
+
+  run(game, 3);
+  assert(p.weapon);
+  const third = game.pickups.find((b) => b.id === 2)!;
+  Object.assign(other.car, { x: third.x, z: third.z });
+  game.tick();
+  assert(other.weapon);
 });
 
 Deno.test("everyone starts a round unarmed", () => {
   const game = new Game();
   const a = game.join()!;
-  arm(a, "rocket");
+  arm(a, "mortar");
   game.join();
   game.tick();
   assertEquals([a.weapon, a.ammo], [null, 0]);
@@ -246,11 +332,11 @@ Deno.test("nobody moves or shoots during the countdown", () => {
   game.join();
   const z = a.car.z;
   game.tick();
-  arm(a, "rocket");
+  arm(a, "mortar");
   while (game.world.locked > 1) {
     press(game, a, { ...fire, throttle: 1 });
     game.tick();
-    assertEquals([a.car.z, game.world.rockets.length], [z, 0]);
+    assertEquals([a.car.z, game.world.shells.length], [z, 0]);
   }
   press(game, a, { ...fire, throttle: 1 });
   game.tick();
@@ -304,7 +390,7 @@ Deno.test("clients show their own shots at once and each explosion once", () => 
   const client = new Prediction(shooter.id);
   const up: string[] = [], down: string[] = [];
   const DELAY = 8;
-  let shown = 0, firedAt = -1, sawRocketAt = -1;
+  let shown = 0, firedAt = -1, sawShellAt = -1;
   for (let t = 0; t < 200; t++) {
     if (down.length > DELAY / 2) {
       client.receive(JSON.parse(down.shift()!), 1);
@@ -312,7 +398,7 @@ Deno.test("clients show their own shots at once and each explosion once", () => 
     if (t === 60) firedAt = t;
     const sent = client.tick(t >= 60 && t < 65 ? fire : IDLE);
     if (sent) up.push(JSON.stringify(sent));
-    if (sawRocketAt < 0 && client.world.rockets.length) sawRocketAt = t;
+    if (sawShellAt < 0 && client.world.shells.length) sawShellAt = t;
     shown += client.takeEffects().length;
     if (up.length > DELAY) {
       game.receive(shooter, { type: "input", ...JSON.parse(up.shift()!) });
@@ -323,7 +409,7 @@ Deno.test("clients show their own shots at once and each explosion once", () => 
       down.push(encode(snapshot));
     }
   }
-  assertEquals(sawRocketAt, firedAt);
+  assertEquals(sawShellAt, firedAt);
   assertEquals(shown, 1);
   const seen = client.racers.find((r) => r.id === target.id)!;
   assertAlmostEquals(seen.health, target.health, 0.01);

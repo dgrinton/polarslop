@@ -1,6 +1,8 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
+import type { Weapon } from "../shared/weapons.ts";
 import type { Pose } from "./prediction.ts";
+import { createWeaponModel } from "./weapon_models.ts";
 import {
   isOverRoad,
   ROAD,
@@ -182,6 +184,7 @@ export const CAR_COLORS = [
   0xe45aa5,
 ];
 const WRECK_COLOR = 0x2b2826;
+const ROOF = 1.3;
 const PIVOT = 0.6; // tumble around the middle of the body, not the wheels
 
 export type CarView = ReturnType<typeof createCarView>;
@@ -220,8 +223,21 @@ export function createCarView(id: number) {
     .map((m) => m.material)
     .filter((material) => material.color.getHex() === color);
 
+  let weapon: Weapon | null = null;
+  let weaponModel: THREE.Group | null = null;
+  function showWeapon(next: Weapon | null) {
+    if (next === weapon) return;
+    weapon = next;
+    if (weaponModel) root.remove(weaponModel);
+    weaponModel = next && createWeaponModel(next);
+    if (!weaponModel) return;
+    weaponModel.position.set(0, ROOF - PIVOT, -0.3);
+    root.add(weaponModel);
+  }
+
   return {
-    update(pose: Pose, wrecked: boolean) {
+    update(pose: Pose, wrecked: boolean, weapon: Weapon | null) {
+      showWeapon(wrecked ? null : weapon);
       paint.forEach((material) =>
         material.color.set(wrecked ? WRECK_COLOR : color)
       );
@@ -229,6 +245,7 @@ export function createCarView(id: number) {
       root.rotation.set(pose.pitch, pose.heading, pose.roll);
     },
     remove() {
+      showWeapon(null);
       scene.remove(root);
       for (const m of root.children as ReturnType<typeof mesh>[]) {
         m.geometry.dispose();

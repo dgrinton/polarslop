@@ -16,12 +16,13 @@ const COLOR_NAMES = [
   "Pink",
 ];
 const WEAPON_LABELS: Record<Weapon, string> = {
-  rocket: "Rocket",
+  mortar: "Mortar",
   machinegun: "Machine gun",
   flamethrower: "Flamethrower (fires backwards)",
   oil: "Oil slick",
   flashbang: "Flashbang (blinds you too)",
   shotgun: "Shotgun (all four sides)",
+  mine: "Mine (dropped behind)",
 };
 const GO_SECONDS = 1;
 
