@@ -285,26 +285,18 @@ Deno.test("driving through the row gets exactly one weapon, on any line", () => 
   }
 });
 
-Deno.test("a player waits 5 seconds between pickups, but others don't", () => {
+Deno.test("a car can take another box as soon as its weapon is spent", () => {
   const game = new Game({ minPlayers: Infinity });
   const p = game.join()!;
-  const other = game.join()!;
   const [first, second] = game.pickups;
   Object.assign(p.car, { x: first.x, z: first.z });
   game.tick();
   assert(p.weapon);
   p.weapon = null;
   Object.assign(p.car, { x: second.x, z: second.z });
-  run(game, 298);
-  assertEquals(p.weapon, null);
-  assert(game.pickups.some((b) => b.id === second.id));
-
-  run(game, 3);
-  assert(p.weapon);
-  const third = game.pickups.find((b) => b.id === 2)!;
-  Object.assign(other.car, { x: third.x, z: third.z });
   game.tick();
-  assert(other.weapon);
+  assert(p.weapon);
+  assertEquals(game.pickups.length, 14);
 });
 
 Deno.test("everyone starts a round unarmed", () => {

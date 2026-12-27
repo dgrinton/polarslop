@@ -22,8 +22,8 @@ import {
 /** ammo: shots, or ticks of fuel. reload: ticks between shots. */
 export const WEAPONS = {
   mortar: { ammo: 1, reload: 60 },
-  machinegun: { ammo: 60, reload: 5 },
-  flamethrower: { ammo: 180, reload: 0 },
+  machinegun: { ammo: 30, reload: 5 },
+  flamethrower: { ammo: 100, reload: 0 },
   oil: { ammo: 1, reload: 45 },
   flashbang: { ammo: 1, reload: 120 },
   shotgun: { ammo: 2, reload: 50 },

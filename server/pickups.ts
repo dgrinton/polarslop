@@ -30,8 +30,6 @@ const BOXES: Pickup[] = ROWS.flatMap(({ x, z }, row) =>
 /** Wide enough that a car can't slip between two boxes. */
 const REACH = 2.5;
 const RETURN_TICKS = 180;
-/** How long a player must wait between boxes. */
-const COOLDOWN_TICKS = 5 * 60;
 
 export interface Pickup {
   id: number;
@@ -42,9 +40,6 @@ export interface Pickup {
 export class Pickups {
   /** Ticks until each box that was taken comes back. */
   #returning = new Map<number, number>();
-  #tick = 0;
-  /** The tick from which each player may take another box. */
-  #readyAt = new WeakMap<Racer, number>();
 
   constructor(readonly random: () => number) {}
 
@@ -55,18 +50,15 @@ export class Pickups {
 
   reset() {
     this.#returning.clear();
-    this.#readyAt = new WeakMap();
   }
 
   tick(racers: Racer[]) {
-    this.#tick++;
     for (const [id, ticks] of this.#returning) {
       if (ticks > 1) this.#returning.set(id, ticks - 1);
       else this.#returning.delete(id);
     }
     for (const r of racers) {
       if (r.weapon || !isAlive(r) || isAirborne(r.car)) continue;
-      if (this.#tick < (this.#readyAt.get(r) ?? 0)) continue;
       let found: Pickup | null = null;
       let nearest = REACH;
       for (const p of this.available) {
@@ -75,7 +67,6 @@ export class Pickups {
       }
       if (!found) continue;
       this.#returning.set(found.id, RETURN_TICKS);
-      this.#readyAt.set(r, this.#tick + COOLDOWN_TICKS);
       const pick = Math.floor(this.random() * WEAPON_NAMES.length);
       giveWeapon(r, WEAPON_NAMES[pick]);
     }
