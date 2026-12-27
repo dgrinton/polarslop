@@ -1,8 +1,10 @@
 /**
  * A simple driver for testing: laps the track, picks up a weapon when it has
- * none, and fires at random. Oblivious to other cars.
+ * none, and fires at random. Oblivious to other cars, until it's knocked out:
+ * then it fires missiles at whoever is left.
  */
-import { IDLE, type Input } from "../shared/sim.ts";
+import { hasMissile, LOCK_TICKS } from "../shared/missiles.ts";
+import { DT, IDLE, type Input } from "../shared/sim.ts";
 import {
   centreline,
   distanceToHairpin,
@@ -11,7 +13,7 @@ import {
   progressAt,
 } from "../shared/track.ts";
 import { BLIND_FADE_TICKS } from "../shared/weapons.ts";
-import type { Racer } from "../shared/world.ts";
+import { isAlive, type Racer, type World } from "../shared/world.ts";
 import type { Pickup } from "./pickups.ts";
 
 const CRUISE_SPEED = 36;
@@ -36,16 +38,31 @@ const FIRE_CHANCE = 1 / 90;
 const MIN_FIRE_TICKS = 15;
 const MAX_FIRE_TICKS = 90;
 
+/** Pause before aiming, after being knocked out and after each missile. */
+const MIN_REST_TICKS = 60;
+const MAX_REST_TICKS = 240;
+/** How far from a car its reticle starts, in half screen heights. */
+const AIM_FROM = 0.8;
+/** How fast it closes in, per second, and how much it shakes. */
+const AIM_SPEED = 2;
+const AIM_SHAKE = 0.05;
+
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
 
 export class Bot {
   #stuck = 0;
   #reversing = 0;
   #firing = 0;
+  /** Only while knocked out. */
+  #aim:
+    | { rest: number; target: number | null; angle: number; far: number }
+    | null = null;
 
   constructor(readonly random: () => number) {}
 
-  drive(racer: Racer, pickups: Pickup[]): Input {
+  drive(racer: Racer, pickups: Pickup[], world: World): Input {
+    if (!isAlive(racer)) return this.#haunt(racer, world);
+    this.#aim = null;
     if (racer.blind > BLIND_FADE_TICKS) return { ...IDLE };
     const fire = this.#trigger(racer);
     const { car } = racer;
@@ -89,6 +106,46 @@ export class Bot {
       fire,
       aim: null,
     };
+  }
+
+  /** Aim at someone who's still in, and fire once locked on. */
+  #haunt(racer: Racer, world: World): Input {
+    this.#aim ??= this.#rest();
+    if (racer.launching > 0 || hasMissile(world, racer)) {
+      this.#aim = this.#rest();
+      return { ...IDLE };
+    }
+    const aim = this.#aim;
+    if (aim.rest > 0) {
+      aim.rest--;
+      return { ...IDLE };
+    }
+    const targets = world.racers.filter(isAlive);
+    if (targets.length === 0) return { ...IDLE };
+    if (!targets.some((t) => t.id === aim.target)) {
+      aim.target = targets[Math.floor(this.random() * targets.length)].id;
+      aim.angle = this.random() * Math.PI * 2;
+      aim.far = AIM_FROM;
+    }
+    aim.far *= Math.exp(-AIM_SPEED * DT);
+    // Drift round while closing in, and never hold quite still.
+    aim.angle += DT;
+    const far = aim.far + AIM_SHAKE;
+    return {
+      ...IDLE,
+      fire: racer.lock === LOCK_TICKS,
+      aim: {
+        car: aim.target!,
+        right: Math.cos(aim.angle) * far,
+        up: Math.sin(aim.angle) * far,
+      },
+    };
+  }
+
+  #rest() {
+    const rest = MIN_REST_TICKS +
+      this.random() * (MAX_REST_TICKS - MIN_REST_TICKS);
+    return { rest, target: null, angle: 0, far: 0 };
   }
 
   #trigger({ weapon }: Racer) {

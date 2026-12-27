@@ -173,7 +173,7 @@ export class Game {
     if (this.#wantsReset) this.#reset();
     this.#updateRound();
     for (const p of this.players) {
-      if (p.bot) p.input = p.bot.drive(p, this.pickups);
+      if (p.bot) p.input = p.bot.drive(p, this.pickups, this.world);
       else this.#takeInput(p);
     }
     this.#effects.push(...stepWorld(this.world));

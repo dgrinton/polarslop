@@ -286,17 +286,26 @@ function nextRound(game: Game) {
 
 Deno.test("mines and oil stay for the next round, except under the cars", () => {
   const { game, players: [a, b] } = startedRound();
-  place(a, 60);
+  // The front row is 4 m behind the line.
+  const start = STARTS[1];
+  const under = start - 8;
+  place(a, start);
   const at = (id: number, progress: number) => ({
     id,
     ...centreline(progress),
   });
-  game.world.mines = [100, 57, 250].map((p) => ({ ...at(p, p), arming: 0 }));
-  game.world.slicks = [120, 57].map((p) => ({ ...at(p, p), ticks: 1000 }));
+  game.world.mines = [start + 30, under, 250].map((p) => ({
+    ...at(p, p),
+    arming: 0,
+  }));
+  game.world.slicks = [start + 50, under].map((p) => ({
+    ...at(p, p),
+    ticks: 1000,
+  }));
   b.health = 0;
   nextRound(game);
-  assertEquals(game.world.mines.map((m) => m.id), [100, 250]);
-  assertEquals(game.world.slicks.map((s) => s.id), [120]);
+  assertEquals(game.world.mines.map((m) => m.id), [start + 30, 250]);
+  assertEquals(game.world.slicks.map((s) => s.id), [start + 50]);
   // Oil doesn't dry up during the countdown.
   const { ticks } = game.world.slicks[0];
   run(game, COUNTDOWN_TICKS - 2);
@@ -799,7 +808,7 @@ Deno.test("each round shuffles the grid, filling it from the front", () => {
 });
 
 Deno.test("a launch waits for the target to reach a straight", () => {
-  const { game, ghost, target, aim } = haunted(180);
+  const { game, ghost, target, aim } = haunted(STRAIGHT_HALF * 2 + 12);
   for (let i = 0; i < LOCK_TICKS; i++) {
     aim(0, fire);
     game.tick();
@@ -825,4 +834,23 @@ Deno.test("nobody can lock on again while their missile is in flight", () => {
   });
   run(game, 10);
   assert(ghost.lock > 0 && ghost.lock <= 11);
+});
+
+Deno.test("knocked-out bots fire missiles at whoever is left", () => {
+  const { game, players: [person, ...bots] } = startedRound(1, 2);
+  const seen = new Set<number>();
+  bots[0].health = 0;
+  for (let i = 0; i < 60 * 40; i++) {
+    for (const p of [person, bots[1]]) {
+      p.health = MAX_HEALTH;
+      place(p, 60);
+    }
+    game.tick();
+    for (const m of game.world.missiles) {
+      seen.add(m.id);
+      assertEquals(m.owner, bots[0].id);
+    }
+  }
+  // Several, but not one after another without a pause.
+  assert(seen.size >= 3 && seen.size <= 12, `${seen.size} missiles`);
 });

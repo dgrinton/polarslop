@@ -50,7 +50,7 @@ const BULLET_PUSH = 0.5;
 const BULLET_SPREAD = 0.015; // radians either side
 
 export const FLAME_RANGE = 9;
-const FLAME_DAMAGE = 2; // per tick
+const FLAME_DAMAGE = 1.5; // per tick
 const FLAME_WIDENING = 0.3;
 
 export const SLICK_RADIUS = 2.5;
