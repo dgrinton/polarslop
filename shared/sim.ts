@@ -140,11 +140,14 @@ export function collide(a: Car, b: Car) {
   b.vz += nz * impulse;
 }
 
-/** Advance one car by one tick, in place. */
-export function stepCar(car: Car, input: Input, oiled = false) {
+/**
+ * Advance one car by one tick, in place. Boost multiplies engine power, and so
+ * top speed too.
+ */
+export function stepCar(car: Car, input: Input, oiled = false, boost = 1) {
   if (!isAirborne(car) && !isOverRoad(car.x, car.z)) tipOverEdge(car);
   else if (isAirborne(car)) fly(car);
-  else drive(car, input, oiled);
+  else drive(car, input, oiled, boost);
 
   car.heading += car.yawRate * DT;
   car.x += car.vx * DT;
@@ -152,7 +155,7 @@ export function stepCar(car: Car, input: Input, oiled = false) {
   hitWalls(car);
 }
 
-function drive(car: Car, input: Input, oiled: boolean) {
+function drive(car: Car, input: Input, oiled: boolean, boost: number) {
   const fx = Math.sin(car.heading);
   const fz = Math.cos(car.heading);
   // Split velocity into forward and sideways (left) parts.
@@ -163,7 +166,7 @@ function drive(car: Car, input: Input, oiled: boolean) {
   const throttle = input.throttle * (oiled ? OILED_DRIVE : 1);
   const handbrake = input.handbrake && !oiled;
   if (throttle > 0) {
-    forward += throttle * ACCEL * DT;
+    forward += throttle * ACCEL * boost * DT;
   } else if (throttle < 0) {
     forward += throttle * (forward > 0 ? BRAKE : REVERSE_ACCEL) * DT;
   }

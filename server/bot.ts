@@ -14,13 +14,16 @@ import { BLIND_FADE_TICKS } from "../shared/weapons.ts";
 import type { Racer } from "../shared/world.ts";
 import type { Pickup } from "./pickups.ts";
 
-const CRUISE_SPEED = 22;
-const HAIRPIN_SPEED = 8;
+const CRUISE_SPEED = 36;
+const HAIRPIN_SPEED = 14;
 /** While pointing well away from where it should be going. */
 const TURNING_SPEED = 4;
 const TURNING_ERROR = 0.6;
-/** Assumed slowing-down rate on the approach; less than the car can manage. */
-const BRAKING = 9;
+/** Assumed slowing-down rate on the approach, including drag. */
+const BRAKING = 14;
+/** Swing round with the handbrake when this far off course at speed. */
+const HANDBRAKE_ERROR = 0.25;
+const HANDBRAKE_SPEED = 8;
 const STUCK_SPEED = 1;
 const STUCK_TICKS = 60;
 const REVERSE_TICKS = 45;
@@ -81,7 +84,8 @@ export class Bot {
         limit - car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading),
       ),
       steer: clamp(error * 3),
-      handbrake: turning,
+      handbrake: turning ||
+        (Math.abs(error) > HANDBRAKE_ERROR && speed > HANDBRAKE_SPEED),
       fire,
     };
   }

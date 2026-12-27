@@ -17,9 +17,9 @@ import {
 
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fc6dd);
-scene.fog = new THREE.Fog(0x9fc6dd, 80, 220);
+scene.fog = new THREE.Fog(0x9fc6dd, 130, 330);
 
-export const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 400);
+export const camera = new THREE.PerspectiveCamera(65, 1, 0.5, 600);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.shadowMap.enabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -40,18 +40,18 @@ export function render() {
 scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a9a80, 1.6));
 const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.normalBias = 0.05;
 Object.assign(sun.shadow.camera, {
-  left: -45,
-  right: 45,
-  top: 45,
-  bottom: -45,
+  left: -75,
+  right: 75,
+  top: 75,
+  bottom: -75,
   far: 200,
 });
 scene.add(sun, sun.target);
 
-/** Shadows only cover the area around the player's car. */
+/** Shadows only cover the area around the group. */
 export function moveSun(x: number, z: number) {
   // Coarse steps, so shadow edges don't shimmer while driving.
   sun.target.position.set(Math.round(x / 10) * 10, 0, Math.round(z / 10) * 10);
@@ -133,7 +133,7 @@ function buildTrack() {
       (z1 + z2) / 2,
       false,
     );
-    slab.material.roughness = 0.25;
+    slab.material.roughness = 0.6;
   }
   WALLS.forEach(buildWall);
 

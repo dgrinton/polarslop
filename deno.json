@@ -3,7 +3,7 @@
     "build": "deno bundle --platform=browser -o client/dist/main.js client/main.ts",
     "dev": "deno task build --watch & deno run --allow-net --allow-read=client --watch server/main.ts",
     "check": "deno check client server shared",
-    "test": "deno test shared server"
+    "test": "deno test shared server client"
   },
   "imports": {
     "three": "npm:three@0.188.0",

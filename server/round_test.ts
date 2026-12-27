@@ -8,11 +8,19 @@ import {
   type Weapon,
   WEAPONS,
 } from "../shared/weapons.ts";
-import { isAlive, MAX_HEALTH } from "../shared/world.ts";
 import {
+  behindLeader,
+  isAlive,
+  MAX_BEHIND,
+  MAX_HEALTH,
+} from "../shared/world.ts";
+import {
+  centreline,
   gridSlot,
   isOverRoad,
+  LAP_LENGTH,
   MAX_PLAYERS,
+  progressAt,
   START_LINE_Z,
   STRAIGHT_HALF,
   TURN_RADIUS,
@@ -355,9 +363,77 @@ Deno.test("two cars going out together is a draw", () => {
   assertEquals(game.round, { phase: "over", winner: null });
 });
 
+Deno.test("a car too far behind the leader blows up", () => {
+  const { game, players: [a, b, c] } = startedRound(3);
+  const start = a.distance;
+  // In small steps, as if driven there.
+  const drive = (p: Player, from: number, to: number) => {
+    for (let d = from; d <= to; d += 5) {
+      Object.assign(p.car, centreline(start + d), { vx: 0, vz: 0 });
+      game.tick();
+    }
+  };
+  drive(b, 5, 90);
+  assert(isAlive(a) && isAlive(c));
+  assertAlmostEquals(behindLeader(game.world, a), 90, 3);
+  drive(c, 0, 60);
+  drive(b, 95, 105);
+  assert(!isAlive(a));
+  assertEquals(a.health, 0);
+  assert(isAlive(b) && isAlive(c));
+  assertEquals(game.round.phase, "playing");
+});
+
+Deno.test("distance adds up over laps, and cutting across loses ground", () => {
+  const { game, shooter: p } = duel();
+  Object.assign(p.car, centreline(50));
+  p.distance = 50;
+  for (let d = 50; d <= 50 + LAP_LENGTH * 2; d += 4) {
+    Object.assign(p.car, centreline(d), { vx: 0, vz: 0 });
+    game.tick();
+  }
+  assertAlmostEquals(p.distance, 50 + LAP_LENGTH * 2, 5);
+  const before = p.distance;
+  // From the first straight over to the second.
+  Object.assign(p.car, centreline(50));
+  game.tick();
+  Object.assign(p.car, { x: TURN_RADIUS });
+  game.tick();
+  assert(p.distance < before - MAX_BEHIND, `${p.distance - before}`);
+});
+
+Deno.test("cars behind get a little more power, the leader none", () => {
+  const speedAfter = (behind: number) => {
+    const { game, shooter: p, target } = duel();
+    target.car.x = TURN_RADIUS;
+    target.car.z = 0;
+    p.distance = progressAt(p.car.x, p.car.z);
+    target.distance = p.distance + behind;
+    // Keep the leader's distance fixed, wherever it is.
+    target.health = behind > 0 ? MAX_HEALTH : 0;
+    for (let i = 0; i < 60; i++) {
+      press(game, p, { ...IDLE, throttle: 1 });
+      target.distance = p.distance + behind;
+      game.tick();
+    }
+    return p.car.vz;
+  };
+  const alone = speedAfter(0);
+  const far = speedAfter(MAX_BEHIND);
+  assert(speedAfter(30) > alone);
+  assert(far > alone * 1.05 && far < alone * 1.15, `${far / alone}`);
+});
+
+Deno.test("nobody is left behind while driving alone", () => {
+  const { game, target } = duel();
+  target.distance += 500;
+  run(game, 60);
+  assert(isAlive(target));
+});
+
 Deno.test("the round ends when only bots are left", () => {
   const { game, players: [person] } = startedRound(1, 2);
-  run(game, 300);
+  run(game, 60);
   assertEquals(game.round.phase, "playing");
   person.health = 0;
   game.tick();

@@ -36,7 +36,7 @@ export class Prediction {
   world: World = { racers: [], shells: [], slicks: [], mines: [], locked: 0 };
   /** Our inputs that the server hasn't acknowledged. */
   pending: { seq: number; input: Input }[] = [];
-  /** Cars that jumped in the last snapshot, for the camera to follow. */
+  /** Cars that jumped to a new place. The camera clears this. */
   teleported = new Set<number>();
 
   #seq = 0;
@@ -112,7 +112,6 @@ export class Prediction {
     this.#previous.clear();
     this.#previousShells.clear();
     this.#errors.clear();
-    this.teleported.clear();
     this.pending = this.pending.filter((p) => p.seq > snapshot.ack);
     if (this.me) { for (const { input } of this.pending) this.#step(input); }
 

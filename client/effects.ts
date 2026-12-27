@@ -17,7 +17,7 @@ import {
   type Slick,
 } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
-import { scene } from "./scene.ts";
+import { CAR_COLORS, scene } from "./scene.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 
 const MUZZLE_HEIGHT = 0.7;
@@ -215,6 +215,25 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
   }
   updateLasers(lasers);
   updateFlames(flames);
+}
+
+// An arrow over our own car
+
+const marker = new THREE.Mesh(
+  new THREE.ConeGeometry(0.45, 0.9, 4).rotateX(Math.PI),
+  glow(0xffffff),
+);
+scene.add(marker);
+
+export function updateMarker(game: Prediction | null, alpha: number) {
+  const me = game?.me;
+  marker.visible = !!me && isAlive(me);
+  if (!marker.visible) return;
+  marker.material.color.set(CAR_COLORS[me!.id]);
+  const { x, y, z } = game!.pose(me!.id, alpha);
+  const t = performance.now() / 1000;
+  marker.position.set(x, y + 2.9 + Math.sin(t * 5) * 0.15, z);
+  marker.rotation.y = t * 2;
 }
 
 // One-off effects that play and vanish

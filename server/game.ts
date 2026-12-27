@@ -1,11 +1,13 @@
 /** The authoritative game. Knows nothing about sockets or clocks. */
 import type { ClientMessage, Round, Snapshot } from "../shared/protocol.ts";
 import { IDLE, type Input, spawnCar, SUNK_Y } from "../shared/sim.ts";
-import { MAX_PLAYERS } from "../shared/track.ts";
+import { MAX_PLAYERS, progressAt } from "../shared/track.ts";
 import { explode, nextShotId } from "../shared/weapons.ts";
 import {
+  behindLeader,
   type Effect,
   isAlive,
+  MAX_BEHIND,
   MAX_HEALTH,
   type Racer,
   stepWorld,
@@ -94,6 +96,7 @@ export class Game {
       shots: this.#tick,
       oiled: 0,
       blind: 0,
+      distance: 0,
       wins: 0,
       queue: [],
       received: 0,
@@ -104,6 +107,7 @@ export class Game {
       wantsReset: false,
       wantsBoom: false,
     };
+    player.distance = progressAt(player.car.x, player.car.z);
     if (this.round.phase !== "waiting") {
       // Watch until the next round.
       player.health = 0;
@@ -141,6 +145,7 @@ export class Game {
       else this.#takeInput(p);
     }
     this.#effects.push(...stepWorld(this.world));
+    if (this.round.phase === "playing") this.#dropStragglers();
     this.#pickups?.tick(this.players);
   }
 
@@ -162,6 +167,20 @@ export class Game {
         this.round = { phase: "waiting", winner: null };
         for (const p of this.players) this.#respawn(p);
       }
+    }
+  }
+
+  /** Blow up any car that has fallen too far behind the leader. */
+  #dropStragglers() {
+    const stragglers = this.players.filter((p) =>
+      isAlive(p) && behindLeader(this.world, p) > MAX_BEHIND
+    );
+    for (const p of stragglers) {
+      const { x, z } = p.car;
+      this.#effects.push(
+        explode(this.world, { id: nextShotId(p), x, y: 0, z }),
+      );
+      p.health = 0;
     }
   }
 
@@ -199,6 +218,7 @@ export class Game {
       p.blind =
         0;
     p.deadTicks = 0;
+    p.distance = progressAt(p.car.x, p.car.z);
     p.wantsReset = p.wantsBoom = false;
   }
 
@@ -252,13 +272,14 @@ export class Game {
 
 /** Leaves out the server's own data about a player. */
 function publicState(p: Player): Racer {
-  const { id, car, input, health, wins } = p;
+  const { id, car, input, health, distance, wins } = p;
   const { weapon, ammo, reload, shots, oiled, blind } = p;
   return {
     id,
     car,
     input,
     health,
+    distance,
     wins,
     weapon,
     ammo,

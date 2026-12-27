@@ -4,6 +4,7 @@
  * no clocks and no randomness.
  */
 import { type Car, collide, IDLE, type Input, isOut, stepCar } from "./sim.ts";
+import { LAP_LENGTH, progressAt } from "./track.ts";
 import {
   fireWeapon,
   stepMines,
@@ -13,6 +14,14 @@ import {
 } from "./weapons.ts";
 
 export const MAX_HEALTH = 100;
+/** The camera shows cars up to this many metres of lap behind the leader. */
+export const MAX_IN_VIEW = 60;
+/** Off screen, they have until this far back to recover before they're out. */
+export const MAX_BEHIND = 100;
+/** Extra engine power for a car that far behind; less when closer. */
+const CATCH_UP_BOOST = 0.1;
+/** Nobody covers this much of a lap in one tick without cutting across. */
+const SHORTCUT = 10;
 
 /** A car and whoever is driving it. The id is also the grid slot, from 0. */
 export interface Racer {
@@ -30,6 +39,8 @@ export interface Racer {
   oiled: number;
   /** Ticks left of being blinded by a flashbang. */
   blind: number;
+  /** Metres driven along the lap since the start line of the first lap. */
+  distance: number;
   /** Rounds won. */
   wins: number;
 }
@@ -86,17 +97,35 @@ export function isAlive({ car, health }: Racer) {
   return health > 0 && !isOut(car);
 }
 
+/** Metres along the lap between a car and whoever is in front. */
+export function behindLeader({ racers }: World, racer: Racer) {
+  const alive = racers.filter(isAlive).map((r) => r.distance);
+  return Math.max(racer.distance, ...alive) - racer.distance;
+}
+
+/** Keep count of how far a car has driven. Always matches where it is. */
+function trackDistance(racer: Racer) {
+  const { x, z } = racer.car;
+  const moved = progressAt(x, z) - racer.distance;
+  const step = moved - Math.round(moved / LAP_LENGTH) * LAP_LENGTH;
+  // Being thrown across the gap onto a later part of the lap doesn't count as
+  // having driven there: it puts the car most of a lap behind instead.
+  racer.distance += step > SHORTCUT ? step - LAP_LENGTH : step;
+}
+
 /** Advance everything by one tick, in place. Returns new effects. */
 export function stepWorld(world: World): Effect[] {
   const { racers } = world;
   const effects: Effect[] = [];
   if (world.locked > 0) world.locked--;
-  for (const r of racers) {
+  const behind = racers.map((r) => behindLeader(world, r));
+  for (const [i, r] of racers.entries()) {
     if (r.oiled > 0) r.oiled--;
     if (r.blind > 0) r.blind--;
     // Wrecks still slide and get blown about, but nobody is driving.
     const input = world.locked > 0 || !isAlive(r) ? IDLE : r.input;
-    stepCar(r.car, input, r.oiled > 0);
+    const boost = 1 + CATCH_UP_BOOST * Math.min(1, behind[i] / MAX_BEHIND);
+    stepCar(r.car, input, r.oiled > 0, boost);
     if (r.reload > 0) r.reload--;
     else if (input.fire) fireWeapon(world, r, effects);
   }
@@ -105,6 +134,7 @@ export function stepWorld(world: World): Effect[] {
       collide(racers[i].car, racers[j].car);
     }
   }
+  for (const r of racers) if (isAlive(r)) trackDistance(r);
   stepSlicks(world);
   stepMines(world, effects);
   stepShells(world, effects);

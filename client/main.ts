@@ -1,29 +1,21 @@
 import type { Round, Snapshot } from "../shared/protocol.ts";
 import { DT } from "../shared/sim.ts";
-import { isAlive } from "../shared/world.ts";
 import {
   showEffect,
   updateEffects,
+  updateMarker,
   updateMines,
   updatePickups,
   updateShells,
   updateSlicks,
   updateWeapons,
 } from "./effects.ts";
+import { resetCamera, updateCamera } from "./camera.ts";
 import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readInput } from "./input.ts";
 import { connect } from "./net.ts";
-import { type Pose, Prediction } from "./prediction.ts";
-import {
-  camera,
-  type CarView,
-  createCarView,
-  moveSun,
-  render,
-} from "./scene.ts";
-
-/** How long to look at our own wreck before watching someone else. */
-const WATCH_WRECK_SECONDS = 2;
+import { Prediction } from "./prediction.ts";
+import { type CarView, createCarView, render } from "./scene.ts";
 
 let game: Prediction | null = null;
 let round: Round | null = null;
@@ -37,14 +29,11 @@ const send = connect((message) => {
   else if (message.type === "welcome") {
     serverFull = false;
     game = new Prediction(message.id);
-    cameraTarget = null;
+    resetCamera();
   } else if (game) {
     game.receive(message, accumulator / DT);
     round = message.round;
     pickups = message.pickups;
-    if (cameraTarget !== null && game.teleported.has(cameraTarget)) {
-      cameraHeading = null;
-    }
   }
 }, () => {
   game = null;
@@ -54,42 +43,6 @@ const send = connect((message) => {
 
 onPress("KeyR", () => send({ type: "reset" }));
 onPress("KeyE", () => send({ type: "boom" }));
-
-let cameraTarget: number | null = null;
-/** null: jump straight behind the car. */
-let cameraHeading: number | null = null;
-let deadSeconds = 0;
-
-/** Follow our own car, or once it's been out for a while, one that isn't. */
-function chooseCameraTarget(game: Prediction, dt: number) {
-  const { me, racers } = game;
-  if (!me) return;
-  deadSeconds = isAlive(me) ? 0 : deadSeconds + dt;
-  let target = me.id;
-  if (
-    cameraTarget === null ? !isAlive(me) : deadSeconds > WATCH_WRECK_SECONDS
-  ) {
-    const current = racers.find((r) => r.id === cameraTarget);
-    const other = current && isAlive(current)
-      ? current
-      : racers.find(isAlive) ?? current;
-    target = other?.id ?? me.id;
-    deadSeconds = Math.max(deadSeconds, WATCH_WRECK_SECONDS);
-  }
-  if (target !== cameraTarget) cameraHeading = null;
-  cameraTarget = target;
-}
-
-function updateCamera(c: Pose, dt: number) {
-  cameraHeading ??= c.heading;
-  cameraHeading += (c.heading - cameraHeading) * (1 - Math.exp(-6 * dt));
-  const fx = Math.sin(cameraHeading);
-  const fz = Math.cos(cameraHeading);
-  // Stay above the sea when following a car down.
-  const y = Math.max(-8, c.y);
-  camera.position.set(c.x - fx * 10, 5.5 + y * 0.5, c.z - fz * 10);
-  camera.lookAt(c.x + fx * 4, 1 + y * 0.7, c.z + fz * 4);
-}
 
 function updateViews(alpha: number) {
   const racers = game?.racers ?? [];
@@ -108,6 +61,7 @@ function updateViews(alpha: number) {
   updateMines(game?.world.mines ?? []);
   updatePickups(pickups);
   updateWeapons(game, alpha);
+  updateMarker(game, alpha);
   game?.takeEffects().forEach(showEffect);
 }
 
@@ -130,15 +84,12 @@ function frame(now: number) {
   game?.smooth(dt);
   updateViews(alpha);
   updateEffects(dt);
-  if (game?.me) {
-    chooseCameraTarget(game, dt);
-    if (game.racers.some((r) => r.id === cameraTarget)) {
-      const pose = game.pose(cameraTarget!, alpha);
-      updateCamera(pose, dt);
-      moveSun(pose.x, pose.z);
-    }
+  if (game) {
+    updateCamera(game, alpha, dt);
+    // Once the camera has seen who jumped, forget it.
+    game.teleported.clear();
   }
-  updateHud(game, round);
+  updateHud(game, round, alpha);
   render();
   requestAnimationFrame(frame);
 }
