@@ -123,18 +123,6 @@ export function wallAlong(x: number, z: number, dx: number, dz: number) {
 }
 
 export const MAX_PLAYERS = 8;
-/** Just out of one yard, facing the whole straight. */
-export const START_LINE_Z = -STRAIGHT_HALF + 28;
-
-/** Grid position for a player: two columns, front row first. */
-export function gridSlot(id: number) {
-  return {
-    x: -TURN_RADIUS + (id % 2 === 0 ? -2.5 : 2.5),
-    z: START_LINE_Z - 4 - Math.floor(id / 2) * 6,
-    heading: 0,
-  };
-}
-
 const STRAIGHT = 2 * STRAIGHT_HALF;
 const HAIRPIN = Math.PI * TURN_RADIUS;
 export const LAP_LENGTH = 2 * (STRAIGHT + HAIRPIN);
@@ -171,4 +159,34 @@ export function centreline(progress: number) {
 /** Metres to the end of this straight, or 0 when turning. */
 export function distanceToHairpin(progress: number) {
   return Math.max(0, STRAIGHT - progress % (LAP_LENGTH / 2));
+}
+
+/**
+ * Where rounds can start: the progress of each start line. They're all on the
+ * straights, with room for the whole grid behind them, clear of the pickups.
+ */
+export const STARTS: readonly number[] = [
+  ...[28, 65, 102, 140],
+  ...[44, 76, 108, 140].map((along) => LAP_LENGTH / 2 + along),
+];
+
+/** The start line nearest to some progress, ahead or behind. */
+export function nearestStart(progress: number) {
+  const gap = (start: number) => {
+    const ahead = Math.abs(start - progress) % LAP_LENGTH;
+    return Math.min(ahead, LAP_LENGTH - ahead);
+  };
+  return STARTS.reduce((a, b) => gap(b) < gap(a) ? b : a);
+}
+
+/** Grid position for a player: two columns, front row first. */
+export function gridSlot(id: number, start = STARTS[0]) {
+  const { x, z } = centreline(start - 4 - Math.floor(id / 2) * 6);
+  const forwards = x < 0;
+  const aside = id % 2 === 0 ? -2.5 : 2.5;
+  return {
+    x: x + (forwards ? aside : -aside),
+    z,
+    heading: forwards ? 0 : Math.PI,
+  };
 }

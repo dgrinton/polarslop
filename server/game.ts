@@ -2,7 +2,12 @@
 import { launch } from "../shared/missiles.ts";
 import type { ClientMessage, Round, Snapshot } from "../shared/protocol.ts";
 import { IDLE, type Input, spawnCar, SUNK_Y } from "../shared/sim.ts";
-import { MAX_PLAYERS, progressAt } from "../shared/track.ts";
+import {
+  MAX_PLAYERS,
+  nearestStart,
+  progressAt,
+  STARTS,
+} from "../shared/track.ts";
 import { explode, nextShotId } from "../shared/weapons.ts";
 import {
   behindLeader,
@@ -21,6 +26,9 @@ const COUNTDOWN_TICKS = 180;
 const ROUND_OVER_TICKS = 240;
 /** While waiting for a round, wrecked and fallen cars come back after this. */
 const RESPAWN_TICKS = 90;
+
+/** Mines and oil this close to a car's starting place are removed. */
+const CLEAR_AROUND_START = 5;
 
 const MAX_QUEUE = 30;
 /** Ticks without input before letting go of a player's controls. */
@@ -58,6 +66,10 @@ export class Game {
     locked: 0,
   };
   round: Round = { phase: "waiting", winner: null };
+  /** The start line in use. */
+  start = STARTS[0];
+  /** Where on the lap the leader is, or was when the last car went out. */
+  #front = STARTS[0];
   #overTicks = 0;
   #wantsReset = false;
   /** Someone used the kill button, so let the round run on with one car. */
@@ -91,7 +103,7 @@ export class Game {
     if (id >= MAX_PLAYERS) return null;
     const player: Player = {
       id,
-      car: spawnCar(id),
+      car: spawnCar(id, this.start),
       input: { ...IDLE },
       health: MAX_HEALTH,
       weapon: null,
@@ -161,24 +173,35 @@ export class Game {
     this.#effects.push(...stepWorld(this.world));
     if (this.round.phase === "playing") this.#dropStragglers();
     this.#pickups?.tick(this.players);
+    // The camera follows the leader too, so this is where everyone's looking.
+    const alive = this.players.filter(isAlive);
+    if (alive.length > 0) {
+      const { car } = alive.reduce((a, b) => b.distance > a.distance ? b : a);
+      this.#front = progressAt(car.x, car.z);
+    }
   }
 
   #reset() {
     this.#wantsReset = false;
     for (const p of this.players) p.wins = 0;
+    this.world.slicks = [];
+    this.world.mines = [];
+    this.#front = STARTS[0];
     if (this.#canStart()) this.#startRound();
     else {
       this.round = { phase: "waiting", winner: null };
-      this.#clearTrack();
+      this.#lineUp();
     }
   }
 
-  /** Everyone back on the grid, and nothing lying around. */
-  #clearTrack() {
+  /**
+   * Everyone onto the grid nearest to the action, and nothing in the air. Mines
+   * and oil stay.
+   */
+  #lineUp() {
+    this.start = nearestStart(this.#front);
     Object.assign(this.world, {
       shells: [],
-      slicks: [],
-      mines: [],
       missiles: [],
       locked: 0,
     });
@@ -210,7 +233,7 @@ export class Game {
       if (this.#canStart()) this.#startRound();
       else {
         this.round = { phase: "waiting", winner: null };
-        this.#clearTrack();
+        this.#lineUp();
       }
     }
   }
@@ -236,7 +259,7 @@ export class Game {
 
   #startRound() {
     this.round = { phase: "playing", winner: null };
-    this.#clearTrack();
+    this.#lineUp();
     this.world.locked = COUNTDOWN_TICKS;
   }
 
@@ -251,7 +274,12 @@ export class Game {
   }
 
   #respawn(p: Player) {
-    p.car = spawnCar(p.id);
+    p.car = spawnCar(p.id, this.start);
+    const { x, z } = p.car;
+    const clear = (hazard: { x: number; z: number }) =>
+      Math.hypot(hazard.x - x, hazard.z - z) > CLEAR_AROUND_START;
+    this.world.slicks = this.world.slicks.filter(clear);
+    this.world.mines = this.world.mines.filter(clear);
     p.health = MAX_HEALTH;
     p.weapon = null;
     p.ammo =
@@ -307,10 +335,10 @@ export class Game {
     };
     const effects = this.#effects;
     this.#effects = [];
-    const { round, pickups } = this;
+    const { round, start, pickups } = this;
     return this.players.map((p) => [
       p,
-      { type: "snapshot", ack: p.ack, world, round, pickups, effects },
+      { type: "snapshot", ack: p.ack, world, round, start, pickups, effects },
     ]);
   }
 }

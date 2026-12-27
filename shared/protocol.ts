@@ -31,6 +31,8 @@ export interface Snapshot {
   ack: number;
   world: World;
   round: Round;
+  /** Progress of the start line in use: one of STARTS. */
+  start: number;
   /** Weapons waiting on the track. What's inside stays secret. */
   pickups: { id: number; x: number; z: number }[];
   /** Effects since the previous snapshot. */

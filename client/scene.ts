@@ -4,10 +4,11 @@ import type { Weapon } from "../shared/weapons.ts";
 import type { Pose } from "./prediction.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 import {
+  centreline,
   isOverRoad,
   ROAD,
   type Segment,
-  START_LINE_Z,
+  STARTS,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
@@ -169,9 +170,22 @@ function buildTrack() {
       paint(x, -side * (STRAIGHT_HALF - before), w * 1.6, 0.5, 0xf0a030);
     }
   }
-  paint(-TURN_RADIUS, START_LINE_Z, w * 2 - 0.8, 1, 0x20242c);
 }
 buildTrack();
+
+const startLine = mesh(
+  new THREE.PlaneGeometry(TRACK_HALF_WIDTH * 2 - 0.8, 1).rotateX(-Math.PI / 2),
+  0x20242c,
+  false,
+);
+scene.add(startLine);
+
+/** Move the start line to some progress along the lap. */
+export function placeStartLine(start: number) {
+  const { x, z } = centreline(start);
+  startLine.position.set(x, 0.015, z);
+}
+placeStartLine(STARTS[0]);
 
 export const CAR_COLORS = [
   0x2f7de1,

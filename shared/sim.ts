@@ -102,8 +102,8 @@ export interface Car {
   rollRate: number;
 }
 
-export function spawnCar(id = 0): Car {
-  const slot = gridSlot(id);
+export function spawnCar(id = 0, start?: number): Car {
+  const slot = gridSlot(id, start);
   return {
     x: slot.x,
     y: 0,

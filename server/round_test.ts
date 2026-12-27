@@ -21,12 +21,16 @@ import {
   isOverRoad,
   LAP_LENGTH,
   MAX_PLAYERS,
+  nearestStart,
   progressAt,
-  START_LINE_Z,
+  STARTS,
   STRAIGHT_HALF,
   TURN_RADIUS,
 } from "../shared/track.ts";
 import { Game, type Player } from "./game.ts";
+
+/** The first start line. */
+const START_Z = centreline(STARTS[0]).z;
 
 const fire: Input = { ...IDLE, fire: true };
 
@@ -231,7 +235,7 @@ Deno.test("rows of pickups past the start line and either side of turns", () => 
   assertEquals(new Set(pickups.map((p) => p.id)).size, 16);
   for (const p of pickups) assert(isOverRoad(p.x, p.z));
   const startRow = pickups.filter((p) =>
-    p.x < 0 && p.z > START_LINE_Z && p.z < START_LINE_Z + 10
+    p.x < 0 && p.z > START_Z && p.z < START_Z + 10
   );
   assertEquals(startRow.length, 4);
   // Nobody may start the round on top of one.
@@ -272,14 +276,80 @@ Deno.test("a mine arms after a moment, then blows up any car", () => {
   assertEquals(game.world.mines.length, 0);
 });
 
-Deno.test("mines and oil are cleared for a new round", () => {
-  const { game, players: [a, b] } = startedRound();
-  game.world.mines.push({ id: 1, x: 0, z: 0, arming: 0 });
-  game.world.slicks.push({ id: 2, x: 0, z: 0, ticks: 9999 });
-  a.health = b.health = 0;
+/** End the round, and wait for the next one. */
+function nextRound(game: Game) {
   until(game, () => game.round.phase === "over");
   until(game, () => game.round.phase === "playing");
-  assertEquals([game.world.mines, game.world.slicks], [[], []]);
+}
+
+Deno.test("mines and oil stay for the next round, except under the cars", () => {
+  const { game, players: [a, b] } = startedRound();
+  place(a, 60);
+  const at = (id: number, progress: number) => ({
+    id,
+    ...centreline(progress),
+  });
+  game.world.mines = [100, 57, 250].map((p) => ({ ...at(p, p), arming: 0 }));
+  game.world.slicks = [120, 57].map((p) => ({ ...at(p, p), ticks: 1000 }));
+  b.health = 0;
+  nextRound(game);
+  assertEquals(game.world.mines.map((m) => m.id), [100, 250]);
+  assertEquals(game.world.slicks.map((s) => s.id), [120]);
+  // Oil doesn't dry up during the countdown.
+  const { ticks } = game.world.slicks[0];
+  run(game, 100);
+  assertEquals(game.world.slicks[0].ticks, ticks);
+  assert(isAlive(a) && isAlive(b));
+});
+
+Deno.test("a round starts near where the last one ended", () => {
+  for (let end = 0.3; end < LAP_LENGTH; end += 9) {
+    const { game, players: [a, b] } = startedRound();
+    b.health = 0;
+    until(game, () => game.round.phase === "over");
+    place(a, end);
+    nextRound(game);
+    const front = Math.max(a.distance, b.distance);
+    const apart = Math.abs(front - end);
+    assert(Math.min(apart, LAP_LENGTH - apart) < 60, `${front} after ${end}`);
+    assertEquals(game.start, nearestStart(end));
+    assertEquals(game.snapshots()[0][1].start, game.start);
+  }
+});
+
+Deno.test("if everyone goes out, the next round starts where the last did", () => {
+  const { game, players: [a, b] } = startedRound();
+  place(a, 300);
+  place(b, 290);
+  game.tick();
+  a.health = b.health = 0;
+  nextRound(game);
+  assertEquals(game.start, nearestStart(300));
+});
+
+Deno.test("every grid has room for all, away from pickups, and works", () => {
+  for (const start of STARTS) {
+    for (let id = 0; id < 8; id++) {
+      const { x, z } = gridSlot(id, start);
+      assert([-3, 3].every((d) => isOverRoad(x, z + d)));
+      for (const box of new Game().pickups) {
+        assert(Math.hypot(box.x - x, box.z - z) > 3, `${start}, ${id}`);
+      }
+    }
+    // Bots set off the right way.
+    const { game, players } = startedRound(1, 7);
+    players[0].health = 0;
+    players.slice(1).forEach((p) => p.health = 0);
+    until(game, () => game.round.phase === "over");
+    place(players[0], start);
+    players[0].health = MAX_HEALTH;
+    nextRound(game);
+    assertEquals(game.start, start);
+    until(game, () => game.world.locked === 0);
+    const before = players[1].distance;
+    run(game, 90);
+    assert(players[1].distance > before + 10, `from ${start}`);
+  }
 });
 
 Deno.test("driving through the row gets exactly one weapon, on any line", () => {
@@ -288,7 +358,7 @@ Deno.test("driving through the row gets exactly one weapon, on any line", () => 
     const p = game.join()!;
     Object.assign(p.car, { x: -TURN_RADIUS + offset, vz: 30 });
     run(game, 60);
-    assert(p.car.z > START_LINE_Z + 10);
+    assert(p.car.z > START_Z + 10);
     assert(p.weapon, `missed at ${offset}`);
     assertEquals(game.pickups.length, 15);
   }

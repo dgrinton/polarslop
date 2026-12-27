@@ -18,7 +18,12 @@ import { onPress, readInput } from "./input.ts";
 import { connect } from "./net.ts";
 import { Prediction } from "./prediction.ts";
 import { aimWith, updateReticles } from "./reticle.ts";
-import { type CarView, createCarView, render } from "./scene.ts";
+import {
+  type CarView,
+  createCarView,
+  placeStartLine,
+  render,
+} from "./scene.ts";
 
 let game: Prediction | null = null;
 let round: Round | null = null;
@@ -37,6 +42,7 @@ const send = connect((message) => {
     game.receive(message, accumulator / DT);
     round = message.round;
     pickups = message.pickups;
+    placeStartLine(message.start);
   }
 }, () => {
   game = null;

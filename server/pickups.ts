@@ -3,7 +3,7 @@
  * what is in the next one.
  */
 import { isAirborne } from "../shared/sim.ts";
-import { START_LINE_Z, STRAIGHT_HALF, TURN_RADIUS } from "../shared/track.ts";
+import { STRAIGHT_HALF, TURN_RADIUS } from "../shared/track.ts";
 import { giveWeapon, WEAPON_NAMES } from "../shared/weapons.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
 
@@ -11,9 +11,8 @@ import { isAlive, type Racer } from "../shared/world.ts";
 const TURN_GAP = 15;
 /** Where on the lap there are pickups, in the order cars reach them. */
 const ROWS = [
-  // Just past the start line, which is also just after a turn. There's no row
-  // right at the turn, because that's where the cars start.
-  { x: -TURN_RADIUS, z: START_LINE_Z + 6 },
+  // Further from the turn than the others, to leave room for a starting grid.
+  { x: -TURN_RADIUS, z: -STRAIGHT_HALF + 34 },
   { x: -TURN_RADIUS, z: STRAIGHT_HALF - TURN_GAP },
   { x: TURN_RADIUS, z: STRAIGHT_HALF - TURN_GAP },
   { x: TURN_RADIUS, z: -STRAIGHT_HALF + TURN_GAP },

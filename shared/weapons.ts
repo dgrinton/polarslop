@@ -264,7 +264,8 @@ export function stepMines(world: World, effects: Effect[]) {
 
 /** Age the slicks, and spin any cars that drive onto one. */
 export function stepSlicks(world: World) {
-  for (const s of world.slicks) s.ticks--;
+  // They keep for the next round during its countdown.
+  if (world.locked === 0) { for (const s of world.slicks) s.ticks--; }
   world.slicks = world.slicks.filter((s) => s.ticks > 0);
   for (const r of world.racers) {
     const { car } = r;
