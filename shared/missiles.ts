@@ -23,7 +23,7 @@ export const LOCK_RADIUS = 0.15;
 export const LOCK_TICKS = 1.5 * 60;
 
 /** Between firing and the launch. */
-export const LAUNCH_DELAY = 2 * 60;
+export const LAUNCH_DELAY = 1 * 60;
 /** How far behind its target a missile starts. */
 const LAUNCH_DISTANCE = 50;
 /** It starts further back still if any car would be closer than this. */

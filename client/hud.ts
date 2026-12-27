@@ -4,6 +4,7 @@ import { LOCK_TICKS } from "../shared/missiles.ts";
 import { BLIND_FADE_TICKS, type Weapon, WEAPONS } from "../shared/weapons.ts";
 import {
   behindLeader,
+  COUNT_TICKS,
   isAlive,
   MAX_HEALTH,
   MAX_IN_VIEW,
@@ -63,7 +64,7 @@ function banner(game: Prediction, round: Round) {
   if (round.phase === "waiting") return me && !isAlive(me) ? "Respawning" : "";
   if (world.locked > 0) {
     goUntil = performance.now() + GO_SECONDS * 1000;
-    return String(Math.ceil(world.locked * DT));
+    return String(Math.ceil(world.locked / COUNT_TICKS));
   }
   if (me && !isAlive(me)) return "";
   const coming = world.missiles.some((m) => m.target === game.id) ||

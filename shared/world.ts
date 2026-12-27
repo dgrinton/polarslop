@@ -15,6 +15,9 @@ import {
 } from "./weapons.ts";
 
 export const MAX_HEALTH = 100;
+/** Rounds start with a count of 3, 2, 1, each shown for half a second. */
+export const COUNT_TICKS = 30;
+export const COUNTDOWN_TICKS = 3 * COUNT_TICKS;
 /** The camera shows cars up to this many metres of lap behind the leader. */
 export const MAX_IN_VIEW = 60;
 /** Off screen, they have until this far back to recover before they're out. */

@@ -11,6 +11,7 @@ import {
 import { explode, nextShotId } from "../shared/weapons.ts";
 import {
   behindLeader,
+  COUNTDOWN_TICKS,
   type Effect,
   isAlive,
   MAX_BEHIND,
@@ -22,7 +23,6 @@ import {
 import { Bot } from "./bot.ts";
 import { Pickups } from "./pickups.ts";
 
-const COUNTDOWN_TICKS = 180;
 const ROUND_OVER_TICKS = 240;
 /** While waiting for a round, wrecked and fallen cars come back after this. */
 const RESPAWN_TICKS = 90;

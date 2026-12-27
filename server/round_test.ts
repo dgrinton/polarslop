@@ -11,6 +11,7 @@ import {
 } from "../shared/weapons.ts";
 import {
   behindLeader,
+  COUNTDOWN_TICKS,
   isAlive,
   MAX_BEHIND,
   MAX_HEALTH,
@@ -297,7 +298,7 @@ Deno.test("mines and oil stay for the next round, except under the cars", () => 
   assertEquals(game.world.slicks.map((s) => s.id), [120]);
   // Oil doesn't dry up during the countdown.
   const { ticks } = game.world.slicks[0];
-  run(game, 100);
+  run(game, COUNTDOWN_TICKS - 2);
   assertEquals(game.world.slicks[0].ticks, ticks);
   assert(isAlive(a) && isAlive(b));
 });
