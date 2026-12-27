@@ -24,6 +24,7 @@ import {
   placeStartLine,
   render,
 } from "./scene.ts";
+import { updateSmoke } from "./smoke.ts";
 
 let game: Prediction | null = null;
 let round: Round | null = null;
@@ -116,6 +117,7 @@ function frame(now: number) {
   game?.smooth(dt);
   updateViews(alpha);
   updateEffects(dt);
+  updateSmoke(game, alpha, dt);
   if (game) {
     updateCamera(game, alpha, dt);
     // Once the camera has seen who jumped, forget it.
