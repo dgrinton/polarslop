@@ -6,6 +6,7 @@ import { IDLE, type Input, TOP_SPEED } from "../shared/sim.ts";
 import {
   castRay,
   giveWeapon,
+  GUN_RANGE,
   type Weapon,
   WEAPONS,
 } from "../shared/weapons.ts";
@@ -195,7 +196,8 @@ Deno.test("driving over oil spins a car, but only if it's moving", () => {
   press(game, shooter, fire);
   game.tick();
   press(game, shooter, IDLE);
-  assertEquals(game.world.slicks.length, 1);
+  until(game, () => shooter.spilling === 0);
+  assertEquals(game.world.slicks.length, 4);
   target.car.vz = 35;
   until(game, () => target.oiled > 0);
   run(game, 50);
@@ -271,9 +273,9 @@ Deno.test("a mine arms after a moment, then blows up any car", () => {
   press(game, shooter, fire);
   game.tick();
   const [mine] = game.world.mines;
-  assert(mine.z < shooter.car.z - 3);
+  assert(mine.z < shooter.car.z - 2);
   Object.assign(target.car, { x: mine.x, z: mine.z });
-  run(game, 30);
+  run(game, mine.arming - 1);
   assertEquals(target.health, MAX_HEALTH);
   run(game, 20);
   assert(target.health < MAX_HEALTH - 20 && target.car.y > 0);
@@ -303,6 +305,7 @@ Deno.test("mines and oil stay for the next round, except under the cars", () => 
   game.world.slicks = [start + 50, under].map((p) => ({
     ...at(p, p),
     ticks: 1000,
+    burning: false,
   }));
   b.health = 0;
   nextRound(game);
@@ -923,4 +926,106 @@ Deno.test("bots get a boost in about 80% of starts", () => {
   }
   const rate = good / rounds / 7;
   assert(rate > 0.7 && rate < 0.9, `${rate}`);
+});
+
+Deno.test("oil lands spot by spot along the road, but never beyond it", () => {
+  const drop = (car: Partial<Player["car"]>) => {
+    const { game, shooter } = duel("oil");
+    Object.assign(shooter.car, car);
+    press(game, shooter, fire);
+    game.tick();
+    press(game, shooter, IDLE);
+    const landed = [game.world.slicks.length];
+    until(game, () => {
+      landed.push(game.world.slicks.length);
+      return shooter.spilling === 0;
+    });
+    return { game, shooter, landed, slicks: game.world.slicks };
+  };
+  const { slicks, landed } = drop({ z: -40, vz: 30 });
+  assertEquals([...new Set(landed)], [1, 2, 3, 4], "one at a time");
+  const across = slicks.map((s) => s.x);
+  const along = slicks.map((s) => s.z);
+  assert(Math.max(...across) - Math.min(...across) > 1);
+  assert(Math.max(...along) - Math.min(...along) > 8);
+  assertEquals(new Set(slicks.map((s) => s.id)).size, 4);
+
+  // Sliding backwards across the road, until behind them is over the edge.
+  const back = { x: -TURN_RADIUS - 4, heading: Math.PI / 2, vx: -12 };
+  const few = drop({ z: 30, ...back }).slicks;
+  assert(few.length > 0 && few.length < 4, `${few.length} spots`);
+  assert(few.every((s) => isOverRoad(s.x, s.z)));
+});
+
+Deno.test("a wreck stops dropping oil", () => {
+  const { game, shooter } = duel("oil");
+  press(game, shooter, fire);
+  game.tick();
+  shooter.health = 0;
+  run(game, 60);
+  assertEquals(game.world.slicks.length, 1);
+});
+
+Deno.test("bullets set off mines, but only at the end of their range", () => {
+  // Nobody in the way, and a straight with room for it.
+  const shoot = (away: number, blocked = false) => {
+    const { game, shooter, target } = duel("machinegun");
+    shooter.car.z = -45;
+    target.car.z = blocked ? -20 : -60;
+    const z = shooter.car.z + away;
+    game.world.mines = [{ id: 1, x: shooter.car.x, z, arming: 0 }];
+    press(game, shooter, fire);
+    run(game, 30);
+    return game.world.mines.length === 0;
+  };
+  assert(shoot(GUN_RANGE), "at the end");
+  assert(!shoot(GUN_RANGE / 2), "halfway");
+  assert(!shoot(GUN_RANGE + 6), "beyond it");
+  assert(!shoot(GUN_RANGE, true), "with a car in the way");
+});
+
+Deno.test("mortar shells set off mines near where they land", () => {
+  const land = (off: number, arming = 0) => {
+    const { game, shooter, target } = duel("mortar");
+    target.car.z = -60;
+    press(game, shooter, fire);
+    game.tick();
+    press(game, shooter, IDLE);
+    const [shell] = game.world.shells;
+    // Find out where it lands from a copy of it, then put a mine near there.
+    const other = duel("mortar").game;
+    other.world.shells = [{ ...shell }];
+    other.world.racers.forEach((r) => r.car.z = -60);
+    let z = 0;
+    until(other, () => {
+      z = other.world.shells[0]?.z ?? z;
+      return other.world.shells.length === 0;
+    });
+    game.world.mines = [{ id: 1, x: shell.x, z: z + off, arming }];
+    until(game, () => game.world.shells.length === 0);
+    return game.world.mines.length === 0;
+  };
+  assert(land(3), "close");
+  assert(!land(12), "too far away");
+  assert(!land(3, 999), "not armed yet");
+});
+
+Deno.test("flamethrowers set oil alight, which then burns away sooner", () => {
+  const { game, shooter, target } = duel("flamethrower");
+  target.car.z = 40;
+  const slick = (id: number, z: number) => ({
+    id,
+    x: shooter.car.x,
+    z,
+    ticks: 1200,
+    burning: false,
+  });
+  const { z } = shooter.car;
+  game.world.slicks = [slick(1, z - 6), slick(2, z + 10), slick(3, z - 25)];
+  press(game, shooter, fire);
+  game.tick();
+  press(game, shooter, IDLE);
+  assertEquals(game.world.slicks.map((s) => s.burning), [true, false, false]);
+  run(game, 240);
+  assertEquals(game.world.slicks.map((s) => s.id), [2, 3]);
 });

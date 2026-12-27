@@ -121,6 +121,7 @@ export class Game {
       // Never repeats the ids of whoever had this place before.
       shots: this.#tick,
       oiled: 0,
+      spilling: 0,
       blind: 0,
       target: null,
       lock: 0,
@@ -317,6 +318,7 @@ export class Game {
     p.target = null;
     p.lock = 0;
     p.launching = 0;
+    p.spilling = 0;
     p.revving = 0;
     p.boost = 0;
   }
@@ -372,7 +374,7 @@ export class Game {
 /** Leaves out the server's own data about a player. */
 function publicState(p: Player): Racer {
   const { id, car, input, health, distance, wins } = p;
-  const { weapon, ammo, reload, shots, oiled, blind } = p;
+  const { weapon, ammo, reload, shots, oiled, spilling, blind } = p;
   const { target, lock, launching, revving, boost } = p;
   return {
     id,
@@ -386,6 +388,7 @@ function publicState(p: Player): Racer {
     reload,
     shots,
     oiled,
+    spilling,
     blind,
     target,
     lock,

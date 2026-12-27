@@ -14,6 +14,7 @@ import { isOverRoad, MAX_PLAYERS, WALL_HEIGHT, wallAlong } from "./track.ts";
 import {
   type Effect,
   isAlive,
+  type Mine,
   type Racer,
   type Shell,
   type World,
@@ -55,16 +56,24 @@ const FLAME_WIDENING = 0.3;
 
 export const SLICK_RADIUS = 2.5;
 const SLICK_TICKS = 20 * 60;
+/** How long it lasts once a flamethrower has set it alight. */
+const SLICK_BURN_TICKS = 3 * 60;
+/** Oil comes out as this many spots, this many ticks apart, to alternate sides. */
+const SLICK_SPOTS = 4;
+const SLICK_DELAY = 8;
+const SLICK_ASIDE = 0.8;
 const OILED_TICKS = 60;
 const OIL_SPIN = 5;
 const OIL_SPIN_SPEED = 5; // drive slower than this and you won't spin
 
 export const MINE_RADIUS = 0.6;
 const MINE_TRIGGER_DISTANCE = 2;
-const MINE_ARMING_TICKS = 45;
+/** Mortar shells set off mines from further away. */
+const MINE_MORTAR_DISTANCE = 5;
+const MINE_ARMING_TICKS = 25;
 
 /** How far behind the car oil and mines are dropped. */
-const DROP_OFFSET = 4.5;
+const DROP_OFFSET = 2.5;
 
 /** Everyone sees white for a second, which then fades. */
 export const BLIND_TICKS = 180;
@@ -92,7 +101,7 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
   if (weapon === "mortar") fireMortar(world, racer);
   else if (weapon === "machinegun") fireBullet(world, racer, effects);
   else if (weapon === "flamethrower") burn(world, racer);
-  else if (weapon === "oil") dropOil(world, racer);
+  else if (weapon === "oil") racer.spilling = SLICK_SPOTS * SLICK_DELAY;
   else if (weapon === "mine") dropMine(world, racer);
   else if (weapon === "shotgun") fireShotgun(world, racer, effects);
   else for (const r of world.racers) r.blind = BLIND_TICKS;
@@ -118,7 +127,7 @@ function targets(world: World, shooter: Racer) {
   );
 }
 
-function isWallBetween(a: Car, b: Car) {
+function isWallBetween(a: Car, b: Pick<Car, "x" | "y" | "z">) {
   return Math.min(a.y, b.y) + MUZZLE_HEIGHT < WALL_HEIGHT &&
     wallAlong(a.x, a.z, b.x - a.x, b.z - a.z) <= 1;
 }
@@ -161,6 +170,9 @@ function fireBullet(world: World, racer: Racer, effects: Effect[]) {
     hurt(hit.target, BULLET_DAMAGE);
     hit.target.car.vx += Math.sin(heading) * BULLET_PUSH;
     hit.target.car.vz += Math.cos(heading) * BULLET_PUSH;
+  } else if (hit.distance === GUN_RANGE) {
+    // Bullets fly over mines, until they come down at the end of their range.
+    setOffMines(world, { ...hit, y: 0 }, MINE_TRIGGER_DISTANCE, effects);
   }
   effects.push({
     kind: "bullet",
@@ -181,17 +193,31 @@ export function isFlaming(world: World, racer: Racer) {
 
 function burn(world: World, racer: Racer) {
   const { car } = racer;
+  for (const target of targets(world, racer)) {
+    if (isInFlame(car, target.car, BUMPER_RADIUS)) hurt(target, FLAME_DAMAGE);
+  }
+  if (isAirborne(car)) return;
+  for (const s of world.slicks) {
+    if (s.burning || !isInFlame(car, { ...s, y: 0 }, SLICK_RADIUS)) continue;
+    s.burning = true;
+    s.ticks = Math.min(s.ticks, SLICK_BURN_TICKS);
+  }
+}
+
+/** Whether a flame from the back of a car reaches something this wide. */
+function isInFlame(
+  car: Car,
+  to: Pick<Car, "x" | "y" | "z">,
+  radius: number,
+) {
   const bx = -Math.sin(car.heading);
   const bz = -Math.cos(car.heading);
-  for (const target of targets(world, racer)) {
-    const dx = target.car.x - car.x;
-    const dz = target.car.z - car.z;
-    const along = dx * bx + dz * bz;
-    const aside = Math.abs(dx * bz - dz * bx);
-    if (along < 0 || along > FLAME_RANGE + MUZZLE_OFFSET) continue;
-    if (aside > BUMPER_RADIUS + along * FLAME_WIDENING) continue;
-    if (!isWallBetween(car, target.car)) hurt(target, FLAME_DAMAGE);
-  }
+  const dx = to.x - car.x;
+  const dz = to.z - car.z;
+  const along = dx * bx + dz * bz;
+  const aside = Math.abs(dx * bz - dz * bx);
+  return along >= 0 && along <= FLAME_RANGE + MUZZLE_OFFSET &&
+    aside <= radius + along * FLAME_WIDENING && !isWallBetween(car, to);
 }
 
 function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
@@ -221,23 +247,41 @@ function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
   effects.push({ kind: "shotgun", id: nextShotId(racer), x, y, z, heading });
 }
 
-function dropSpot(car: Car) {
+/** A place on the ground behind a car, and to one side of its path. */
+function dropSpot(car: Car, aside = 0) {
+  const sin = Math.sin(car.heading);
+  const cos = Math.cos(car.heading);
   return {
-    x: car.x - Math.sin(car.heading) * DROP_OFFSET,
-    z: car.z - Math.cos(car.heading) * DROP_OFFSET,
+    x: car.x - sin * DROP_OFFSET + cos * aside,
+    z: car.z - cos * DROP_OFFSET - sin * aside,
   };
 }
 
-function canDrop(car: Car) {
-  const { x, z } = dropSpot(car);
-  return !isAirborne(car) && isOverRoad(x, z);
+/** Whether there's road there, with no wall in between. */
+function isWithinReach(car: Car, { x, z }: { x: number; z: number }) {
+  return isOverRoad(x, z) && wallAlong(car.x, car.z, x - car.x, z - car.z) > 1;
 }
 
-function dropOil(world: World, racer: Racer) {
+function canDrop(car: Car) {
+  return !isAirborne(car) && isWithinReach(car, dropSpot(car));
+}
+
+/** Leave spots in a zigzag behind a moving car, except where there's no road. */
+function spillOil(world: World, racer: Racer) {
+  if (racer.spilling === 0) return;
+  const { car, spilling } = racer;
+  racer.spilling = isAlive(racer) ? spilling - 1 : 0;
+  if (!isAlive(racer) || isAirborne(car) || spilling % SLICK_DELAY !== 0) {
+    return;
+  }
+  const side = spilling / SLICK_DELAY % 2 === 0 ? 1 : -1;
+  const spot = dropSpot(car, side * SLICK_ASIDE);
+  if (!isWithinReach(car, spot)) return;
   world.slicks.push({
     id: nextShotId(racer),
-    ...dropSpot(racer.car),
+    ...spot,
     ticks: SLICK_TICKS,
+    burning: false,
   });
 }
 
@@ -249,6 +293,27 @@ function dropMine(world: World, racer: Racer) {
   });
 }
 
+/** Set off live mines that are close to where a shot lands. */
+function setOffMines(
+  world: World,
+  { x, y, z }: { x: number; y: number; z: number },
+  distance: number,
+  effects: Effect[],
+) {
+  blowUp(
+    world,
+    world.mines.filter((m) =>
+      m.arming === 0 && Math.hypot(m.x - x, y, m.z - z) < distance
+    ),
+    effects,
+  );
+}
+
+function blowUp(world: World, exploding: Mine[], effects: Effect[]) {
+  world.mines = world.mines.filter((m) => !exploding.includes(m));
+  for (const m of exploding) effects.push(explode(world, { ...m, y: 0 }));
+}
+
 /** Set off live mines under any car, including whoever dropped them. */
 export function stepMines(world: World, effects: Effect[]) {
   for (const m of world.mines) if (m.arming > 0) m.arming--;
@@ -258,14 +323,14 @@ export function stepMines(world: World, effects: Effect[]) {
       Math.hypot(m.x - car.x, m.z - car.z) < MINE_TRIGGER_DISTANCE
     )
   );
-  world.mines = world.mines.filter((m) => !exploding.includes(m));
-  for (const m of exploding) effects.push(explode(world, { ...m, y: 0 }));
+  blowUp(world, exploding, effects);
 }
 
 /** Age the slicks, and spin any cars that drive onto one. */
 export function stepSlicks(world: World) {
-  // They keep for the next round during its countdown.
-  if (world.locked === 0) { for (const s of world.slicks) s.ticks--; }
+  for (const r of world.racers) spillOil(world, r);
+  // They keep for the next round during its countdown, unless they're alight.
+  for (const s of world.slicks) if (world.locked === 0 || s.burning) s.ticks--;
   world.slicks = world.slicks.filter((s) => s.ticks > 0);
   for (const r of world.racers) {
     const { car } = r;
@@ -301,7 +366,10 @@ function fireMortar(world: World, racer: Racer) {
 export function stepShells(world: World, effects: Effect[]) {
   const exploding = world.shells.filter((s) => stepShell(s, world.racers));
   world.shells = world.shells.filter((s) => !exploding.includes(s));
-  for (const s of exploding) effects.push(explode(world, s));
+  for (const s of exploding) {
+    effects.push(explode(world, s));
+    setOffMines(world, s, MINE_MORTAR_DISTANCE, effects);
+  }
 }
 
 /** Advance a shell by one tick. Returns whether it goes off. */

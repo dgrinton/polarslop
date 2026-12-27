@@ -48,6 +48,8 @@ export interface Racer {
   shots: number;
   /** Ticks left of sliding around on oil. */
   oiled: number;
+  /** Ticks left of dropping their own oil. */
+  spilling: number;
   /** Ticks left of being blinded by a flashbang. */
   blind: number;
   /** Metres driven along the lap since the start line of the first lap. */
@@ -104,6 +106,8 @@ export interface Slick {
   z: number;
   /** Ticks left before it disappears. */
   ticks: number;
+  /** Set alight by a flamethrower. */
+  burning: boolean;
 }
 
 /** Something to show that has no lasting state. */

@@ -12,6 +12,8 @@ import {
   updateSlicks,
   updateWeapons,
 } from "./effects.ts";
+import { emitBurning } from "./burning.ts";
+import { updateParticles } from "./particles.ts";
 import { resetCamera, updateCamera } from "./camera.ts";
 import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readControls } from "./input.ts";
@@ -25,7 +27,7 @@ import {
   render,
 } from "./scene.ts";
 import { updateSound } from "./sound.ts";
-import { updateSmoke } from "./smoke.ts";
+import { emitDamageSmoke } from "./smoke.ts";
 
 let game: Prediction | null = null;
 let round: Round | null = null;
@@ -124,7 +126,9 @@ function frame(now: number) {
   const effects = game?.takeEffects() ?? [];
   effects.forEach(showEffect);
   updateEffects(dt);
-  updateSmoke(game, alpha, dt);
+  if (game) emitDamageSmoke(game, alpha, dt);
+  emitBurning(game, alpha, dt);
+  updateParticles(dt);
   if (game) {
     updateCamera(game, alpha, dt);
     // Once the camera has seen who jumped, forget it.

@@ -1,0 +1,90 @@
+/** Burning ground behind flamethrowers, and burning oil. Only for show. */
+// @ts-types="@types/three"
+import * as THREE from "three";
+import { isAirborne } from "../shared/sim.ts";
+import { isOverRoad } from "../shared/track.ts";
+import { FLAME_RANGE, isFlaming, SLICK_RADIUS } from "../shared/weapons.ts";
+import { fire, Pacer, smoke, spread } from "./particles.ts";
+import type { Prediction } from "./prediction.ts";
+
+/** Spots set alight per second, by each flamethrower. */
+const SPOT_RATE = 24;
+const BURN_SECONDS = 2.2;
+/** Smouldering takes up this last part of that. */
+const SMOULDER = 0.45;
+/** Per second, from each spot. */
+const FIRE_RATE = 9;
+const SMOKE_RATE = 2.5;
+/** The same, from each slick of burning oil. */
+const OIL_FIRE_RATE = 45;
+const OIL_SMOKE_RATE = 12;
+/** Where the flame meets the ground, behind the middle of the car. */
+const NEAREST = 3;
+
+const YELLOW = new THREE.Color(0xffc830);
+const RED = new THREE.Color(0xff4208);
+const SOOT = new THREE.Color(0x3a3634);
+
+interface Spot {
+  x: number;
+  z: number;
+  age: number;
+}
+let spots: Spot[] = [];
+const pacer = new Pacer();
+
+interface Place {
+  x: number;
+  z: number;
+}
+
+const near = ({ x, z }: Place, width: number) => ({
+  x: x + spread(width),
+  z: z + spread(width),
+  vx: spread(0.6),
+  vz: spread(0.6),
+});
+
+function flame(place: Place, width: number) {
+  fire.add({
+    ...near(place, width),
+    y: 0.2,
+    size: 0.7 + Math.random() * 0.6,
+    color: YELLOW.clone().lerp(RED, Math.random()),
+  });
+}
+
+const smoulder = (place: Place, width: number) =>
+  smoke.add({ ...near(place, width), y: 0.5, size: 0.8, color: SOOT });
+
+export function emitBurning(
+  game: Prediction | null,
+  alpha: number,
+  dt: number,
+) {
+  for (const r of game?.racers ?? []) {
+    if (!isFlaming(game!.world, r) || isAirborne(r.car)) continue;
+    const pose = game!.pose(r.id, alpha);
+    for (let due = pacer.due(r.id, SPOT_RATE * dt); due > 0; due--) {
+      const behind = NEAREST + Math.random() * (FLAME_RANGE - NEAREST);
+      const x = pose.x - Math.sin(pose.heading) * behind + spread(behind / 4);
+      const z = pose.z - Math.cos(pose.heading) * behind + spread(behind / 4);
+      if (isOverRoad(x, z)) spots.push({ x, z, age: 0 });
+    }
+  }
+
+  for (const s of spots) {
+    s.age += dt;
+    const left = 1 - s.age / BURN_SECONDS;
+    if (left > SMOULDER && Math.random() < FIRE_RATE * dt) flame(s, 0.8);
+    if (Math.random() < SMOKE_RATE * dt) smoulder(s, 0.8);
+  }
+  spots = spots.filter((s) => s.age < BURN_SECONDS);
+
+  for (const s of game?.world.slicks ?? []) {
+    if (!s.burning) continue;
+    const width = SLICK_RADIUS * 1.5;
+    if (Math.random() < OIL_FIRE_RATE * dt) flame(s, width);
+    if (Math.random() < OIL_SMOKE_RATE * dt) smoulder(s, width);
+  }
+}
