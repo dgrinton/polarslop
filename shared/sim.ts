@@ -25,7 +25,6 @@ import {
   isStanding,
   nearestOnWall,
   POSTS,
-  RAMP_SIDES,
   SEA_LEVEL,
   type Standing,
   STRAIGHT_HALF,
@@ -66,8 +65,6 @@ const WOBBLE_RATE = 7;
  */
 const LEAN = 0.3;
 const WALL_BOUNCE = 0.4;
-/** Cars less than this far below the top of a ramp are on it. */
-const ON_RAMP = 0.4;
 export const CAR_RADIUS = 1.4;
 // Cars hit each other as two circles, one over each axle.
 export const BUMPER_OFFSET = 0.85;
@@ -318,7 +315,7 @@ function drive(
     time;
 }
 
-/** Cars bounce off walls, ramps' sides and posts, but can fly over them. */
+/** Cars bounce off walls and posts, but can fly over them. */
 function hitWalls(car: Car, walls: Standing) {
   if (hasFallen(car)) return;
   if (car.y <= WALL_HEIGHT) {
@@ -327,12 +324,6 @@ function hitWalls(car: Car, walls: Standing) {
         bounceOff(car, nearestOnWall(wall, car.x, car.z));
       }
     }
-  }
-  for (const side of RAMP_SIDES) {
-    const near = nearestOnWall(side, car.x, car.z);
-    // Those on the ramp are level with it.
-    const { y } = surfaceAt(near.x, near.z)!;
-    if (car.y < y - ON_RAMP) bounceOff(car, near);
   }
   for (const { x1, z1, x2, z2 } of car.y < ARCH_HEIGHT ? POSTS : []) {
     bounceOff(car, {

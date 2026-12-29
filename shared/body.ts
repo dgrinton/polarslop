@@ -34,6 +34,8 @@ export interface Body extends Orientation {
 export interface Surface {
   y: number;
   normal: Vec;
+  /** If it's raised, the way out through its side, and how far that is. */
+  side?: { depth: number; normal: Vec };
 }
 /** Null where there is nothing to stand on. */
 export type Ground = (x: number, z: number) => Surface | null;
@@ -187,13 +189,21 @@ const wheelBottom = (axes: Vec[], [x, , z]: Vec) =>
 const fromCentre = ([left, up, front]: Vec[], [x, y, z]: Vec) =>
   plus(plus(plus([0, 0, 0], left, x), up, y), front, z);
 
-/** How far a point is into the ground, and which way is out, if it is. */
+/**
+ * How far a point is into the ground, and which way is out, if it is. That's
+ * through the side of a ramp, if it's nearer than the top.
+ */
 function touching(ground: Ground, [x, y, z]: Vec) {
   const surface = ground(x, z);
   if (!surface) return null;
-  const { normal } = surface;
+  const { normal, side } = surface;
   const depth = (surface.y - y) * normal[1];
-  return depth > 0 && depth < MAX_DEPTH ? { depth, normal } : null;
+  if (side && side.depth < depth) {
+    return side.depth < MAX_DEPTH ? { ...side, isSide: true } : null;
+  }
+  return depth > 0 && depth < MAX_DEPTH
+    ? { depth, normal, isSide: false }
+    : null;
 }
 
 /** How many of the wheels are on the ground, and which way is up from it. */
@@ -206,7 +216,7 @@ export function footing(body: Body, ground: Ground) {
     for (const wheel of WHEELS) {
       const at = plus(centre, wheelBottom(axes, wheel));
       const touch = touching(ground, at);
-      if (!touch) continue;
+      if (!touch || touch.isSide) continue;
       wheels++;
       normal = plus(normal, touch.normal);
     }
@@ -238,7 +248,7 @@ function step(body: Body, dt: number, ground: Ground | null) {
     for (const wheel of WHEELS) {
       const at = wheelBottom(axes, wheel);
       const touch = touching(ground, plus(centre, at));
-      if (!touch) continue;
+      if (!touch || touch.isSide) continue;
       const { depth, normal } = touch;
       const force = SPRING * depth - DAMPING * dot(velocityAt(at), normal);
       pushes.push([at, plus([0, 0, 0], normal, Math.max(0, force) * dt)]);

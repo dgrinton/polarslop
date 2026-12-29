@@ -201,25 +201,19 @@ function rampHeight(x: number, z: number) {
 
 /**
  * The surface cars drive on, or null beyond the edge: how high it is, and the
- * direction pointing straight out of it.
+ * direction pointing straight out of it. On a ramp, also how far in it is from
+ * the side that faces the road, and the way out of there.
  */
 export function surfaceAt(x: number, z: number) {
   if (!isDrivable(x, z)) return null;
   const y = rampHeight(x, z);
   if (y === 0) return LEVEL;
-  return { y, normal: x < 0 ? LEFT_RAMP : RIGHT_RAMP };
+  const side = {
+    depth: Math.abs(x) - OUTER,
+    normal: [-Math.sign(x), 0, 0] as Direction,
+  };
+  return { y, normal: x < 0 ? LEFT_RAMP : RIGHT_RAMP, side };
 }
-
-/** Too high to drive up from the road beside it. */
-const RAMP_SIDE_HEIGHT = 0.5;
-/** The sides of the ramps that face the road. Cars bounce off them. */
-export const RAMP_SIDES: readonly Segment[] = [1, -1].map((way) => ({
-  x1: -OUTER * way,
-  z1: way * (LANE_HALF_LENGTH -
-    RAMP_LENGTH * (1 - RAMP_SIDE_HEIGHT / RAMP_HEIGHT)),
-  x2: -OUTER * way,
-  z2: LANE_HALF_LENGTH * way,
-}));
 
 /** The nearest point of a wall. */
 export function nearestOnWall(wall: Segment, x: number, z: number) {

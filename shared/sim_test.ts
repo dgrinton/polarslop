@@ -28,6 +28,7 @@ import {
   nearestOnWall,
   POST_OFFSET,
   RAMP_HEIGHT,
+  RAMP_LENGTH,
   ROAD,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
@@ -316,6 +317,28 @@ Deno.test("arches have room to drive through, between solid posts", () => {
       wallAlong(0, arch.x + aside, arch.z - 5, 0, 10)
     );
     assert(across[0] === Infinity && across[1] < 0.5);
+  }
+});
+
+Deno.test("a car half on a ramp tips over, without any sudden jolts", () => {
+  const edge = TURN_RADIUS + TRACK_HALF_WIDTH;
+  for (const way of [1, -1]) {
+    for (const speed of [15, 30, 42]) {
+      for (const over of [-0.6, -0.2, 0.2, 0.6]) {
+        const car = inLane(way, speed);
+        car.x = -way * (edge + over);
+        car.z = way * (LANE_HALF_LENGTH - RAMP_LENGTH - 3);
+        let roll = 0;
+        for (let i = 0; i < 200 && car.z * way < LANE_HALF_LENGTH; i++) {
+          const { vx, vz } = car;
+          stepCar(car, idle);
+          const jolt = Math.hypot(car.vx - vx, car.vz - vz);
+          assert(jolt < 6, `${jolt} when ${over} m over, at ${speed} m/s`);
+          roll = Math.max(roll, Math.abs(car.roll));
+        }
+        assert(roll > 0.2, `roll ${roll}`);
+      }
+    }
   }
 });
 
