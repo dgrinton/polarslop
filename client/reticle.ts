@@ -18,6 +18,11 @@ const LIMIT = 0.95;
 /** Aim at the middle of a car, not the road beneath it. */
 const CAR_MIDDLE = 0.6;
 const LOCKED_COLOR = "#ff2020";
+/**
+ * In half screen heights. Smaller than LOCK_RADIUS, so locking on is more
+ * forgiving than it looks.
+ */
+const RADIUS = LOCK_RADIUS / 2;
 
 /** Ours, from -1 to 1 across the screen and up it. */
 const position = { x: 0, y: 0 };
@@ -150,7 +155,7 @@ function viewAt(key: string, shape: string, { right, up }: Place) {
     );
     view = container.lastElementChild as SVGSVGElement;
     // The view is this many half screen heights across.
-    view.style.width = view.style.height = `${LOCK_RADIUS * 100}vh`;
+    view.style.width = view.style.height = `${RADIUS * 100}vh`;
     views.set(key, view);
   }
   view.style.left = `calc(50vw + ${right * 50}vh)`;
