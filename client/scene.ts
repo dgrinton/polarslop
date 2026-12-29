@@ -59,11 +59,14 @@ Object.assign(sun.shadow.camera, {
 });
 scene.add(sun, sun.target);
 
+/** Where the sun is, from whatever it shines on. */
+const SUN = new THREE.Vector3(40, 80, 25);
+
 /** Shadows only cover the area around the group. */
 export function moveSun(x: number, z: number) {
   // Coarse steps, so shadow edges don't shimmer while driving.
   sun.target.position.set(Math.round(x / 10) * 10, 0, Math.round(z / 10) * 10);
-  sun.position.copy(sun.target.position).add(new THREE.Vector3(40, 80, 25));
+  sun.position.copy(sun.target.position).add(SUN);
 }
 
 function mesh(geo: THREE.BufferGeometry, color: number, shadow = true) {
@@ -145,6 +148,79 @@ function buildWall({ x1, z1, x2, z2 }: Segment) {
   return { wall, line };
 }
 
+const POLE_RADIUS = 0.6;
+/** Between poles, at most: across the road and along it. */
+const POLE_GAP = 12;
+const POLE_GAP_ALONG = 25;
+/** From the edge of the road to the nearest poles. */
+const POLE_INSET = 2;
+
+/** Evenly spaced places between two edges, or just the middle if it's narrow. */
+function polesBetween(a: number, b: number, gap: number) {
+  const from = Math.min(a, b) + POLE_INSET;
+  const length = Math.abs(b - a) - 2 * POLE_INSET;
+  if (length < 4) return [(a + b) / 2];
+  const gaps = Math.ceil(length / gap);
+  return Array.from({ length: gaps + 1 }, (_, i) => from + length * i / gaps);
+}
+
+/** Poles from the sea up to the road, and the shadows of it all on the water. */
+function buildSupports() {
+  const poles = ROAD.flatMap(({ x1, z1, x2, z2 }) =>
+    polesBetween(x1, x2, POLE_GAP).flatMap((x) =>
+      polesBetween(z1, z2, POLE_GAP_ALONG).map((z) => ({ x, z }))
+    )
+  );
+  const height = -SLAB_THICKNESS - SEA_LEVEL;
+  const pole = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(POLE_RADIUS, POLE_RADIUS, height, 12),
+    new THREE.MeshStandardMaterial({ color: 0x6f8794, roughness: 0.9 }),
+    poles.length,
+  );
+  poles.forEach(({ x, z }, i) =>
+    pole.setMatrixAt(
+      i,
+      new THREE.Matrix4().setPosition(x, SEA_LEVEL + height / 2, z),
+    )
+  );
+  scene.add(pole);
+
+  // The sun's own shadows don't reach far enough, so these are painted on. All
+  // in one solid colour, so that it doesn't show where they overlap.
+  const shade = new THREE.MeshStandardMaterial({
+    color: 0x12364c,
+    roughness: 0.8,
+  });
+  const paint = (
+    wide: number,
+    long: number,
+    x: number,
+    z: number,
+    turn = 0,
+  ) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, long), shade);
+    m.rotation.set(-Math.PI / 2, turn, 0, "YXZ");
+    m.position.set(x, SEA_LEVEL + 0.05, z);
+    scene.add(m);
+  };
+  // How far shadows of the road are from being right underneath it.
+  const awayX = SUN.x / SUN.y * SEA_LEVEL;
+  const awayZ = SUN.z / SUN.y * SEA_LEVEL;
+  for (const { x1, z1, x2, z2 } of ROAD) {
+    paint(
+      Math.abs(x2 - x1),
+      Math.abs(z2 - z1),
+      (x1 + x2) / 2 + awayX,
+      (z1 + z2) / 2 + awayZ,
+    );
+  }
+  const length = Math.hypot(awayX, awayZ);
+  const turn = Math.atan2(awayX, awayZ);
+  for (const { x, z } of poles) {
+    paint(POLE_RADIUS * 2, length, x + awayX / 2, z + awayZ / 2, turn);
+  }
+}
+
 function buildTrack() {
   const sea = mesh(new THREE.PlaneGeometry(1200, 1200), 0x1d4e6b, false);
   sea.rotation.x = -Math.PI / 2;
@@ -217,6 +293,7 @@ function buildTrack() {
   }
 }
 buildTrack();
+buildSupports();
 
 const walls = WALLS.map(buildWall);
 
