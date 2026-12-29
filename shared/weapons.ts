@@ -7,11 +7,17 @@ import {
   CAR_HEIGHT,
   DT,
   GRAVITY,
+  hasFallen,
   isAirborne,
-  isOut,
   topple,
 } from "./sim.ts";
-import { isOverRoad, MAX_PLAYERS, WALL_HEIGHT, wallAlong } from "./track.ts";
+import {
+  isOverRoad,
+  MAX_PLAYERS,
+  SEA_LEVEL,
+  WALL_HEIGHT,
+  wallAlong,
+} from "./track.ts";
 import {
   type Effect,
   isAlive,
@@ -44,7 +50,6 @@ const MUZZLE_OFFSET = 2.2;
 const SHELL_SPEED = 28; // forwards, on top of the car's own forward speed
 const SHELL_LOB = 14; // upwards; with the above, lands about 34 m ahead
 const SHELL_START_HEIGHT = 1.2;
-const SHELL_SINKS_AT = -12; // sea level, for shells that miss the road
 const BLAST_DAMAGE = 200; // at the centre
 
 export const GUN_RANGE = 70; // also the length of the laser sight
@@ -134,7 +139,7 @@ function hurt(racer: Racer, damage: number) {
 /** Cars other than the shooter that can be hit, at about the same height. */
 function targets(world: World, shooter: Racer) {
   return world.racers.filter((r) =>
-    r !== shooter && !isOut(r.car) &&
+    r !== shooter && !hasFallen(r.car) &&
     Math.abs(r.car.y - shooter.car.y) < CAR_HEIGHT
   );
 }
@@ -448,13 +453,13 @@ function stepShell(shell: Shell, { racers, walls }: World) {
     : Infinity;
   shell.x += dx * Math.min(1, wall);
   shell.z += dz * Math.min(1, wall);
-  if (wall <= 1 || shell.y < SHELL_SINKS_AT) return true;
+  if (wall <= 1 || shell.y < SEA_LEVEL) return true;
   if (wasAbove && shell.y <= 0 && isOverRoad(shell.x, shell.z)) {
     shell.y = 0;
     return true;
   }
   return racers.some(({ id, car }) =>
-    id !== shell.owner && !isOut(car) && touchesCar(shell, car)
+    id !== shell.owner && !hasFallen(car) && touchesCar(shell, car)
   );
 }
 

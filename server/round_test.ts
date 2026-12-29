@@ -37,6 +37,7 @@ import {
   MAX_PLAYERS,
   nearestStart,
   progressAt,
+  SEA_LEVEL,
   STARTS,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
@@ -648,10 +649,23 @@ Deno.test("upside down, a car is out once off screen, but it can win", () => {
   }
   const { game, players: [a, b] } = startedRound();
   flip(a);
-  b.car.y = -5;
+  b.car.y = SEA_LEVEL - 1;
   game.tick();
   game.tick();
   assertEquals(game.round, { phase: "over", winner: a.id });
+});
+
+Deno.test("a falling car is still in until it reaches the sea", () => {
+  const { game, players: [a, b] } = startedRound();
+  // Both go over together, but one has further to fall.
+  Object.assign(a.car, { x: -40, y: -2 });
+  Object.assign(b.car, { x: -50, y: -6 });
+  game.tick();
+  assert(isAlive(a) && isAlive(b));
+  assertEquals(game.round.phase, "playing");
+  until(game, () => game.round.phase === "over");
+  assert(b.car.y < SEA_LEVEL && a.car.y > SEA_LEVEL);
+  assertEquals(game.round.winner, a.id);
 });
 
 Deno.test("with everyone upside down, whoever is in front wins", () => {

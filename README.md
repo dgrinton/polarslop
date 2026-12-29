@@ -28,7 +28,7 @@ bots or friends you'll just be practising.
 - Cars can end up on their roof, where you can't drive. If you're lucky, a hit
   from a weapon flips you back over. If not, you still win if everyone else goes
   out first, but off the screen, you're out.
-- Don't fall off the track, or too far behind the leader, or you're out.
+- Don't fall into the sea, or too far behind the leader, or you're out.
 - Once you're out, hold your reticle over a car to lock on, then fire a missile.
 
 ## Play with friends

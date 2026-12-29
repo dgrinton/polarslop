@@ -11,6 +11,7 @@ import {
   LANE_HALF_LENGTH,
   LANE_WIDTH,
   ROAD,
+  SEA_LEVEL,
   type Segment,
   type Standing,
   STARTS,
@@ -79,7 +80,6 @@ function mesh(geo: THREE.BufferGeometry, color: number, shadow = true) {
   return m;
 }
 
-const SEA_LEVEL = -12;
 const SLAB_THICKNESS = 1.5;
 /** Width of the paint along open edges. */
 const EDGE_LINE = 0.4;

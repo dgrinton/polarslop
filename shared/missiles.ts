@@ -1,5 +1,5 @@
 /** Revenge for knocked-out players: lock on to a car, then launch a missile. */
-import { type Car, DT, isOut, TOP_SPEED } from "./sim.ts";
+import { type Car, DT, hasFallen, TOP_SPEED } from "./sim.ts";
 import {
   centreline,
   distanceToHairpin,
@@ -110,7 +110,7 @@ function launch(world: World, racer: Racer, target: Racer) {
   const zAt = (along: number) => (along - STRAIGHT_HALF) * flip;
   while (
     world.racers.some(({ car }) =>
-      !isOut(car) &&
+      !hasFallen(car) &&
       Math.hypot(car.x - x, car.z - zAt(along)) < LAUNCH_CLEARANCE
     )
   ) along--;
@@ -167,7 +167,7 @@ function stepMissile(missile: Missile, world: World) {
   missile.z += dz * Math.min(1, wall);
   return wall <= 1 || --missile.fuse <= 0 ||
     !isDrivable(missile.x, missile.z) ||
-    world.racers.some(({ car }) => !isOut(car) && touchesCar(missile, car));
+    world.racers.some(({ car }) => !hasFallen(car) && touchesCar(missile, car));
 }
 
 function steer(missile: Missile, step: number, car?: Car) {

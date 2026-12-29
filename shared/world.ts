@@ -140,7 +140,7 @@ export interface World<R extends Racer = Racer> {
   locked: number;
 }
 
-/** Still in the round: neither left behind nor over the edge. */
+/** Still in the round: neither left behind nor in the sea. */
 export function isAlive({ car, health }: Racer) {
   return health > 0 && !isOut(car);
 }

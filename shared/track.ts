@@ -15,6 +15,8 @@ export const STRAIGHT_HALF = 200;
 export const LANE_WIDTH = 6;
 export const LANE_HALF_LENGTH = 40;
 export const WALL_HEIGHT = 1.5;
+/** The road is at 0. */
+export const SEA_LEVEL = -12;
 export const WALL_THICKNESS = 0.6;
 
 export interface Rect {

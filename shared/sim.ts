@@ -23,6 +23,7 @@ import {
   gridSlot,
   isStanding,
   nearestOnWall,
+  SEA_LEVEL,
   type Standing,
   STRAIGHT_HALF,
   surfaceAt,
@@ -78,7 +79,7 @@ const HIT_HEIGHT = -1;
 /** Only hits harder than this spin or roll a car: rubbing along is harmless. */
 const SOFT_HIT = 18;
 /** Further below the road than this, there's no way back. */
-const OUT_DEPTH = 1;
+const FALLEN_DEPTH = 1;
 /** Higher than this above the road is in the air. On its roof is not. */
 const AIRBORNE_HEIGHT = 0.5;
 /** Leaning further than this (the cosine) is flipped: the wheels don't reach. */
@@ -153,12 +154,17 @@ export function spawnCar(id = 0, start?: number): Car {
 }
 
 /** Below road level: gone over the edge, with no way back. */
+export function hasFallen(car: Car) {
+  return car.y < -FALLEN_DEPTH;
+}
+
+/** In the sea, which is what puts a car out of the round. */
 export function isOut(car: Car) {
-  return car.y < -OUT_DEPTH;
+  return car.y < SEA_LEVEL;
 }
 
 export function isAirborne(car: Car) {
-  return isOut(car) ||
+  return hasFallen(car) ||
     car.y - (surfaceAt(car.x, car.z)?.y ?? 0) > AIRBORNE_HEIGHT;
 }
 
@@ -174,7 +180,7 @@ export function isStranded(car: Car) {
 
 /** Push two overlapping cars apart and bounce them off each other. */
 export function collide(a: Car, b: Car) {
-  if (isOut(a) || isOut(b) || Math.abs(a.y - b.y) > CAR_HEIGHT) return;
+  if (hasFallen(a) || hasFallen(b) || Math.abs(a.y - b.y) > CAR_HEIGHT) return;
   const reach = 2 * (BUMPER_OFFSET + BUMPER_RADIUS);
   if (Math.hypot(b.x - a.x, b.z - a.z) >= reach) return;
 
@@ -237,7 +243,7 @@ export function stepCar(
   damage = 0,
   ground: Ground = road,
 ) {
-  const out = isOut(car);
+  const out = hasFallen(car);
   if (!out) drive(car, input, oiled, boost, damage, ground);
   stepBody(car, DT, out ? null : ground);
   if (car.y < SUNK_Y) {
@@ -311,7 +317,7 @@ function drive(
 
 /** Cars bounce off walls, but can fly over them. */
 function hitWalls(car: Car, walls: Standing) {
-  if (isOut(car) || car.y > WALL_HEIGHT) return;
+  if (hasFallen(car) || car.y > WALL_HEIGHT) return;
   for (const [i, wall] of WALLS.entries()) {
     if (!isStanding(walls, i)) continue;
     const near = nearestOnWall(wall, car.x, car.z);
@@ -331,7 +337,7 @@ function hitWalls(car: Car, walls: Standing) {
 
 /** Throw a car up and away from a blast. Returns the strength felt, 0 to 1. */
 export function applyExplosion(car: Car, x: number, y: number, z: number) {
-  if (isOut(car)) return 0;
+  if (hasFallen(car)) return 0;
   const dx = car.x - x;
   const dz = car.z - z;
   const dist = Math.hypot(dx, car.y - y, dz);

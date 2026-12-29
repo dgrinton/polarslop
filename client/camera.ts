@@ -44,6 +44,8 @@ export function resetCamera() {
 
 /** Where a car would be if it weren't further back than the view reaches. */
 function keepUp({ x, y, z }: Point, { distance }: Racer, furthest: number) {
+  // Don't follow them down when they fall.
+  y = Math.max(0, y);
   if (distance >= furthest) return { x, y, z };
   const real = centreline(distance);
   const moved = centreline(furthest);
