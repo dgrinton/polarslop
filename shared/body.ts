@@ -57,11 +57,15 @@ const DAMPING = 4;
 /** Leaning further than this (the cosine), the wheels are no use. */
 const WHEELS_UP = 0.35;
 
-/** Where the bodywork can touch the ground: corners, roof and belly. */
+/**
+ * Where anything but the bottom of a wheel can touch the ground. This has to
+ * match how cars are drawn in scene.ts, or they sink into the road.
+ */
 const HULL: Vec[] = [
-  ...corners(0.85, -0.25, 1.7),
-  ...corners(0.85, 0.25, 1.7),
-  ...corners(0.65, 0.7, 1),
+  ...box(0.85, [-0.25, 0.25], [-1.7, 1.7]), // body
+  ...box(0.65, [0.7], [-1.05, 0.45]), // roof
+  ...box(0.9, [0.65], [-1.8]), // spoiler
+  ...box(1.025, [-0.4, 0.1], [-1.1, 1.1]), // outsides of the wheels
   [0, -0.25, -1.2],
   [0, -0.25, 0],
   [0, -0.25, 1.2],
@@ -85,8 +89,9 @@ const REST_SPEED = 0.25;
 /** A tick is split up, to keep the springs steady. */
 const STEPS = 2;
 
-function corners(x: number, y: number, z: number): Vec[] {
-  return [[-x, y, -z], [x, y, -z], [-x, y, z], [x, y, z]];
+/** Corners at x to both sides, for each y and z. */
+function box(x: number, ys: number[], zs: number[]): Vec[] {
+  return ys.flatMap((y) => zs.flatMap((z): Vec[] => [[-x, y, z], [x, y, z]]));
 }
 
 export const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

@@ -276,6 +276,7 @@ export function createCarView(id: number) {
     m.position.set(x, y - PIVOT, z);
     root.add(m);
   };
+  // The HULL in body.ts has to match these, and the wheels.
   add([1.7, 0.5, 3.4], color, 0, 0.6, 0);
   add([1.3, 0.5, 1.5], 0x20242c, 0, 1.05, -0.3);
   add([1.8, 0.1, 0.4], color, 0, 1.2, -1.6);

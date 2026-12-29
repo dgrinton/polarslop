@@ -1,5 +1,6 @@
 import {
   axesOf,
+  CENTRE_HEIGHT,
   dot,
   type Ground,
   orientationOf,
@@ -188,6 +189,15 @@ Deno.test("blasts leave some cars upside down, and all of them at rest", () => {
     assert(Math.hypot(car.vy, car.pitchRate, car.rollRate) < 0.3, `after ${i}`);
   }
   assert(flipped > 5 && upright > 5, `${flipped} flipped, ${upright} not`);
+});
+
+Deno.test("a car on its side lies on its wheels, not sunk into the road", () => {
+  for (const side of [-1, 1]) {
+    const car = { ...spawnCar(), y: 0.43, roll: side * Math.PI / 2 };
+    roll(car, 300);
+    // The wheels stick out this far from its middle.
+    assertAlmostEquals(car.y + CENTRE_HEIGHT, 1.025, 0.05);
+  }
 });
 
 Deno.test("however hard a car is spun, it isn't thrown far", () => {
