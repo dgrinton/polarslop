@@ -1,6 +1,7 @@
 /** Drawing for weapons, pickups and explosions. */
 // @ts-types="@types/three"
 import * as THREE from "three";
+import { axesOf } from "../shared/body.ts";
 import { isAirborne } from "../shared/sim.ts";
 import {
   aimGun,
@@ -19,13 +20,13 @@ import {
   type Slick,
 } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
-import { CAR_COLORS, scene } from "./scene.ts";
+import { CAR_COLORS, EXHAUSTS, PIVOT, scene } from "./scene.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 
 const MUZZLE_HEIGHT = 0.7;
 const NOSE = 1.8;
-/** Length of the flame behind a car that's getting a boost. */
-const BOOST_FLAME = 2.8;
+/** Length of the flame from each exhaust of a car that's getting a boost. */
+const BOOST_FLAME = 0.7;
 
 /**
  * Keeps one object in the scene per item: creates, updates, and removes them.
@@ -188,6 +189,9 @@ interface Beam {
   z: number;
   heading: number;
   length: number;
+  /** Level, unless these are given. */
+  pitch?: number;
+  roll?: number;
 }
 
 const laserGeometry = new THREE.BoxGeometry(0.05, 0.05, 1)
@@ -215,16 +219,16 @@ const flameGeometry = new THREE.ConeGeometry(0.32, 1, 14, 1, true)
   .rotateX(Math.PI / 2).translate(0, 0, -0.5);
 const flameMaterials = [glow(0xff5a10, 0.45), glow(0xffd040, 0.65)];
 
-/** One set for flamethrowers, and one for cars getting a starting boost. */
+/** One set for flamethrowers, and one for exhausts during a starting boost. */
 const [updateFlames, updateBoosts] = [1, 2].map(() =>
   objectPerItem<Beam>(
     () =>
       new THREE.Group().add(
         ...flameMaterials.map((m) => new THREE.Mesh(flameGeometry, m)),
       ),
-    (object, { x, y, z, heading, length }) => {
+    (object, { x, y, z, heading, length, pitch = 0, roll = 0 }) => {
       object.position.set(x, y, z);
-      object.rotation.y = heading;
+      object.rotation.set(pitch, heading, roll, "YXZ");
       object.children.forEach((flame, i) => {
         const size = length * (i === 0 ? 1 : 0.65);
         const flicker = 0.85 + Math.random() * 0.15;
@@ -240,7 +244,8 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
   const boosts: Beam[] = [];
   for (const racer of game?.racers ?? []) {
     const { id, weapon, car } = racer;
-    const { x, y, z, heading } = game!.pose(id, alpha);
+    const pose = game!.pose(id, alpha);
+    const { x, y, z, heading } = pose;
     const beam = (offset: number, length: number, way = heading): Beam => ({
       id,
       x: x + Math.sin(way) * offset,
@@ -258,7 +263,22 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
       lasers.push(beam(NOSE, Math.max(0.01, distance - NOSE), way));
     }
     if (isFlaming(game!.world, racer)) flames.push(beam(-NOSE, FLAME_RANGE));
-    if (racer.boost > 0) boosts.push(beam(-NOSE, BOOST_FLAME));
+    if (racer.boost > 0) {
+      const [left, up, front] = axesOf(pose);
+      EXHAUSTS.forEach((end, side) => {
+        const from = (axis: 0 | 1 | 2) =>
+          left[axis] * end.x + up[axis] * (end.y - PIVOT) +
+          front[axis] * end.z;
+        boosts.push({
+          ...pose,
+          id: id * EXHAUSTS.length + side,
+          x: x + from(0),
+          y: y + PIVOT + from(1),
+          z: z + from(2),
+          length: BOOST_FLAME,
+        });
+      });
+    }
   }
   updateLasers(lasers);
   updateFlames(flames);

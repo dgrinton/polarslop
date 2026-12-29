@@ -343,7 +343,10 @@ export const cssColor = (id: number) =>
   `#${CAR_COLORS[id].toString(16).padStart(6, "0")}`;
 const WRECK_COLOR = 0x2b2826;
 const ROOF = 1.3;
-const PIVOT = 0.6; // tumble around the middle of the body, not the wheels
+/** The ends of the exhausts, tucked under each rear corner. */
+export const EXHAUSTS = [-0.6, 0.6].map((x) => ({ x, y: 0.28, z: -1.75 }));
+const EXHAUST_LENGTH = 0.4;
+export const PIVOT = 0.6; // tumble around the middle of the body, not the wheels
 
 export type CarView = ReturnType<typeof createCarView>;
 
@@ -376,6 +379,15 @@ export function createCarView(id: number) {
       wheel.position.set(x, 0.38 - PIVOT, z);
       root.add(wheel);
     }
+  }
+  for (const { x, y, z } of EXHAUSTS) {
+    const pipe = mesh(
+      new THREE.CylinderGeometry(0.11, 0.11, EXHAUST_LENGTH, 10),
+      0x7d858f,
+    );
+    pipe.rotation.x = Math.PI / 2;
+    pipe.position.set(x, y - PIVOT, z + EXHAUST_LENGTH / 2);
+    root.add(pipe);
   }
   scene.add(root);
   const paint = (root.children as ReturnType<typeof mesh>[])
