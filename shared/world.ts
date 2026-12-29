@@ -31,7 +31,7 @@ export const BOOST_WINDOW_TICKS = 10;
 export const BOOST_TICKS = 60;
 const BOOST_POWER = 0.3;
 /** The camera shows cars up to this many metres of lap behind the leader. */
-export const MAX_IN_VIEW = 60;
+export const MAX_IN_VIEW = 35;
 /** Off screen, they have until this far back to recover before they're out. */
 export const MAX_BEHIND = 100;
 /** Extra engine power for a car that far behind; less when closer. */
