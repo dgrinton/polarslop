@@ -189,6 +189,22 @@ Deno.test("every edge of the road is either a wall or a straight", () => {
   }
 });
 
+Deno.test("a damaged car wobbles both ways, but still goes straight on", () => {
+  for (const damage of [0, 1]) {
+    const car = spawnCar();
+    const { x } = car;
+    car.vz = 20;
+    const headings = [];
+    for (let i = 0; i < 180; i++) {
+      stepCar(car, gas, false, 1, 0, damage);
+      headings.push(car.heading);
+    }
+    assertEquals(Math.max(...headings) > 0.02, damage > 0);
+    assertEquals(Math.min(...headings) < -0.02, damage > 0);
+    assert(Math.abs(car.x - x) < TRACK_HALF_WIDTH / 2, `${car.x - x} m off`);
+  }
+});
+
 Deno.test("distant blasts do nothing", () => {
   const car = spawnCar();
   assertEquals(applyExplosion(car, car.x + 50, 0, car.z), 0);

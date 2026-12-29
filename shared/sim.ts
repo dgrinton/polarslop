@@ -37,6 +37,10 @@ const OILED_TURN_RESPONSE = 0.5;
 // parts of each that are lost at worst.
 const DAMAGED_TURN_LOSS = 0.5;
 const DAMAGED_RESPONSE_LOSS = 0.8;
+// It also wobbles: this far either way at worst (in radians), and this fast (in
+// radians per second).
+const WOBBLE = 0.24;
+const WOBBLE_RATE = 7;
 export const GRAVITY = 25;
 const LANDING_BOUNCE = 0.25;
 const MIN_BOUNCE_SPEED = 6;
@@ -102,6 +106,8 @@ export interface Car {
   vz: number;
   heading: number;
   yawRate: number;
+  /** How far through its wobble a damaged car is, in radians. */
+  wobble: number;
   /** Tumble angles: cosmetic, and always level again on touchdown. */
   pitch: number;
   roll: number;
@@ -120,6 +126,7 @@ export function spawnCar(id = 0, start?: number): Car {
     vz: 0,
     heading: slot.heading,
     yawRate: 0,
+    wobble: 0,
     pitch: 0,
     roll: 0,
     pitchRate: 0,
@@ -172,7 +179,8 @@ export function collide(a: Car, b: Car) {
 
 /**
  * Advance one car by one tick, in place. Boost multiplies engine power, and so
- * top speed too. Damage, from 0 to 1, makes it hard to steer.
+ * top speed too. Damage, from 0 to 1, makes it wobble and
+ * hard to steer.
  */
 export function stepCar(
   car: Car,
@@ -231,6 +239,14 @@ function drive(
     ? OILED_TURN_RESPONSE
     : TURN_RESPONSE * (1 - DAMAGED_RESPONSE_LOSS * damage);
   car.yawRate += (wanted - car.yawRate) * (1 - Math.exp(-response * DT));
+
+  if (damage === 0) return;
+  car.wobble += WOBBLE_RATE * DT;
+  // Two rhythms together, so that it's hard to steer against. This turns the
+  // car as much one way as the other, so on average it still goes straight.
+  const sway = (Math.cos(car.wobble) + 0.6 * Math.cos(car.wobble * 0.6)) / 2;
+  car.heading += sway * WOBBLE * WOBBLE_RATE * damage * Math.abs(authority) *
+    DT;
 }
 
 /** Start falling, toppling towards the drop. */

@@ -16,7 +16,7 @@ import {
 
 export const MAX_HEALTH = 100;
 /**
- * Weapons can't take a car below this: they only make it hard to steer. Zero
+ * Weapons can't take a car below this: they only make it wobbly and hard to steer. Zero
  * is for cars that are out for some other reason.
  */
 export const MIN_HEALTH = 1;
