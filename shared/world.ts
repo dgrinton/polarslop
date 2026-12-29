@@ -123,7 +123,7 @@ export type Effect =
   & { id: number; x: number; y: number; z: number }
   & (
     | { kind: "boom" }
-    | { kind: "bullet"; toX: number; toZ: number }
+    | { kind: "bullet"; toX: number; toY: number; toZ: number }
     | { kind: "shotgun"; heading: number }
   );
 

@@ -11,6 +11,7 @@ import {
   isAirborne,
   topple,
 } from "./sim.ts";
+import { axesOf, CENTRE_HEIGHT, type Orientation } from "./body.ts";
 import {
   isOverRoad,
   MAX_PLAYERS,
@@ -153,6 +154,24 @@ function isWallBetween(
     wallAlong(walls, a.x, a.z, b.x - a.x, b.z - a.z) <= 1;
 }
 
+/** The ends of a machinegun's barrels, from the centre of the car it's on. */
+const BARRELS_UP = 1.04;
+const BARRELS_FORWARD = 1.45;
+
+/**
+ * Where a machinegun's shots should be drawn from. They really fly level, from
+ * the middle of the car at MUZZLE_HEIGHT.
+ */
+export function barrelsOf(
+  car: Pick<Car, "x" | "y" | "z"> & Orientation,
+) {
+  const [, up, front] = axesOf(car);
+  const [x, y, z] = [0, 1, 2].map((i) =>
+    up[i] * BARRELS_UP + front[i] * BARRELS_FORWARD
+  );
+  return { x: car.x + x, y: car.y + CENTRE_HEIGHT + y, z: car.z + z };
+}
+
 /** Where a straight shot from a car ends up, and what it hits, if anything. */
 export function castRay(
   world: World,
@@ -236,10 +255,9 @@ function fireBullet(world: World, racer: Racer, effects: Effect[]) {
   effects.push({
     kind: "bullet",
     id,
-    x: car.x + Math.sin(heading) * MUZZLE_OFFSET,
-    y: car.y + MUZZLE_HEIGHT,
-    z: car.z + Math.cos(heading) * MUZZLE_OFFSET,
+    ...barrelsOf(car),
     toX: hit.x,
+    toY: car.y + MUZZLE_HEIGHT,
     toZ: hit.z,
   });
 }

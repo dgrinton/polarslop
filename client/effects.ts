@@ -5,6 +5,7 @@ import { axesOf } from "../shared/body.ts";
 import { isAirborne } from "../shared/sim.ts";
 import {
   aimGun,
+  barrelsOf,
   castRay,
   FLAME_RANGE,
   isFlaming,
@@ -194,6 +195,18 @@ interface Beam {
   roll?: number;
 }
 
+/** Which way to point something along z, and how long to make it. */
+function towards(from: THREE.Vector3Like, to: THREE.Vector3Like) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dz = to.z - from.z;
+  return {
+    heading: Math.atan2(dx, dz),
+    pitch: Math.atan2(-dy, Math.hypot(dx, dz)),
+    length: Math.max(0.01, Math.hypot(dx, dy, dz)),
+  };
+}
+
 const laserGeometry = new THREE.BoxGeometry(0.05, 0.05, 1)
   .translate(0, 0, 0.5);
 const laserMaterial = glow(0xff2020, 0.6);
@@ -206,9 +219,9 @@ const updateLasers = objectPerItem<Beam>(
       new THREE.Mesh(laserGeometry, laserMaterial),
       new THREE.Mesh(dotGeometry, dotMaterial),
     ),
-  (object, { x, y, z, heading, length }) => {
+  (object, { x, y, z, heading, length, pitch = 0 }) => {
     object.position.set(x, y, z);
-    object.rotation.y = heading;
+    object.rotation.set(pitch, heading, 0, "YXZ");
     object.children[0].scale.z = length;
     object.children[1].position.z = length;
   },
@@ -259,8 +272,10 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
     ) {
       const { world } = game!;
       const way = aimGun(world, racer, { x, y, z, heading });
-      const { distance } = castRay(world, racer, { x, y, z, heading: way });
-      lasers.push(beam(NOSE, Math.max(0.01, distance - NOSE), way));
+      const hit = castRay(world, racer, { x, y, z, heading: way });
+      const from = barrelsOf(pose);
+      const to = { x: hit.x, y: y + MUZZLE_HEIGHT, z: hit.z };
+      lasers.push({ id, ...from, ...towards(from, to) });
     }
     if (isFlaming(game!.world, racer)) flames.push(beam(-NOSE, FLAME_RANGE));
     if (racer.boost > 0) {
@@ -344,13 +359,15 @@ export function showEffect(effect: Effect) {
       material.opacity = 0.9 * (1 - t);
     });
   } else if (effect.kind === "bullet") {
-    const dx = effect.toX - x;
-    const dz = effect.toZ - z;
+    const { heading, pitch, length } = towards(
+      effect,
+      { x: effect.toX, y: effect.toY, z: effect.toZ },
+    );
     const material = glow(0xffe890, 0.9);
     const tracer = new THREE.Mesh(tracerGeometry, material);
     tracer.position.set(x, y, z);
-    tracer.rotation.y = Math.atan2(dx, dz);
-    tracer.scale.z = Math.max(0.01, Math.hypot(dx, dz));
+    tracer.rotation.set(pitch, heading, 0, "YXZ");
+    tracer.scale.z = length;
     play(tracer, material, 0.08, (t) => material.opacity = 0.9 * (1 - t));
   } else {
     const material = glow(0xffc860, 0.8);
