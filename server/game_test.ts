@@ -12,6 +12,7 @@ import {
   LAP_LENGTH,
   MAX_PLAYERS,
   progressAt,
+  STRAIGHT_HALF,
 } from "../shared/track.ts";
 import { explode, WEAPON_NAMES } from "../shared/weapons.ts";
 import { Game } from "./game.ts";
@@ -233,8 +234,8 @@ Deno.test("a bot laps from every grid slot without falling off", () => {
     const game = sandbox();
     const bots = Array.from({ length: slot + 1 }, () => game.addBot()!);
     for (const b of bots) if (b !== bots[slot]) game.leave(b);
-    const laps = distanceDriven(game, bots[slot], 60 * 120) / LAP_LENGTH;
-    assert(laps > 4, `slot ${slot}: ${laps} laps in two minutes`);
+    const speed = distanceDriven(game, bots[slot], 60 * 120) / 120;
+    assert(speed > 16, `slot ${slot}: ${speed} m/s on average`);
   }
 });
 
@@ -257,8 +258,16 @@ Deno.test("armed bots pick up and use every weapon", () => {
 });
 
 Deno.test("a bot recovers from facing the wrong way or the wall", () => {
+  const straight = 2 * STRAIGHT_HALF;
+  const places = [
+    40,
+    straight / 2,
+    straight - 45,
+    straight,
+    (LAP_LENGTH + straight) / 2,
+  ];
   for (const heading of [Math.PI / 2, Math.PI, -Math.PI / 2]) {
-    for (const progress of [40, 100, 155, 200, 340]) {
+    for (const progress of places) {
       const game = sandbox();
       const bot = game.addBot()!;
       Object.assign(bot.car, centreline(progress), { heading });

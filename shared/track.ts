@@ -9,7 +9,7 @@ export const TRACK_HALF_WIDTH = 7;
 /** Distance from the middle to each straight; also the ideal line's radius. */
 export const TURN_RADIUS = 12.5;
 /** The straights span z = -STRAIGHT_HALF to +STRAIGHT_HALF. */
-export const STRAIGHT_HALF = 100;
+export const STRAIGHT_HALF = 200;
 export const WALL_HEIGHT = 1.5;
 export const WALL_THICKNESS = 0.6;
 
@@ -197,9 +197,13 @@ export const STARTS: readonly number[] = [
   ...spread(44, STRAIGHT - 28).map((along) => LAP_LENGTH / 2 + along),
 ];
 
-/** Four evenly spaced places. */
+/** Evenly spaced places, about 50 metres apart. */
 function spread(first: number, last: number) {
-  return [0, 1, 2, 3].map((i) => first + (last - first) * i / 3);
+  const gaps = Math.round((last - first) / 50);
+  return Array.from(
+    { length: gaps + 1 },
+    (_, i) => first + (last - first) * i / gaps,
+  );
 }
 
 /** The start line nearest to some progress, ahead or behind. */

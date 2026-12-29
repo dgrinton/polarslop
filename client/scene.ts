@@ -144,7 +144,7 @@ function buildWall({ x1, z1, x2, z2 }: Segment) {
 }
 
 function buildTrack() {
-  const sea = mesh(new THREE.PlaneGeometry(900, 900), 0x1d4e6b, false);
+  const sea = mesh(new THREE.PlaneGeometry(1200, 1200), 0x1d4e6b, false);
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = SEA_LEVEL;
   scene.add(sea);
