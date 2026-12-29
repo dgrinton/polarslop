@@ -1,0 +1,293 @@
+/**
+ * Cars as solid bodies in 3D: which way up they are, how they spin, and what
+ * holds them off the road. Driving is in sim.ts. The same rules apply here: no
+ * clocks and no randomness.
+ *
+ * Orientation is stored as heading, then pitch (positive is nose down), then
+ * roll (positive lifts the left side). Spin is stored about the vertical, and
+ * the level axes to the left of and along the heading. A car weighs 1.
+ */
+import { surfaceAt } from "./track.ts";
+
+export type Vec = [x: number, y: number, z: number];
+
+export interface Orientation {
+  heading: number;
+  pitch: number;
+  roll: number;
+}
+
+export interface Body extends Orientation {
+  x: number;
+  /** Of the road under the car, if it were standing there. 0 when it is. */
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  yawRate: number;
+  pitchRate: number;
+  rollRate: number;
+}
+
+/** The road at some place: its height, and the direction away from it. */
+export interface Surface {
+  y: number;
+  normal: Vec;
+}
+/** Null where there is nothing to stand on. */
+export type Ground = (x: number, z: number) => Surface | null;
+
+export const GRAVITY = 25;
+/** Height of the centre of mass, when standing still. */
+export const CENTRE_HEIGHT = 0.6;
+
+/** How hard it is to spin the car about its left, up and forward axes. */
+const INERTIA: Vec = [1.1, 1.2, 0.45];
+
+const WHEELS: Vec[] = [[-0.85, 0, -1.1], [0.85, 0, -1.1], [-0.85, 0, 1.1], [
+  0.85,
+  0,
+  1.1,
+]];
+/** How far the springs give under the weight of the car. */
+const SAG = 0.1;
+const SPRING = GRAVITY / WHEELS.length / SAG;
+const DAMPING = 4;
+/** Leaning further than this (the cosine), the wheels are no use. */
+const WHEELS_UP = 0.35;
+
+/** Where the bodywork can touch the ground: corners, roof and belly. */
+const HULL: Vec[] = [
+  ...corners(0.85, -0.25, 1.7),
+  ...corners(0.85, 0.25, 1.7),
+  ...corners(0.65, 0.7, 1),
+  [0, -0.25, -1.2],
+  [0, -0.25, 0],
+  [0, -0.25, 1.2],
+];
+const HULL_FRICTION = 0.3; // it's ice
+const HULL_BOUNCE = 0.25;
+const MIN_BOUNCE_SPEED = 2;
+/** The part of any overlap with the ground that is undone per step. */
+const PUSH_OUT = 0.2;
+/** Anything deeper than this has gone past the edge, and is under the road. */
+const MAX_DEPTH = 0.8;
+
+/** Bodywork moving slower than this, all told, comes to rest. */
+const REST_SPEED = 0.25;
+
+/** A tick is split up, to keep the springs steady. */
+const STEPS = 2;
+
+function corners(x: number, y: number, z: number): Vec[] {
+  return [[-x, y, -z], [x, y, -z], [-x, y, z], [x, y, z]];
+}
+
+export const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: Vec, b: Vec): Vec => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+/** a + b * scale */
+export const plus = (a: Vec, b: Vec, scale = 1): Vec => [
+  a[0] + b[0] * scale,
+  a[1] + b[1] * scale,
+  a[2] + b[2] * scale,
+];
+export const normalized = (a: Vec): Vec => {
+  const length = Math.hypot(...a) || 1;
+  return [a[0] / length, a[1] / length, a[2] / length];
+};
+
+/** The directions of a car's left, top and front. */
+export function axesOf({ heading, pitch, roll }: Orientation): [Vec, Vec, Vec] {
+  const sh = Math.sin(heading), ch = Math.cos(heading);
+  const sp = Math.sin(pitch), cp = Math.cos(pitch);
+  const sr = Math.sin(roll), cr = Math.cos(roll);
+  const turn = (x: number, y: number, z: number): Vec => [
+    x * ch + z * sh,
+    y,
+    z * ch - x * sh,
+  ];
+  return [turn(cr, cp * sr, sp * sr), turn(-sr, cp * cr, sp * cr), [
+    sh * cp,
+    -sp,
+    ch * cp,
+  ]];
+}
+
+/** 1 when level, 0 on its side, and -1 upside down. */
+export const uprightness = ({ pitch, roll }: Orientation) =>
+  Math.cos(pitch) * Math.cos(roll);
+
+/** The inverse of axesOf. The heading stays within half a turn of `near`. */
+export function orientationOf(
+  [left, up, front]: [Vec, Vec, Vec],
+  near = 0,
+): Orientation {
+  const pitch = Math.asin(Math.max(-1, Math.min(1, -front[1])));
+  if (Math.abs(front[1]) > 0.99999) {
+    // Pointing straight up or down, heading and roll are the same thing.
+    const x = left[0] * Math.cos(near) - left[2] * Math.sin(near);
+    const z = left[0] * Math.sin(near) + left[2] * Math.cos(near);
+    return { heading: near, pitch, roll: Math.atan2(z * Math.sign(pitch), x) };
+  }
+  const heading = Math.atan2(front[0], front[2]);
+  const turns = Math.round((near - heading) / (2 * Math.PI));
+  return {
+    heading: heading + turns * 2 * Math.PI,
+    pitch,
+    roll: Math.atan2(left[1], up[1]),
+  };
+}
+
+function spinOf(body: Body): Vec {
+  const sh = Math.sin(body.heading), ch = Math.cos(body.heading);
+  const { pitchRate: p, rollRate: r } = body;
+  return [ch * p + sh * r, body.yawRate, ch * r - sh * p];
+}
+
+function setSpin(body: Body, [x, y, z]: Vec) {
+  const sh = Math.sin(body.heading), ch = Math.cos(body.heading);
+  body.yawRate = y;
+  body.pitchRate = x * ch - z * sh;
+  body.rollRate = x * sh + z * ch;
+}
+
+/** The change in spin from a twist: heavier about some axes than others. */
+function resist(axes: Vec[], twist: Vec): Vec {
+  let result: Vec = [0, 0, 0];
+  axes.forEach((axis, i) => {
+    result = plus(result, axis, dot(axis, twist) / INERTIA[i]);
+  });
+  return result;
+}
+
+/** Push a car at a point relative to its centre, but only to spin it. */
+export function twist(body: Body, at: Vec, push: Vec) {
+  setSpin(body, plus(spinOf(body), resist(axesOf(body), cross(at, push))));
+}
+
+/** The point of a wheel that meets the road, with its spring at full stretch. */
+const wheelBottom = (axes: Vec[], [x, , z]: Vec) =>
+  fromCentre(axes, [x, -CENTRE_HEIGHT - SAG, z]);
+
+const fromCentre = ([left, up, front]: Vec[], [x, y, z]: Vec) =>
+  plus(plus(plus([0, 0, 0], left, x), up, y), front, z);
+
+/** How far a point is into the ground, and which way is out, if it is. */
+function touching(ground: Ground, [x, y, z]: Vec) {
+  const surface = ground(x, z);
+  if (!surface) return null;
+  const { normal } = surface;
+  const depth = (surface.y - y) * normal[1];
+  return depth > 0 && depth < MAX_DEPTH ? { depth, normal } : null;
+}
+
+/** How many of the wheels are on the ground, and which way is up from it. */
+export function footing(body: Body, ground: Ground) {
+  const axes = axesOf(body);
+  const centre: Vec = [body.x, body.y + CENTRE_HEIGHT, body.z];
+  let normal: Vec = [0, 0, 0];
+  let wheels = 0;
+  if (axes[1][1] > WHEELS_UP) {
+    for (const wheel of WHEELS) {
+      const at = plus(centre, wheelBottom(axes, wheel));
+      const touch = touching(ground, at);
+      if (!touch) continue;
+      wheels++;
+      normal = plus(normal, touch.normal);
+    }
+  }
+  return { traction: wheels / WHEELS.length, normal: normalized(normal) };
+}
+
+/** Move and turn a car for a tick. Held up by the ground, unless it's fallen. */
+export function stepBody(body: Body, dt: number, ground: Ground | null) {
+  for (let i = 0; i < STEPS; i++) step(body, dt / STEPS, ground);
+}
+
+function step(body: Body, dt: number, ground: Ground | null) {
+  const axes = axesOf(body);
+  const centre: Vec = [body.x, body.y + CENTRE_HEIGHT, body.z];
+  let velocity: Vec = [body.vx, body.vy, body.vz];
+  let spin = spinOf(body);
+  const velocityAt = (at: Vec) => plus(velocity, cross(spin, at));
+  const push = (at: Vec, impulse: Vec) => {
+    velocity = plus(velocity, impulse);
+    spin = plus(spin, resist(axes, cross(at, impulse)));
+  };
+
+  if (ground && axes[1][1] > WHEELS_UP) {
+    // All at once, so that it doesn't matter which is first.
+    const pushes: [at: Vec, impulse: Vec][] = [];
+    for (const wheel of WHEELS) {
+      const at = wheelBottom(axes, wheel);
+      const touch = touching(ground, plus(centre, at));
+      if (!touch) continue;
+      const { depth, normal } = touch;
+      const force = SPRING * depth - DAMPING * dot(velocityAt(at), normal);
+      pushes.push([at, plus([0, 0, 0], normal, Math.max(0, force) * dt)]);
+    }
+    for (const [at, impulse] of pushes) push(at, impulse);
+  }
+  velocity[1] -= GRAVITY * dt;
+  let scraping = 0;
+  for (const point of ground ? HULL : []) {
+    const at = fromCentre(axes, point);
+    const touch = touching(ground!, plus(centre, at));
+    if (!touch) continue;
+    scraping++;
+    const { depth, normal } = touch;
+    const moving = velocityAt(at);
+    const into = -dot(moving, normal);
+    const bounce = into > MIN_BOUNCE_SPEED ? into * HULL_BOUNCE : 0;
+    const wanted = into + bounce + PUSH_OUT * depth / dt;
+    if (wanted <= 0) continue;
+    const ease = (way: Vec) => {
+      const lever = cross(at, way);
+      return 1 + dot(lever, resist(axes, lever));
+    };
+    const strength = wanted / ease(normal);
+    push(at, plus([0, 0, 0], normal, strength));
+    const sliding = plus(moving, normal, into);
+    const speed = Math.hypot(...sliding);
+    if (speed < 1e-6) continue;
+    const way = normalized(sliding);
+    const drag = Math.min(HULL_FRICTION * strength, speed / ease(way));
+    push(at, plus([0, 0, 0], way, -drag));
+  }
+
+  if (scraping > 2 && Math.hypot(...velocity, ...spin) < REST_SPEED) {
+    velocity = [0, 0, 0];
+    spin = [0, 0, 0];
+  }
+
+  [body.vx, body.vy, body.vz] = velocity;
+  body.x += velocity[0] * dt;
+  body.y += velocity[1] * dt;
+  body.z += velocity[2] * dt;
+  turn(body, axes, spin, dt);
+}
+
+function turn(body: Body, axes: Vec[], spin: Vec, dt: number) {
+  const angle = Math.hypot(...spin) * dt;
+  if (angle > 0) {
+    const about = normalized(spin);
+    const sin = Math.sin(angle), cos = Math.cos(angle);
+    const [left, up, front] = axes.map((axis) =>
+      plus(
+        plus(plus([0, 0, 0], axis, cos), cross(about, axis), sin),
+        about,
+        dot(about, axis) * (1 - cos),
+      )
+    );
+    Object.assign(body, orientationOf([left, up, front], body.heading));
+  }
+  setSpin(body, spin);
+}
+
+/** The road as it is. Level for now, but the physics doesn't rely on that. */
+export const road: Ground = surfaceAt;

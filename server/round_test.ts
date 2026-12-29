@@ -226,9 +226,10 @@ Deno.test("driving over oil spins a car, but only if it's moving", () => {
   assertEquals(game.world.slicks.length, 4);
   target.car.vz = 35;
   until(game, () => target.oiled > 0);
+  // Before the target crashes into it.
+  assertEquals(shooter.car.heading, 0);
   run(game, 50);
   assert(Math.abs(target.car.heading) > 2, `${target.car.heading}`);
-  assertEquals(shooter.car.heading, 0);
 });
 
 Deno.test("a flashbang blinds everyone, including whoever fired it", () => {

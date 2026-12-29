@@ -119,7 +119,20 @@ export function isOverRoad(x: number, z: number) {
  * past the visible road by as much as the walls do.
  */
 export function isDrivable(x: number, z: number) {
-  return nearestRoad(x, z).distance <= WALL_THICKNESS;
+  // Usually it's well inside, which is much quicker to check.
+  return ROAD.some((r) =>
+    (x - r.x1) * (x - r.x2) <= 0 && (z - r.z1) * (z - r.z2) <= 0
+  ) || nearestRoad(x, z).distance <= WALL_THICKNESS;
+}
+
+const LEVEL = { y: 0, normal: [0, 1, 0] as [number, number, number] };
+
+/**
+ * The surface cars drive on, or null beyond the edge. To add hills or ramps,
+ * vary its height, and the direction pointing straight out of it to match.
+ */
+export function surfaceAt(x: number, z: number) {
+  return isDrivable(x, z) ? LEVEL : null;
 }
 
 /** The nearest point of a wall. */

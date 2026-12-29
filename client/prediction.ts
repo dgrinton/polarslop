@@ -4,6 +4,8 @@
  * replay our inputs the server hasn't used yet, assuming the other drivers
  * hold their controls still. Whatever changed as a result is blended in.
  */
+// @ts-types="@types/three"
+import { Euler, Quaternion } from "three";
 import type { Snapshot } from "../shared/protocol.ts";
 import type { Car, Input } from "../shared/sim.ts";
 import { ALL_WALLS } from "../shared/track.ts";
@@ -14,7 +16,6 @@ type Shot = { id: number; x: number; y: number; z: number };
 export type Pose = Pick<Car, "x" | "y" | "z" | "heading" | "pitch" | "roll">;
 
 const POSITIONS = ["x", "y", "z"] as const;
-const ANGLES = ["heading", "pitch", "roll"] as const;
 
 /** Corrections fade at this rate per second... */
 const SMOOTHING = 10;
@@ -27,8 +28,18 @@ const MAX_PENDING = 120;
 const SAME_EFFECT_DISTANCE = 4;
 const REMEMBERED_EFFECTS = 300;
 
-const wrapAngle = (a: number) =>
-  a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+/** What to add to a predicted pose. */
+interface Correction {
+  x: number;
+  y: number;
+  z: number;
+  turn: Quaternion;
+}
+
+// Angles can't be blended one by one: they jump about when a car tumbles.
+const facing = ({ heading, pitch, roll }: Pose) =>
+  new Quaternion().setFromEuler(new Euler(pitch, heading, roll, "YXZ"));
+const NO_TURN = new Quaternion();
 
 export class Prediction {
   world: World = {
@@ -53,7 +64,7 @@ export class Prediction {
   #seenEffects = new Map<number, Effect>();
   #newEffects: Effect[] = [];
   /** Shown minus predicted pose, on its way to zero. */
-  #errors = new Map<number, Pose>();
+  #errors = new Map<number, Correction>();
 
   constructor(readonly id: number) {}
 
@@ -128,9 +139,13 @@ export class Prediction {
     for (const { id } of this.racers) {
       const before = shown.get(id);
       if (!before) continue;
-      const error = this.pose(id, alpha);
-      for (const k of POSITIONS) error[k] = before[k] - error[k];
-      for (const k of ANGLES) error[k] = wrapAngle(before[k] - error[k]);
+      const after = this.pose(id, alpha);
+      const error = {
+        x: before.x - after.x,
+        y: before.y - after.y,
+        z: before.z - after.z,
+        turn: facing(before).multiply(facing(after).invert()),
+      };
       if (Math.hypot(error.x, error.y, error.z) < TELEPORT_DISTANCE) {
         this.#errors.set(id, error);
       } else this.teleported.add(id);
@@ -141,7 +156,8 @@ export class Prediction {
   smooth(dt: number) {
     const keep = Math.exp(-SMOOTHING * dt);
     for (const error of this.#errors.values()) {
-      for (const k of [...POSITIONS, ...ANGLES]) error[k] *= keep;
+      for (const k of POSITIONS) error[k] *= keep;
+      error.turn.slerp(NO_TURN, 1 - keep);
     }
   }
 
@@ -166,11 +182,9 @@ export class Prediction {
     for (const k of POSITIONS) {
       pose[k] = before[k] + (now[k] - before[k]) * alpha + (error?.[k] ?? 0);
     }
-    for (const k of ANGLES) {
-      // Wrapping matters on landing, when a full flip becomes 0 again.
-      pose[k] = before[k] + wrapAngle(now[k] - before[k]) * alpha +
-        (error?.[k] ?? 0);
-    }
-    return pose;
+    const turned = facing(before).slerp(facing(now), alpha);
+    if (error) turned.premultiply(error.turn);
+    const { x, y, z } = new Euler().setFromQuaternion(turned, "YXZ");
+    return Object.assign(pose, { pitch: x, heading: y, roll: z });
   }
 }

@@ -1,3 +1,10 @@
+import {
+  axesOf,
+  dot,
+  type Ground,
+  orientationOf,
+  type Surface,
+} from "./body.ts";
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import {
   applyExplosion,
@@ -6,6 +13,7 @@ import {
   IDLE,
   type Input,
   isAirborne,
+  isFlipped,
   isOut,
   spawnCar,
   stepCar,
@@ -13,12 +21,10 @@ import {
 import {
   isOverRoad,
   nearestOnWall,
-  nearestRoad,
   ROAD,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
-  WALL_THICKNESS,
   WALLS,
 } from "./track.ts";
 
@@ -120,7 +126,6 @@ for (const [side, vx] of [["outer", -10], ["inner", 10]] as const) {
     run(car, gas, 120);
     assert(isOut(car));
     assert(car.y < -5);
-    assert(car.pitch > 0, "topples nose-first");
     assertEquals(applyExplosion(car, car.x + 1, car.y, car.z), 0);
   });
 }
@@ -134,37 +139,111 @@ Deno.test("a blast can throw a car over the hairpin wall", () => {
   assert(isOut(car));
 });
 
-Deno.test("a blast from behind flips the car nose-first and it lands level", () => {
+/** Level ground in all directions. */
+const plain: Ground = () => ({ y: 0, normal: [0, 1, 0] });
+
+const roll = (car: Car, ticks: number, ground = plain, input = idle) => {
+  for (let i = 0; i < ticks; i++) {
+    stepCar(car, input, false, 1, 0, 0, ground);
+  }
+};
+
+Deno.test("a car stands still on its wheels", () => {
+  const car = spawnCar();
+  const { x, z } = car;
+  run(car, idle, 300);
+  for (const v of [car.x - x, car.z - z, car.y, car.pitch, car.roll, car.vy]) {
+    assertAlmostEquals(v, 0, 1e-3);
+  }
+  assert(!isAirborne(car) && !isFlipped(car));
+});
+
+Deno.test("a blast from behind throws a car up, nose-first", () => {
   const car = spawnCar();
   applyExplosion(car, car.x, 0, car.z - 2);
   assert(car.pitchRate > 0);
-  let apex = 0, lastPitch = 0, ticks = 0;
-  while (car.pitchRate !== 0) {
-    lastPitch = car.pitch;
-    stepCar(car, idle);
+  let apex = 0;
+  for (let i = 0; i < 60; i++) {
+    roll(car, 1);
     apex = Math.max(apex, car.y);
-    assert(++ticks < 300);
   }
   assert(apex > 1.5, `apex ${apex}`);
-  // Nearly a full turn just before touchdown, so levelling out is invisible.
-  assertAlmostEquals(lastPitch, 2 * Math.PI, 0.25);
-  run(car, idle, 120);
-  assert(!isAirborne(car));
-  assertEquals([car.y, car.pitch, car.roll], [0, 0, 0]);
 });
 
-Deno.test("a second blast in mid-air still lands level", () => {
-  const car = spawnCar();
-  applyExplosion(car, car.x, 0, car.z - 2);
-  run(car, idle, 20);
-  assert(applyExplosion(car, car.x, car.y - 1, car.z - 1) > 0);
-  let before = { pitch: 0, roll: 0 };
-  while (car.pitchRate !== 0 || car.rollRate !== 0) {
-    before = { pitch: car.pitch, roll: car.roll };
-    stepCar(car, idle);
-    assert(!isOut(car));
+Deno.test("blasts leave some cars upside down, and all of them at rest", () => {
+  let flipped = 0, upright = 0;
+  for (let i = 0; i < 48; i++) {
+    const car = spawnCar();
+    const angle = i * 2.4, distance = i / 10;
+    applyExplosion(
+      car,
+      car.x + Math.sin(angle) * distance,
+      0,
+      car.z + Math.cos(angle) * distance,
+    );
+    roll(car, 900);
+    if (isFlipped(car)) flipped++;
+    else upright++;
+    assert(!isAirborne(car));
+    assert(Math.hypot(car.vy, car.pitchRate, car.rollRate) < 0.3, `after ${i}`);
   }
-  assert(Math.cos(before.pitch) > 0.95 && Math.cos(before.roll) > 0.95);
+  assert(flipped > 5 && upright > 5, `${flipped} flipped, ${upright} not`);
+});
+
+Deno.test("a car on its roof slides to a stop, and can't be driven", () => {
+  const car = spawnCar();
+  Object.assign(car, { roll: Math.PI, vz: 20 });
+  roll(car, 600, plain, { ...gas, steer: 1 });
+  assert(isFlipped(car) && !isAirborne(car) && !isOut(car));
+  assert(Math.hypot(car.vx, car.vz) < 0.2);
+});
+
+Deno.test("orientations survive the trip to axes and back", () => {
+  for (let i = 0; i < 200; i++) {
+    const at = {
+      heading: Math.sin(i) * 3,
+      pitch: i % 20 === 0 ? Math.PI / 2 : Math.sin(i * 1.7) * 1.57,
+      roll: Math.sin(i * 2.3) * 3.1,
+    };
+    const axes = axesOf(at);
+    axesOf(orientationOf(axes, at.heading)).forEach((axis, n) =>
+      assertAlmostEquals(dot(axis, axes[n]), 1, 1e-4)
+    );
+  }
+});
+
+Deno.test("a car can stand on a slope, and take off from a ramp", () => {
+  const angle = 0.25;
+  const hill: Surface = {
+    y: 0,
+    normal: [0, Math.cos(angle), -Math.sin(angle)],
+  };
+  const ramp: Ground = (x, z) =>
+    z > 0 && z < 10 ? { ...hill, y: z * Math.tan(angle) } : plain(x, z);
+  const parked = { ...spawnCar(), x: 0, z: 5, y: 5 * Math.tan(angle) };
+  roll(parked, 20, ramp);
+  assertAlmostEquals(parked.pitch, -angle, 0.05);
+  assert(parked.vz < 0, "slides down it");
+
+  const car = { ...spawnCar(), x: 0, z: -20, vz: 40 };
+  let clear = false;
+  for (let i = 0; i < 300; i++) {
+    roll(car, 1, ramp);
+    clear ||= car.z > 12 && car.y > 1.5;
+  }
+  assert(clear);
+  assertAlmostEquals(car.y, 0, 0.05);
+});
+
+Deno.test("a car hangs over the edge until its middle is past it", () => {
+  const edge = -TURN_RADIUS - TRACK_HALF_WIDTH;
+  for (const [over, falls] of [[-0.2, false], [0.5, true]] as const) {
+    const car = spawnCar();
+    Object.assign(car, { x: edge - over, z: STRAIGHT_HALF / 2 });
+    run(car, idle, 300);
+    assertEquals(isOut(car), falls, `${over} m over`);
+    if (falls) assert(Math.abs(car.roll) > 0.5, "topples");
+  }
 });
 
 Deno.test("every edge of the road is either a wall or a straight", () => {
@@ -209,26 +288,4 @@ Deno.test("distant blasts do nothing", () => {
   const car = spawnCar();
   assertEquals(applyExplosion(car, car.x + 50, 0, car.z), 0);
   assert(!isAirborne(car));
-});
-
-Deno.test("cars can go past the edge by the thickness of a wall", () => {
-  // Beside a straight, and where a wall is missing at the end of the yard.
-  const straight = (off: number) => ({
-    x: -TURN_RADIUS - TRACK_HALF_WIDTH - off,
-    z: STRAIGHT_HALF / 2,
-  });
-  const yard = (off: number) => ({ x: -5, z: STRAIGHT_HALF + 25 + off });
-  for (const at of [straight, yard]) {
-    for (const [off, falls] of [[-0.05, false], [0.05, true]] as const) {
-      const car = spawnCar();
-      Object.assign(car, at(WALL_THICKNESS + off));
-      assertAlmostEquals(
-        nearestRoad(car.x, car.z).distance,
-        WALL_THICKNESS + off,
-        1e-6,
-      );
-      for (let i = 0; i < 30; i++) stepCar(car, idle, false, 1, 0);
-      assertEquals(isOut(car), falls);
-    }
-  }
 });

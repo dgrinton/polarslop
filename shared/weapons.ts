@@ -9,6 +9,7 @@ import {
   GRAVITY,
   isAirborne,
   isOut,
+  topple,
 } from "./sim.ts";
 import { isOverRoad, MAX_PLAYERS, WALL_HEIGHT, wallAlong } from "./track.ts";
 import {
@@ -89,6 +90,7 @@ export const SHOTGUN_RANGE = 7;
 const SHOTGUN_DAMAGE = 45; // less with distance, down to half
 const SHOTGUN_PUSH = 12;
 const SHOTGUN_HOP = 5;
+const SHOTGUN_SPIN = 2.5; // radians per second
 const SHOTGUN_WIDENING = 0.35;
 
 export function giveWeapon(racer: Racer, weapon: Weapon) {
@@ -295,8 +297,8 @@ function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
       hurt(target, SHOTGUN_DAMAGE * strength);
       target.car.vx += ax * SHOTGUN_PUSH * strength;
       target.car.vz += az * SHOTGUN_PUSH * strength;
-      // Not in mid-air: that would upset the timing of its landing.
       if (!isAirborne(target.car)) target.car.vy = SHOTGUN_HOP;
+      topple(target.car, ax, az, SHOTGUN_SPIN * strength);
       break;
     }
   }

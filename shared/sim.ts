@@ -5,17 +5,32 @@
  * Axes: y is up. Heading 0 faces +z and increases to the left.
  */
 import {
+  type Body,
+  cross,
+  dot,
+  footing,
+  type Ground,
+  normalized,
+  plus,
+  road,
+  stepBody,
+  twist,
+  uprightness,
+  type Vec,
+} from "./body.ts";
+import {
   ALL_WALLS,
   gridSlot,
-  isDrivable,
   isStanding,
   nearestOnWall,
-  nearestRoad,
   type Standing,
   STRAIGHT_HALF,
+  surfaceAt,
   WALL_HEIGHT,
   WALLS,
 } from "./track.ts";
+
+export { GRAVITY } from "./body.ts";
 
 export const DT = 1 / 60;
 
@@ -41,9 +56,12 @@ const DAMAGED_RESPONSE_LOSS = 0.8;
 // radians per second).
 const WOBBLE = 0.24;
 const WOBBLE_RATE = 7;
-export const GRAVITY = 25;
-const LANDING_BOUNCE = 0.25;
-const MIN_BOUNCE_SPEED = 6;
+/**
+ * Tyres push at ground level, which leans the car over. This is how far below
+ * its centre they act as if they were: less than really, or it would roll over
+ * in every corner.
+ */
+const LEAN = 0.3;
 const WALL_BOUNCE = 0.4;
 export const CAR_RADIUS = 1.4;
 // Cars hit each other as two circles, one over each axle.
@@ -52,11 +70,24 @@ export const BUMPER_RADIUS = 0.95;
 export const CAR_HEIGHT = 1.2;
 const CAR_BOUNCE = 1.5;
 
-const EDGE_TIP_RATE = 1.8; // how fast a car topples over the edge
+/**
+ * How low cars hit each other, relative to their centres: exaggerated, to roll
+ * a car that is hit from the side. Nose to tail, it makes no difference.
+ */
+const HIT_HEIGHT = -1;
+/** Only hits harder than this spin or roll a car: rubbing along is harmless. */
+const SOFT_HIT = 18;
+/** Further below the road than this, there's no way back. */
+const OUT_DEPTH = 1;
+/** Higher than this above the road is in the air. On its roof is not. */
+const AIRBORNE_HEIGHT = 0.5;
+/** Leaning further than this (the cosine) is flipped: the wheels don't reach. */
+const FLIPPED = 0.35;
 
 const BLAST_RADIUS = 6;
 const BLAST_UP = 15;
 const BLAST_OUT = 14;
+const BLAST_SPIN = 5.5; // radians per second
 
 /** Fallen cars stop here, out of sight below the sea. */
 export const SUNK_Y = -20;
@@ -97,22 +128,9 @@ export const IDLE: Readonly<Input> = {
   aim: null,
 };
 
-export interface Car {
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  heading: number;
-  yawRate: number;
+export interface Car extends Body {
   /** How far through its wobble a damaged car is, in radians. */
   wobble: number;
-  /** Tumble angles: cosmetic, and always level again on touchdown. */
-  pitch: number;
-  roll: number;
-  pitchRate: number;
-  rollRate: number;
 }
 
 export function spawnCar(id = 0, start?: number): Car {
@@ -136,11 +154,17 @@ export function spawnCar(id = 0, start?: number): Car {
 
 /** Below road level: gone over the edge, with no way back. */
 export function isOut(car: Car) {
-  return car.y < 0;
+  return car.y < -OUT_DEPTH;
 }
 
 export function isAirborne(car: Car) {
-  return car.y !== 0 || car.vy > 0;
+  return isOut(car) ||
+    car.y - (surfaceAt(car.x, car.z)?.y ?? 0) > AIRBORNE_HEIGHT;
+}
+
+/** On its side or roof, or about to be. */
+export function isFlipped(car: Car) {
+  return uprightness(car) < FLIPPED;
 }
 
 /** Push two overlapping cars apart and bounce them off each other. */
@@ -150,14 +174,14 @@ export function collide(a: Car, b: Car) {
   if (Math.hypot(b.x - a.x, b.z - a.z) >= reach) return;
 
   // Find the closest pair of bumpers.
-  let gap = Infinity, nx = 1, nz = 0;
+  let gap = Infinity, nx = 1, nz = 0, onA = 0, onB = 0;
   for (const i of [-BUMPER_OFFSET, BUMPER_OFFSET]) {
     for (const j of [-BUMPER_OFFSET, BUMPER_OFFSET]) {
       const dx = b.x + Math.sin(b.heading) * j - a.x - Math.sin(a.heading) * i;
       const dz = b.z + Math.cos(b.heading) * j - a.z - Math.cos(a.heading) * i;
       const dist = Math.hypot(dx, dz);
       if (dist >= gap) continue;
-      gap = dist;
+      [gap, onA, onB] = [dist, i, j];
       if (dist > 0) [nx, nz] = [dx / dist, dz / dist];
     }
   }
@@ -175,6 +199,23 @@ export function collide(a: Car, b: Car) {
   a.vz -= nz * impulse;
   b.vx += nx * impulse;
   b.vz += nz * impulse;
+  const jolt = Math.max(0, impulse - SOFT_HIT);
+  const spin = (car: Car, bumper: number, way: number) => {
+    const sin = Math.sin(car.heading);
+    const cos = Math.cos(car.heading);
+    const fromSide = (nx * cos - nz * sin) ** 2;
+    twist(
+      car,
+      [
+        sin * bumper + nx * way * BUMPER_RADIUS,
+        HIT_HEIGHT * fromSide,
+        cos * bumper + nz * way * BUMPER_RADIUS,
+      ],
+      [-nx * way * jolt, 0, -nz * way * jolt],
+    );
+  };
+  spin(a, onA, 1);
+  spin(b, onB, -1);
 }
 
 /**
@@ -189,14 +230,16 @@ export function stepCar(
   boost = 1,
   walls = ALL_WALLS,
   damage = 0,
+  ground: Ground = road,
 ) {
-  if (!isAirborne(car) && !isDrivable(car.x, car.z)) tipOverEdge(car);
-  else if (isAirborne(car)) fly(car);
-  else drive(car, input, oiled, boost, damage);
-
-  car.heading += car.yawRate * DT;
-  car.x += car.vx * DT;
-  car.z += car.vz * DT;
+  const out = isOut(car);
+  if (!out) drive(car, input, oiled, boost, damage, ground);
+  stepBody(car, DT, out ? null : ground);
+  if (car.y < SUNK_Y) {
+    car.y = SUNK_Y;
+    car.vx = car.vy = car.vz = 0;
+    car.yawRate = car.pitchRate = car.rollRate = 0;
+  }
   hitWalls(car, walls);
 }
 
@@ -206,27 +249,39 @@ function drive(
   oiled: boolean,
   boost: number,
   damage: number,
+  ground: Ground,
 ) {
-  const fx = Math.sin(car.heading);
-  const fz = Math.cos(car.heading);
-  // Split velocity into forward and sideways (left) parts.
-  let forward = car.vx * fx + car.vz * fz;
-  let side = car.vx * fz - car.vz * fx;
+  // Everything here is weaker with fewer wheels down.
+  const { traction, normal } = footing(car, ground);
+  if (traction === 0) return;
+  // Split velocity into forward and sideways (left) parts, along the road.
+  const heading: Vec = [Math.sin(car.heading), 0, Math.cos(car.heading)];
+  const ahead = normalized(plus(heading, normal, -dot(heading, normal)));
+  const left = cross(normal, ahead);
+  const velocity: Vec = [car.vx, car.vy, car.vz];
+  const before = [dot(velocity, ahead), dot(velocity, left)];
+  let [forward, side] = before;
+  const time = DT * traction;
 
   const { steer } = input;
   const throttle = input.throttle * (oiled ? OILED_DRIVE : 1);
   const handbrake = input.handbrake && !oiled;
   if (throttle > 0) {
-    forward += throttle * ACCEL * boost * DT;
+    forward += throttle * ACCEL * boost * time;
   } else if (throttle < 0) {
-    forward += throttle * (forward > 0 ? BRAKE : REVERSE_ACCEL) * DT;
+    forward += throttle * (forward > 0 ? BRAKE : REVERSE_ACCEL) * time;
   }
   const scrub = handbrake ? HANDBRAKE_SCRUB : 0;
-  forward *= Math.exp(-(DRAG + scrub) * DT);
-  side *= Math.exp(-((oiled ? 0 : GRIP) + scrub) * DT);
+  forward *= Math.exp(-(DRAG + scrub) * time);
+  side *= Math.exp(-((oiled ? 0 : GRIP) + scrub) * time);
 
-  car.vx = fx * forward + fz * side;
-  car.vz = fz * forward - fx * side;
+  const push = plus(
+    plus([0, 0, 0], ahead, forward - before[0]),
+    left,
+    side - before[1],
+  );
+  [car.vx, car.vy, car.vz] = plus(velocity, push);
+  twist(car, plus([0, 0, 0], normal, -LEAN), push);
 
   // No turning on the spot. Speed in any direction counts, so the car keeps
   // rotating mid-slide; steering only flips when deliberately reversing.
@@ -238,53 +293,15 @@ function drive(
   const response = oiled
     ? OILED_TURN_RESPONSE
     : TURN_RESPONSE * (1 - DAMAGED_RESPONSE_LOSS * damage);
-  car.yawRate += (wanted - car.yawRate) * (1 - Math.exp(-response * DT));
+  car.yawRate += (wanted - car.yawRate) * (1 - Math.exp(-response * time));
 
   if (damage === 0) return;
-  car.wobble += WOBBLE_RATE * DT;
+  car.wobble += WOBBLE_RATE * time;
   // Two rhythms together, so that it's hard to steer against. This turns the
   // car as much one way as the other, so on average it still goes straight.
   const sway = (Math.cos(car.wobble) + 0.6 * Math.cos(car.wobble * 0.6)) / 2;
   car.heading += sway * WOBBLE * WOBBLE_RATE * damage * Math.abs(authority) *
-    DT;
-}
-
-/** Start falling, toppling towards the drop. */
-function tipOverEdge(car: Car) {
-  const edge = nearestRoad(car.x, car.z);
-  const nx = (car.x - edge.x) / edge.distance;
-  const nz = (car.z - edge.z) / edge.distance;
-  const fx = Math.sin(car.heading);
-  const fz = Math.cos(car.heading);
-  car.pitchRate = (nx * fx + nz * fz) * EDGE_TIP_RATE;
-  car.rollRate = (nz * fx - nx * fz) * EDGE_TIP_RATE;
-  fly(car);
-}
-
-function fly(car: Car) {
-  const wasOut = isOut(car);
-  car.vy -= GRAVITY * DT;
-  car.y += car.vy * DT;
-  car.pitch += car.pitchRate * DT;
-  car.roll += car.rollRate * DT;
-  if (car.y < SUNK_Y) {
-    car.y = SUNK_Y;
-    car.vx =
-      car.vy =
-      car.vz =
-      car.yawRate =
-        0;
-    car.pitchRate = car.rollRate = 0;
-  }
-  if (car.y > 0 || wasOut || !isDrivable(car.x, car.z)) return;
-
-  car.y = 0;
-  car.vy = car.vy < -MIN_BOUNCE_SPEED ? -car.vy * LANDING_BOUNCE : 0;
-  car.pitch =
-    car.roll =
-    car.pitchRate =
-    car.rollRate =
-      0;
+    time;
 }
 
 /** Cars bounce off walls, but can fly over them. */
@@ -327,12 +344,14 @@ export function applyExplosion(car: Car, x: number, y: number, z: number) {
   car.vz += az * BLAST_OUT * strength;
   car.vy = Math.max(car.vy, 0) + BLAST_UP * strength;
 
-  // Pick whole flips, then the spin rates that finish them at touchdown.
-  const airTime = (car.vy + Math.sqrt(car.vy * car.vy + 2 * GRAVITY * car.y)) /
-    GRAVITY;
-  const pitchFlips = Math.round((ax * fx + az * fz) * strength);
-  const rollFlips = Math.round((az * fx - ax * fz) * strength);
-  car.pitchRate = (pitchFlips * 2 * Math.PI - car.pitch) / airTime;
-  car.rollRate = (rollFlips * 2 * Math.PI - car.roll) / airTime;
+  topple(car, ax, az, BLAST_SPIN * strength);
   return strength;
+}
+
+/** Set a car tumbling over in some direction, at this many radians a second. */
+export function topple(car: Car, ax: number, az: number, rate: number) {
+  const fx = Math.sin(car.heading);
+  const fz = Math.cos(car.heading);
+  car.pitchRate += (ax * fx + az * fz) * rate;
+  car.rollRate += (az * fx - ax * fz) * rate;
 }
