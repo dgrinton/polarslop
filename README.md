@@ -1,0 +1,44 @@
+# Polarslop
+
+An online game for 2 to 8 players, in the browser. Drive round a small icy
+track, pick up weapons and shoot each other. The last car standing wins.
+
+## Play
+
+You need [Deno](https://deno.com) 2 (made with 2.9). There's nothing else to
+install.
+
+```
+deno task dev --bots=3
+```
+
+Then open <http://localhost:8000>. A round needs at least two cars, so without
+bots or friends you'll just be practising.
+
+|           | Keyboard          | Controller         |
+| --------- | ----------------- | ------------------ |
+| Drive     | WASD or arrows    | Stick and triggers |
+| Handbrake | Space or Shift    | A or LB            |
+| Fire      | F, Enter or click | X or RB            |
+
+- It's icy: use the handbrake to get round the turns.
+- Drive through a purple box to get a random weapon.
+- Accelerate just as the countdown shows 2, and hold it, for a boost.
+- Don't fall too far behind the leader, or you're out.
+- Once you're out, hold your reticle over a car to lock on, then fire a missile.
+
+## Play with friends
+
+```
+deno task build
+deno run --allow-net --allow-read=client server/main.ts --host=0.0.0.0
+```
+
+Without `--host`, only your own computer can connect. Everything uses one TCP
+port: 8000, or whatever you choose with `--port`. To share it over the internet,
+put it behind something that provides HTTPS and supports WebSockets, such as
+Caddy or Tailscale Funnel. In that case, leave out `--host`.
+
+There are no passwords or limits, so anyone with the address can join. Don't
+share a server started with `deno task dev`: it has `--debug` on, which lets any
+player reset the game.
