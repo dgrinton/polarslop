@@ -367,6 +367,7 @@ export function createCarView(id: number) {
   };
   // The HULL in body.ts has to match these, and the wheels.
   add([1.7, 0.5, 3.4], color, 0, 0.6, 0);
+  add([1.6, 0.04, 3.3], 0x7b8189, 0, 0.34, 0); // underside
   add([1.3, 0.5, 1.5], 0x20242c, 0, 1.05, -0.3);
   add([1.8, 0.1, 0.4], color, 0, 1.2, -1.6);
   for (const x of [-0.85, 0.85]) {
