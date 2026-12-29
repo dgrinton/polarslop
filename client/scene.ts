@@ -8,8 +8,11 @@ import {
   centreline,
   isOverRoad,
   isStanding,
+  LANDING,
   LANE_HALF_LENGTH,
   LANE_WIDTH,
+  RAMP_HEIGHT,
+  RAMP_LENGTH,
   ROAD,
   SEA_LEVEL,
   type Segment,
@@ -230,6 +233,49 @@ function drawTogether(
   scene.add(all);
 }
 
+/** Where the side lane and the landing strip start and end. */
+const STRIPS = [[-LANE_HALF_LENGTH, LANE_HALF_LENGTH], [
+  LANDING.z1,
+  LANDING.z2,
+]];
+
+/** A wedge at the end of each side lane, with arrows up it. */
+function buildRamps() {
+  const slope = new THREE.Shape([
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(RAMP_LENGTH, 0),
+    new THREE.Vector2(RAMP_LENGTH, RAMP_HEIGHT),
+  ]);
+  // Drawn from the side, then turned to run along z, centred on x.
+  const wedge = new THREE.ExtrudeGeometry(slope, {
+    depth: LANE_WIDTH,
+    bevelEnabled: false,
+  }).rotateY(-Math.PI / 2).translate(LANE_WIDTH / 2, 0, 0);
+  const arrow = new THREE.ShapeGeometry(
+    new THREE.Shape(
+      [[-1.6, 0], [0, 1.4], [1.6, 0], [1.6, 0.8], [0, 2.2], [-1.6, 0.8]]
+        .map(([x, y]) => new THREE.Vector2(x, y)),
+    ),
+  ).rotateX(Math.PI / 2);
+  const angle = Math.atan2(RAMP_HEIGHT, RAMP_LENGTH);
+  for (const way of [1, -1]) {
+    const ramp = new THREE.Group().add(mesh(wedge, 0xa9cfde));
+    for (const along of [1.5, 5, 8.5]) {
+      const m = mesh(arrow, 0xf0a030, false);
+      m.rotation.x = -angle;
+      m.position.set(0, along * Math.tan(angle) + 0.03, along);
+      ramp.add(m);
+    }
+    ramp.position.set(
+      -way * (TURN_RADIUS + TRACK_HALF_WIDTH + LANE_WIDTH / 2),
+      0,
+      way * (LANE_HALF_LENGTH - RAMP_LENGTH),
+    );
+    ramp.rotation.y = way > 0 ? 0 : Math.PI;
+    scene.add(ramp);
+  }
+}
+
 function buildTrack() {
   const sea = mesh(new THREE.PlaneGeometry(1200, 1200), 0x1d4e6b, false);
   sea.rotation.x = -Math.PI / 2;
@@ -256,21 +302,30 @@ function buildTrack() {
   for (const side of [-1, 1]) {
     const inner = side * (TURN_RADIUS - w + inset);
     edge(inner, 0, EDGE_LINE, STRAIGHT_HALF * 2);
-    // The outer line goes round the side lane.
+    // The outer line goes round the side lane and the landing strip. These are
+    // laid out for traffic towards +z, and turned round for the other side.
     const outer = TURN_RADIUS + w;
-    const beyond = STRAIGHT_HALF - LANE_HALF_LENGTH;
-    for (const end of [-1, 1]) {
-      const z = end * (LANE_HALF_LENGTH + beyond / 2);
-      edge(side * (outer - inset), z, EDGE_LINE, beyond);
+    let from = -STRAIGHT_HALF;
+    for (const [z1, z2] of STRIPS) {
+      const middle = -side * (z1 + z2) / 2;
       edge(
-        side * (outer + LANE_WIDTH / 2),
-        end * (LANE_HALF_LENGTH - inset),
-        LANE_WIDTH,
+        side * (outer - inset),
+        -side * (from + z1) / 2,
         EDGE_LINE,
+        z1 - from,
       );
+      for (const z of [z1 + inset, z2 - inset]) {
+        edge(side * (outer + LANE_WIDTH / 2), -side * z, LANE_WIDTH, EDGE_LINE);
+      }
+      edge(side * (outer + LANE_WIDTH - inset), middle, EDGE_LINE, z2 - z1);
+      from = z2;
     }
-    const far = side * (outer + LANE_WIDTH - inset);
-    edge(far, 0, EDGE_LINE, LANE_HALF_LENGTH * 2);
+    edge(
+      side * (outer - inset),
+      -side * (from + STRAIGHT_HALF) / 2,
+      EDGE_LINE,
+      STRAIGHT_HALF - from,
+    );
   }
 
   // Centre dashes give a sense of speed; bars count down to each turn.
@@ -291,9 +346,12 @@ function buildTrack() {
     for (let z = -STRAIGHT_HALF + 4; z < STRAIGHT_HALF; z += 8) {
       paint(x, z, 0.3, 3, 0x7fa9bd);
     }
-    // Shorter dashes where the side lane joins.
-    for (let z = -LANE_HALF_LENGTH + 2; z < LANE_HALF_LENGTH; z += 4) {
-      paint(side * (TURN_RADIUS + w), z, 0.3, 1.5, 0xf0a030);
+    // Shorter dashes where cars can cross to the side lane, or back.
+    for (const [z1, z2] of STRIPS) {
+      const end = z2 === LANE_HALF_LENGTH ? z2 - RAMP_LENGTH : z2;
+      for (let z = z1 + 2; z < end; z += 4) {
+        paint(side * (TURN_RADIUS + w), -side * z, 0.3, 1.5, 0xf0a030);
+      }
     }
     // Traffic goes towards +z on the x < 0 side, and back on the other.
     for (const before of [10, 20, 30]) {
@@ -302,6 +360,7 @@ function buildTrack() {
   }
 }
 buildTrack();
+buildRamps();
 buildSupports();
 
 const walls = WALLS.map(buildWall);

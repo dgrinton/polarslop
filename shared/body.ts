@@ -301,5 +301,5 @@ function turn(body: Body, axes: Vec[], spin: Vec, dt: number) {
   setSpin(body, spin);
 }
 
-/** The road as it is. Level for now, but the physics doesn't rely on that. */
+/** The road as it is. Tests use other ground. */
 export const road: Ground = surfaceAt;

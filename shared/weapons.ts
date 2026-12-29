@@ -16,6 +16,7 @@ import {
   isOverRoad,
   MAX_PLAYERS,
   SEA_LEVEL,
+  surfaceAt,
   WALL_HEIGHT,
   wallAlong,
 } from "./track.ts";
@@ -345,7 +346,8 @@ function isWithinReach(
   car: Car,
   { x, z }: { x: number; z: number },
 ) {
-  return isOverRoad(x, z) &&
+  // Mines and oil only lie on level road, not on ramps.
+  return isOverRoad(x, z) && surfaceAt(x, z)?.y === 0 &&
     wallAlong(walls, car.x, car.z, x - car.x, z - car.z) > 1;
 }
 

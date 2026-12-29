@@ -21,7 +21,11 @@ import {
 } from "./sim.ts";
 import {
   isOverRoad,
+  LANDING,
+  LANE_HALF_LENGTH,
+  LANE_WIDTH,
   nearestOnWall,
+  RAMP_HEIGHT,
   ROAD,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
@@ -257,11 +261,58 @@ Deno.test("a car can stand on a slope, and take off from a ramp", () => {
   assertAlmostEquals(car.y, 0, 0.05);
 });
 
+/** In the middle of a side lane, before the ramp, on either side. */
+const inLane = (way: number, speed: number): Car => ({
+  ...spawnCar(),
+  x: -way * (TURN_RADIUS + TRACK_HALF_WIDTH + LANE_WIDTH / 2),
+  z: 0,
+  heading: way > 0 ? 0 : Math.PI,
+  vz: way * speed,
+});
+
+Deno.test("side lanes end in a jump, for cars that are fast enough", () => {
+  for (const way of [1, -1]) {
+    for (const [speed, makesIt] of [[35, true], [10, false]] as const) {
+      const car = inLane(way, speed);
+      let apex = 0;
+      for (let i = 0; i < 400 && !isOut(car); i++) {
+        if (car.z * way > LANDING.z2 - 5) break;
+        // Roll along at the same speed.
+        const slow = car.vz * way < speed;
+        stepCar(car, slow ? gas : idle);
+        apex = Math.max(apex, car.y);
+      }
+      assert(apex > RAMP_HEIGHT * 0.9, `apex ${apex}`);
+      assertEquals(isOut(car), !makesIt, `${speed} m/s`);
+      if (makesIt) assert(!isFlipped(car));
+    }
+  }
+});
+
+Deno.test("cars on the road bounce off the side of a ramp", () => {
+  for (const way of [1, -1]) {
+    const car = spawnCar();
+    Object.assign(car, {
+      x: -way * TURN_RADIUS,
+      z: way * (LANE_HALF_LENGTH - 3),
+      vx: -way * 12,
+    });
+    let furthest = 0;
+    for (let i = 0; i < 90; i++) {
+      stepCar(car, idle);
+      furthest = Math.max(furthest, Math.abs(car.x));
+    }
+    assert(furthest < TURN_RADIUS + TRACK_HALF_WIDTH, `got to ${furthest}`);
+    assert(furthest > TURN_RADIUS + TRACK_HALF_WIDTH - 2);
+  }
+});
+
 Deno.test("a car hangs over the edge until its middle is past it", () => {
   const edge = -TURN_RADIUS - TRACK_HALF_WIDTH;
   for (const [over, falls] of [[-0.2, false], [0.5, true]] as const) {
     const car = spawnCar();
-    Object.assign(car, { x: edge - over, z: STRAIGHT_HALF / 2 });
+    // Clear of the side lane and landing strip.
+    Object.assign(car, { x: edge - over, z: STRAIGHT_HALF * 0.75 });
     run(car, idle, 300);
     assertEquals(isOut(car), falls, `${over} m over`);
     if (falls) assert(Math.abs(car.roll) > 0.5, "topples");

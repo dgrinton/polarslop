@@ -1,7 +1,8 @@
 /**
  * The circuit: two long straights along z, open to the sea on both sides,
  * joined at each end by a walled yard with stepped corners. Halfway along each
- * straight, a side lane on the outside holds extra pickups.
+ * straight, a side lane on the outside holds extra pickups. It ends in a jump
+ * over a gap, onto a landing strip.
  * Traffic runs up the x < 0 straight, turns left, and comes back down x > 0.
  */
 
@@ -14,6 +15,12 @@ export const STRAIGHT_HALF = 200;
 /** How wide the side lanes are, and how far they reach either side of z = 0. */
 export const LANE_WIDTH = 6;
 export const LANE_HALF_LENGTH = 40;
+/** The ramp takes up the last part of the side lane. */
+export const RAMP_LENGTH = 12;
+export const RAMP_HEIGHT = 2.4;
+/** From the top of the ramp to the landing strip. */
+const JUMP_GAP = 18;
+const LANDING_LENGTH = 50;
 export const WALL_HEIGHT = 1.5;
 /** The road is at 0. */
 export const SEA_LEVEL = -12;
@@ -70,6 +77,19 @@ function atBothEnds(parts: Rect[]): Rect[] {
   );
 }
 
+/** By 180 degrees, like everything on the other side of the track. */
+function rotated({ x1, z1, x2, z2 }: Rect): Rect {
+  return { x1: -x1, z1: -z1, x2: -x2, z2: -z2 };
+}
+
+/** The landing strip on the x < 0 side, where traffic goes towards +z. */
+export const LANDING: Rect = {
+  x1: -OUTER - LANE_WIDTH,
+  z1: LANE_HALF_LENGTH + JUMP_GAP,
+  x2: -OUTER,
+  z2: LANE_HALF_LENGTH + JUMP_GAP + LANDING_LENGTH,
+};
+
 /** Rectangles that make up the road surface. They touch but don't overlap. */
 export const ROAD: readonly Rect[] = [
   ...[-TURN_RADIUS, TURN_RADIUS].map((x) => ({
@@ -84,6 +104,8 @@ export const ROAD: readonly Rect[] = [
     x2: side * (OUTER + LANE_WIDTH),
     z2: LANE_HALF_LENGTH,
   })),
+  LANDING,
+  rotated(LANDING),
   ...atBothEnds(YARD),
 ];
 
@@ -127,15 +149,46 @@ export function isDrivable(x: number, z: number) {
   ) || nearestRoad(x, z).distance <= WALL_THICKNESS;
 }
 
-const LEVEL = { y: 0, normal: [0, 1, 0] as [number, number, number] };
+type Direction = [x: number, y: number, z: number];
+const LEVEL = { y: 0, normal: [0, 1, 0] as Direction };
+const RAMP_SLOPE = Math.hypot(RAMP_LENGTH, RAMP_HEIGHT);
+/** Straight out of the ramp on each side of the track. */
+const [LEFT_RAMP, RIGHT_RAMP] = [1, -1].map((way): Direction => [
+  0,
+  RAMP_LENGTH / RAMP_SLOPE,
+  -way * RAMP_HEIGHT / RAMP_SLOPE,
+]);
+
+/** Height of the ramp at some place, or 0 if there isn't one. */
+function rampHeight(x: number, z: number) {
+  // The ramp is at the end of the lane, in the direction of travel.
+  const along = (x < 0 ? z : -z) - LANE_HALF_LENGTH + RAMP_LENGTH;
+  if (Math.abs(x) < OUTER || along <= 0) return 0;
+  if (along > RAMP_LENGTH + WALL_THICKNESS) return 0;
+  return Math.min(1, along / RAMP_LENGTH) * RAMP_HEIGHT;
+}
 
 /**
- * The surface cars drive on, or null beyond the edge. To add hills or ramps,
- * vary its height, and the direction pointing straight out of it to match.
+ * The surface cars drive on, or null beyond the edge: how high it is, and the
+ * direction pointing straight out of it.
  */
 export function surfaceAt(x: number, z: number) {
-  return isDrivable(x, z) ? LEVEL : null;
+  if (!isDrivable(x, z)) return null;
+  const y = rampHeight(x, z);
+  if (y === 0) return LEVEL;
+  return { y, normal: x < 0 ? LEFT_RAMP : RIGHT_RAMP };
 }
+
+/** Too high to drive up from the road beside it. */
+const RAMP_SIDE_HEIGHT = 0.5;
+/** The sides of the ramps that face the road. Cars bounce off them. */
+export const RAMP_SIDES: readonly Segment[] = [1, -1].map((way) => ({
+  x1: -OUTER * way,
+  z1: way * (LANE_HALF_LENGTH -
+    RAMP_LENGTH * (1 - RAMP_SIDE_HEIGHT / RAMP_HEIGHT)),
+  x2: -OUTER * way,
+  z2: LANE_HALF_LENGTH * way,
+}));
 
 /** The nearest point of a wall. */
 export function nearestOnWall(wall: Segment, x: number, z: number) {

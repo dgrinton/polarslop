@@ -23,6 +23,7 @@ import {
   gridSlot,
   isStanding,
   nearestOnWall,
+  RAMP_SIDES,
   SEA_LEVEL,
   type Standing,
   STRAIGHT_HALF,
@@ -63,6 +64,8 @@ const WOBBLE_RATE = 7;
  */
 const LEAN = 0.3;
 const WALL_BOUNCE = 0.4;
+/** Cars less than this far below the top of a ramp are on it. */
+const ON_RAMP = 0.4;
 export const CAR_RADIUS = 1.4;
 // Cars hit each other as two circles, one over each axle.
 export const BUMPER_OFFSET = 0.85;
@@ -313,23 +316,36 @@ function drive(
     time;
 }
 
-/** Cars bounce off walls, but can fly over them. */
+/** Cars bounce off walls and the sides of ramps, but can fly over them. */
 function hitWalls(car: Car, walls: Standing) {
-  if (hasFallen(car) || car.y > WALL_HEIGHT) return;
-  for (const [i, wall] of WALLS.entries()) {
-    if (!isStanding(walls, i)) continue;
-    const near = nearestOnWall(wall, car.x, car.z);
-    const distance = Math.hypot(near.x - car.x, near.z - car.z);
-    if (distance >= CAR_RADIUS || distance === 0) continue;
-    const nx = (near.x - car.x) / distance;
-    const nz = (near.z - car.z) / distance;
-    car.x -= nx * (CAR_RADIUS - distance);
-    car.z -= nz * (CAR_RADIUS - distance);
-    const into = car.vx * nx + car.vz * nz;
-    if (into > 0) {
-      car.vx -= nx * into * (1 + WALL_BOUNCE);
-      car.vz -= nz * into * (1 + WALL_BOUNCE);
+  if (hasFallen(car)) return;
+  if (car.y <= WALL_HEIGHT) {
+    for (const [i, wall] of WALLS.entries()) {
+      if (isStanding(walls, i)) {
+        bounceOff(car, nearestOnWall(wall, car.x, car.z));
+      }
     }
+  }
+  for (const side of RAMP_SIDES) {
+    const near = nearestOnWall(side, car.x, car.z);
+    // Those on the ramp are level with it.
+    const { y } = surfaceAt(near.x, near.z)!;
+    if (car.y < y - ON_RAMP) bounceOff(car, near);
+  }
+}
+
+/** Given the nearest point of something solid. */
+function bounceOff(car: Car, near: { x: number; z: number }) {
+  const distance = Math.hypot(near.x - car.x, near.z - car.z);
+  if (distance >= CAR_RADIUS || distance === 0) return;
+  const nx = (near.x - car.x) / distance;
+  const nz = (near.z - car.z) / distance;
+  car.x -= nx * (CAR_RADIUS - distance);
+  car.z -= nz * (CAR_RADIUS - distance);
+  const into = car.vx * nx + car.vz * nz;
+  if (into > 0) {
+    car.vx -= nx * into * (1 + WALL_BOUNCE);
+    car.vz -= nz * into * (1 + WALL_BOUNCE);
   }
 }
 

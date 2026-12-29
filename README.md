@@ -23,6 +23,8 @@ bots or friends you'll just be practising.
 
 - It's icy: use the handbrake to get round the turns.
 - Drive through a purple box to get a random weapon.
+- The side lanes have more boxes, but end in a jump. Take it at 90 km/h or more,
+  or you won't reach the other side.
 - Accelerate just as the countdown shows 2, and hold it, for a boost.
 - Damage never knocks you out, but it makes your car wobbly and hard to steer.
 - Cars can end up on their roof, where you can't drive. If you're lucky, a hit

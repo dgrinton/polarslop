@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { axesOf, CENTRE_HEIGHT, type Vec } from "../shared/body.ts";
 import { isAirborne, isFlipped } from "../shared/sim.ts";
-import { isOverRoad } from "../shared/track.ts";
+import { isOverRoad, surfaceAt } from "../shared/track.ts";
 import { isAlive } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
 import { scene } from "./scene.ts";
@@ -129,7 +129,7 @@ function draw({ index, fromEdge, toEdge, oily }: Piece) {
   color.copy(ICE).lerp(OIL, Math.min(1, oily * 2));
   const strength = ICE_STRENGTH + (OIL_STRENGTH - ICE_STRENGTH) * oily;
   [...fromEdge, ...toEdge].forEach(({ x, z }, i) => {
-    positions.setXYZ(first + i, x, HEIGHT, z);
+    positions.setXYZ(first + i, x, HEIGHT + (surfaceAt(x, z)?.y ?? 0), z);
     colors.setXYZW(first + i, color.r, color.g, color.b, strength);
     times.setXY(first + i, now, SECONDS);
   });
@@ -154,7 +154,10 @@ function extend(key: string, to: Point, oily: number) {
   const turned = last ? onward - last.heading : 0;
   const canGrow = last && Math.abs(Math.sin(turned)) < STRAIGHT &&
     Math.cos(turned) > 0 && Math.abs(oily - last.oily) < ALIKE &&
-    Math.hypot(to.x - last.from.x, to.z - last.from.z) < PIECE_LENGTH;
+    Math.hypot(to.x - last.from.x, to.z - last.from.z) < PIECE_LENGTH &&
+    // Bend at the bottom of a ramp.
+    surfaceAt(to.x, to.z)?.normal ===
+      surfaceAt(last.from.x, last.from.z)?.normal;
   const from = canGrow ? last.from : { x: end.x, z: end.z };
   const heading = Math.atan2(to.x - from.x, to.z - from.z);
   const aside = {
