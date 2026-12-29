@@ -148,7 +148,8 @@ function buildWall({ x1, z1, x2, z2 }: Segment) {
   return { wall, line };
 }
 
-const POLE_RADIUS = 0.6;
+/** They're square. */
+const POLE_WIDTH = 1.1;
 /** Between poles, at most: across the road and along it. */
 const POLE_GAP = 12;
 const POLE_GAP_ALONG = 25;
@@ -172,53 +173,61 @@ function buildSupports() {
     )
   );
   const height = -SLAB_THICKNESS - SEA_LEVEL;
-  const pole = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(POLE_RADIUS, POLE_RADIUS, height, 12),
-    new THREE.MeshStandardMaterial({ color: 0x6f8794, roughness: 0.9 }),
-    poles.length,
+  drawTogether(
+    new THREE.BoxGeometry(POLE_WIDTH, height, POLE_WIDTH),
+    new THREE.MeshLambertMaterial({ color: 0x6f8794 }),
+    poles.map(({ x, z }) =>
+      new THREE.Matrix4().setPosition(x, SEA_LEVEL + height / 2, z)
+    ),
   );
-  poles.forEach(({ x, z }, i) =>
-    pole.setMatrixAt(
-      i,
-      new THREE.Matrix4().setPosition(x, SEA_LEVEL + height / 2, z),
-    )
-  );
-  scene.add(pole);
 
   // The sun's own shadows don't reach far enough, so these are painted on. All
   // in one solid colour, so that it doesn't show where they overlap.
-  const shade = new THREE.MeshStandardMaterial({
-    color: 0x12364c,
-    roughness: 0.8,
-  });
-  const paint = (
+  const shadow = (
     wide: number,
     long: number,
     x: number,
     z: number,
     turn = 0,
-  ) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, long), shade);
-    m.rotation.set(-Math.PI / 2, turn, 0, "YXZ");
-    m.position.set(x, SEA_LEVEL + 0.05, z);
-    scene.add(m);
-  };
+  ) =>
+    new THREE.Matrix4().makeRotationY(turn)
+      .scale(new THREE.Vector3(wide, 1, long))
+      .setPosition(x, SEA_LEVEL + 0.05, z);
   // How far shadows of the road are from being right underneath it.
   const awayX = SUN.x / SUN.y * SEA_LEVEL;
   const awayZ = SUN.z / SUN.y * SEA_LEVEL;
-  for (const { x1, z1, x2, z2 } of ROAD) {
-    paint(
-      Math.abs(x2 - x1),
-      Math.abs(z2 - z1),
-      (x1 + x2) / 2 + awayX,
-      (z1 + z2) / 2 + awayZ,
-    );
-  }
   const length = Math.hypot(awayX, awayZ);
   const turn = Math.atan2(awayX, awayZ);
-  for (const { x, z } of poles) {
-    paint(POLE_RADIUS * 2, length, x + awayX / 2, z + awayZ / 2, turn);
-  }
+  // The sun shines on them at an angle, so they look wider.
+  const wide = POLE_WIDTH * (Math.abs(awayX) + Math.abs(awayZ)) / length;
+  drawTogether(
+    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.MeshLambertMaterial({ color: 0x12364c }),
+    [
+      ...ROAD.map(({ x1, z1, x2, z2 }) =>
+        shadow(
+          Math.abs(x2 - x1),
+          Math.abs(z2 - z1),
+          (x1 + x2) / 2 + awayX,
+          (z1 + z2) / 2 + awayZ,
+        )
+      ),
+      ...poles.map(({ x, z }) =>
+        shadow(wide, length, x + awayX / 2, z + awayZ / 2, turn)
+      ),
+    ],
+  );
+}
+
+/** Many copies of one shape, which is much quicker than separate objects. */
+function drawTogether(
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  places: THREE.Matrix4[],
+) {
+  const all = new THREE.InstancedMesh(geometry, material, places.length);
+  places.forEach((place, i) => all.setMatrixAt(i, place));
+  scene.add(all);
 }
 
 function buildTrack() {
