@@ -290,6 +290,28 @@ Deno.test("every edge of the road is either a wall or a straight", () => {
   }
 });
 
+Deno.test("a damaged car turns later, but just as much", () => {
+  /** How far it has turned after 20 ticks of steering, and once straight. */
+  const turned = (damage: number) => {
+    // Left compared to right, which cancels out the wobble.
+    const [left, right] = [1, -1].map((steer) => {
+      const car = { ...spawnCar(), vz: 30 };
+      const headings = [];
+      for (let i = 0; i < 400; i++) {
+        const input = { ...gas, steer: i < 20 ? steer : 0 };
+        stepCar(car, input, false, 1, 0, damage, plain);
+        headings.push(car.heading);
+      }
+      return headings;
+    });
+    return [19, 399].map((tick) => left[tick] - right[tick]);
+  };
+  const [early, late] = turned(0);
+  const [damagedEarly, damagedLate] = turned(1);
+  assert(damagedEarly < early / 2, `${damagedEarly} of ${early}`);
+  assertAlmostEquals(damagedLate / late, 1, 0.05);
+});
+
 Deno.test("a damaged car wobbles both ways, but still goes straight on", () => {
   for (const damage of [0, 1]) {
     const car = spawnCar();

@@ -49,9 +49,8 @@ const HANDBRAKE_SCRUB = 0.8;
 // On oil there is no grip, little drive, and the controls barely respond.
 const OILED_DRIVE = 0.3;
 const OILED_TURN_RESPONSE = 0.5;
-// A badly damaged car turns less, and answers the wheel late. These are the
-// parts of each that are lost at worst.
-const DAMAGED_TURN_LOSS = 0.5;
+// A damaged car turns as much as any other, but answers the wheel late: this
+// part of its response is lost at worst.
 const DAMAGED_RESPONSE_LOSS = 0.8;
 // It also wobbles: this far either way at worst (in radians), and this fast (in
 // radians per second).
@@ -299,8 +298,7 @@ function drive(
   const authority = Math.min(1, Math.hypot(forward, side) / 8) *
     (forward < 0 && throttle < 0 ? -1 : 1);
   const wanted = steer * authority *
-    (handbrake ? HANDBRAKE_TURN_RATE : TURN_RATE) *
-    (1 - DAMAGED_TURN_LOSS * damage);
+    (handbrake ? HANDBRAKE_TURN_RATE : TURN_RATE);
   const response = oiled
     ? OILED_TURN_RESPONSE
     : TURN_RESPONSE * (1 - DAMAGED_RESPONSE_LOSS * damage);

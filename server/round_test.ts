@@ -128,23 +128,6 @@ Deno.test("no number of hits knocks a car out, and it can still shoot", () => {
   assertEquals(game.world.shells.length, 1);
 });
 
-Deno.test("the more damaged a car is, the less it steers", () => {
-  const turned = [MAX_HEALTH, MAX_HEALTH / 2, MIN_HEALTH].map((health) => {
-    // Left compared to right, which cancels out the wobble.
-    const [left, right] = [1, -1].map((steer) => {
-      const { game, shooter } = duel();
-      shooter.health = health;
-      shooter.car.vz = 20;
-      press(game, shooter, { ...IDLE, throttle: 1, steer });
-      run(game, 20);
-      return shooter.car.heading;
-    });
-    return left - right;
-  });
-  assert(turned[0] > turned[1] && turned[1] > turned[2], turned.join());
-  assert(turned[2] > 0 && turned[2] < turned[0] / 2, turned.join());
-});
-
 Deno.test("holding fire shoots at the reload rate", () => {
   const { game, shooter } = duel("machinegun");
   const { ammo, reload } = WEAPONS.machinegun;
