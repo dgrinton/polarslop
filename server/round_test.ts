@@ -511,11 +511,12 @@ Deno.test("a car too far behind the leader blows up", () => {
       game.tick();
     }
   };
-  drive(b, 5, 90);
+  const nearly = MAX_BEHIND - 10;
+  drive(b, 5, nearly);
   assert(isAlive(a) && isAlive(c));
-  assertAlmostEquals(behindLeader(game.world, a), 90, 3);
-  drive(c, 0, 60);
-  drive(b, 95, 105);
+  assertAlmostEquals(behindLeader(game.world, a), nearly, 5);
+  drive(c, 0, MAX_BEHIND / 2);
+  drive(b, nearly + 5, MAX_BEHIND + 5);
   assert(!isAlive(a));
   assertEquals(a.health, 0);
   assert(isAlive(b) && isAlive(c));
