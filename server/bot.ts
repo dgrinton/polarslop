@@ -11,6 +11,8 @@ import {
   isOverRoad,
   LAP_LENGTH,
   progressAt,
+  TRACK_HALF_WIDTH,
+  TURN_RADIUS,
 } from "../shared/track.ts";
 import { BLIND_FADE_TICKS } from "../shared/weapons.ts";
 import {
@@ -184,11 +186,15 @@ export class Bot {
     return this.#firing > 0;
   }
 
-  /** The closest pickup ahead, if one is needed and the road leads there. */
+  /**
+   * The closest pickup ahead, if one is needed and the road leads there. Not
+   * those in the side lanes: it can't turn off and back on without falling.
+   */
   #wantedPickup({ weapon, car }: Racer, pickups: Pickup[], progress: number) {
     if (weapon) return null;
     let best = null, nearest = PICKUP_SIGHT;
     for (const p of pickups) {
+      if (Math.abs(p.x) > TURN_RADIUS + TRACK_HALF_WIDTH) continue;
       const gap = progressAt(p.x, p.z) - progress;
       if ((gap + LAP_LENGTH) % LAP_LENGTH > PICKUP_SIGHT || gap === 0) continue;
       const distance = Math.hypot(p.x - car.x, p.z - car.z);

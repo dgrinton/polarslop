@@ -37,6 +37,7 @@ import {
   progressAt,
   STARTS,
   STRAIGHT_HALF,
+  TRACK_HALF_WIDTH,
   TURN_RADIUS,
 } from "../shared/track.ts";
 import { Game, type Player } from "./game.ts";
@@ -242,15 +243,20 @@ Deno.test("the shotgun hits on all four sides, but not far away", () => {
   }
 });
 
-Deno.test("rows of pickups past the start line and either side of turns", () => {
+Deno.test("pickups are past the start line, by the turns and in side lanes", () => {
   const { pickups } = new Game();
-  assertEquals(pickups.length, 16);
-  assertEquals(new Set(pickups.map((p) => p.id)).size, 16);
+  assertEquals(new Set(pickups.map((p) => p.id)).size, pickups.length);
   for (const p of pickups) assert(isOverRoad(p.x, p.z));
   const startRow = pickups.filter((p) =>
     p.x < 0 && p.z > START_Z && p.z < START_Z + 10
   );
   assertEquals(startRow.length, 4);
+  for (const side of [-1, 1]) {
+    const inLane = pickups.filter((p) =>
+      p.x * side > TURN_RADIUS + TRACK_HALF_WIDTH
+    );
+    assertEquals(inLane.length, 3);
+  }
   // Nobody may start the round on top of one.
   for (let id = 0; id < MAX_PLAYERS; id++) {
     const { x, z } = gridSlot(id);
@@ -262,17 +268,18 @@ Deno.test("only an unarmed car takes a box, which later comes back", () => {
   const random = () => 0.99; // the last weapon on the list
   const game = new Game({ minPlayers: Infinity, random });
   const p = game.join()!;
+  const all = game.pickups.length;
   assertEquals(p.weapon, null);
   arm(p, "mortar");
   Object.assign(p.car, { x: game.pickups[0].x, z: game.pickups[0].z });
   game.tick();
-  assertEquals([p.weapon, game.pickups.length], ["mortar", 16]);
+  assertEquals([p.weapon, game.pickups.length], ["mortar", all]);
 
   p.weapon = null;
   game.tick();
-  assertEquals([p.weapon, game.pickups.length], ["mine", 15]);
+  assertEquals([p.weapon, game.pickups.length], ["mine", all - 1]);
   run(game, 200);
-  assertEquals([p.weapon, game.pickups.length], ["mine", 16]);
+  assertEquals([p.weapon, game.pickups.length], ["mine", all]);
 });
 
 Deno.test("a mine arms after a moment, then blows up any car", () => {
@@ -379,17 +386,32 @@ Deno.test("driving through the row gets exactly one weapon, on any line", () => 
   for (let offset = -5; offset <= 5; offset += 0.25) {
     const game = new Game({ minPlayers: Infinity });
     const p = game.join()!;
+    const all = game.pickups.length;
     Object.assign(p.car, { x: -TURN_RADIUS + offset, vz: 30 });
     run(game, 60);
     assert(p.car.z > START_Z + 10);
     assert(p.weapon, `missed at ${offset}`);
-    assertEquals(game.pickups.length, 15);
+    assertEquals(game.pickups.length, all - 1);
+  }
+});
+
+Deno.test("pickups in a side lane are only for cars that turn off", () => {
+  const edge = TURN_RADIUS + TRACK_HALF_WIDTH;
+  for (const [x, taken] of [[edge - 0.5, 0], [edge + 3, 1]]) {
+    const game = new Game({ minPlayers: Infinity });
+    const p = game.join()!;
+    const all = game.pickups.length;
+    Object.assign(p.car, { x: -x, z: -20, vz: 30 });
+    until(game, () => p.car.z > 20);
+    assert(isAlive(p));
+    assertEquals(all - game.pickups.length, taken);
   }
 });
 
 Deno.test("a car can take another box as soon as its weapon is spent", () => {
   const game = new Game({ minPlayers: Infinity });
   const p = game.join()!;
+  const all = game.pickups.length;
   const [first, second] = game.pickups;
   Object.assign(p.car, { x: first.x, z: first.z });
   game.tick();
@@ -398,7 +420,7 @@ Deno.test("a car can take another box as soon as its weapon is spent", () => {
   Object.assign(p.car, { x: second.x, z: second.z });
   game.tick();
   assert(p.weapon);
-  assertEquals(game.pickups.length, 14);
+  assertEquals(game.pickups.length, all - 2);
 });
 
 Deno.test("everyone starts a round unarmed", () => {
@@ -962,7 +984,7 @@ Deno.test("oil lands spot by spot along the road, but never beyond it", () => {
 
   // Sliding backwards across the road, until behind them is over the edge.
   const back = { x: -TURN_RADIUS - 4, heading: Math.PI / 2, vx: -12 };
-  const few = drop({ z: 30, ...back }).slicks;
+  const few = drop({ z: STRAIGHT_HALF - 50, ...back }).slicks;
   assert(few.length > 0 && few.length < 4, `${few.length} spots`);
   assert(few.every((s) => isOverRoad(s.x, s.z)));
 });

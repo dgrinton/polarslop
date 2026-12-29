@@ -1,6 +1,7 @@
 /**
  * The circuit: two long straights along z, open to the sea on both sides,
- * joined at each end by a walled yard with stepped corners.
+ * joined at each end by a walled yard with stepped corners. Halfway along each
+ * straight, a side lane on the outside holds extra pickups.
  * Traffic runs up the x < 0 straight, turns left, and comes back down x > 0.
  */
 
@@ -10,6 +11,9 @@ export const TRACK_HALF_WIDTH = 7;
 export const TURN_RADIUS = 12.5;
 /** The straights span z = -STRAIGHT_HALF to +STRAIGHT_HALF. */
 export const STRAIGHT_HALF = 200;
+/** How wide the side lanes are, and how far they reach either side of z = 0. */
+export const LANE_WIDTH = 6;
+export const LANE_HALF_LENGTH = 40;
 export const WALL_HEIGHT = 1.5;
 export const WALL_THICKNESS = 0.6;
 
@@ -71,6 +75,12 @@ export const ROAD: readonly Rect[] = [
     z1: -STRAIGHT_HALF,
     x2: x + TRACK_HALF_WIDTH,
     z2: STRAIGHT_HALF,
+  })),
+  ...[-1, 1].map((side) => ({
+    x1: side * OUTER,
+    z1: -LANE_HALF_LENGTH,
+    x2: side * (OUTER + LANE_WIDTH),
+    z2: LANE_HALF_LENGTH,
   })),
   ...atBothEnds(YARD),
 ];

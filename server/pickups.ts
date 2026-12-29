@@ -3,7 +3,12 @@
  * what is in the next one.
  */
 import { isAirborne } from "../shared/sim.ts";
-import { STRAIGHT_HALF, TURN_RADIUS } from "../shared/track.ts";
+import {
+  LANE_WIDTH,
+  STRAIGHT_HALF,
+  TRACK_HALF_WIDTH,
+  TURN_RADIUS,
+} from "../shared/track.ts";
 import { giveWeapon, WEAPON_NAMES } from "../shared/weapons.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
 
@@ -19,13 +24,18 @@ const ROWS = [
 ];
 /** Each row is four boxes side by side across the road. */
 const OFFSETS = [-5.25, -1.75, 1.75, 5.25];
-const BOXES: Pickup[] = ROWS.flatMap(({ x, z }, row) =>
-  OFFSETS.map((offset, i) => ({
-    id: row * OFFSETS.length + i,
-    x: x + offset,
-    z,
-  }))
+/**
+ * Down the middle of each side lane, one after another. Out of reach from the
+ * main road, so they're only for those who turn off.
+ */
+const LANE_X = TURN_RADIUS + TRACK_HALF_WIDTH + LANE_WIDTH / 2;
+const LANE_BOXES = [-LANE_X, LANE_X].flatMap((x) =>
+  [-15, 0, 15].map((z) => ({ x, z }))
 );
+const BOXES: Pickup[] = [
+  ...ROWS.flatMap(({ x, z }) => OFFSETS.map((o) => ({ x: x + o, z }))),
+  ...LANE_BOXES,
+].map((place, id) => ({ id, ...place }));
 /** Wide enough that a car can't slip between two boxes. */
 const REACH = 2.5;
 const RETURN_TICKS = 180;

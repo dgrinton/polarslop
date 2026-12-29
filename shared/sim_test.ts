@@ -199,7 +199,7 @@ Deno.test("cars can go past the edge by the thickness of a wall", () => {
   // Beside a straight, and where a wall is missing at the end of the yard.
   const straight = (off: number) => ({
     x: -TURN_RADIUS - TRACK_HALF_WIDTH - off,
-    z: 0,
+    z: STRAIGHT_HALF / 2,
   });
   const yard = (off: number) => ({ x: -5, z: STRAIGHT_HALF + 25 + off });
   for (const at of [straight, yard]) {

@@ -8,6 +8,8 @@ import {
   centreline,
   isOverRoad,
   isStanding,
+  LANE_HALF_LENGTH,
+  LANE_WIDTH,
   ROAD,
   type Segment,
   type Standing,
@@ -163,11 +165,27 @@ function buildTrack() {
 
   const w = TRACK_HALF_WIDTH;
   // Painted edge lines: past these there is nothing.
+  const edge = (x: number, z: number, wide: number, long: number) =>
+    box([wide, 0.02, long], 0xe0483e, x, 0.01, z, false);
+  const inset = EDGE_LINE / 2;
   for (const side of [-1, 1]) {
-    for (const edge of [-w + 0.2, w - 0.2]) {
-      const x = side * TURN_RADIUS + edge;
-      box([EDGE_LINE, 0.02, STRAIGHT_HALF * 2], 0xe0483e, x, 0.01, 0, false);
+    const inner = side * (TURN_RADIUS - w + inset);
+    edge(inner, 0, EDGE_LINE, STRAIGHT_HALF * 2);
+    // The outer line goes round the side lane.
+    const outer = TURN_RADIUS + w;
+    const beyond = STRAIGHT_HALF - LANE_HALF_LENGTH;
+    for (const end of [-1, 1]) {
+      const z = end * (LANE_HALF_LENGTH + beyond / 2);
+      edge(side * (outer - inset), z, EDGE_LINE, beyond);
+      edge(
+        side * (outer + LANE_WIDTH / 2),
+        end * (LANE_HALF_LENGTH - inset),
+        LANE_WIDTH,
+        EDGE_LINE,
+      );
     }
+    const far = side * (outer + LANE_WIDTH - inset);
+    edge(far, 0, EDGE_LINE, LANE_HALF_LENGTH * 2);
   }
 
   // Centre dashes give a sense of speed; bars count down to each turn.
@@ -187,6 +205,10 @@ function buildTrack() {
     const x = side * TURN_RADIUS;
     for (let z = -STRAIGHT_HALF + 4; z < STRAIGHT_HALF; z += 8) {
       paint(x, z, 0.3, 3, 0x7fa9bd);
+    }
+    // Shorter dashes where the side lane joins.
+    for (let z = -LANE_HALF_LENGTH + 2; z < LANE_HALF_LENGTH; z += 4) {
+      paint(side * (TURN_RADIUS + w), z, 0.3, 1.5, 0xf0a030);
     }
     // Traffic goes towards +z on the x < 0 side, and back on the other.
     for (const before of [10, 20, 30]) {
