@@ -111,6 +111,37 @@ export const ROAD: readonly Rect[] = [
 
 export const WALLS: readonly Segment[] = atBothEnds(YARD_WALLS);
 
+/** Posts and beams are square, and this thick. */
+export const POST_WIDTH = 1.1;
+/** From the road to the bottom of the beam. */
+export const ARCH_HEIGHT = 7.5;
+/** How far in from the edge of the road the posts reach. */
+const POST_INSET = 0.7;
+/** The middles of the arches over the road: one on each straight. */
+export const ARCHES = [1, -1].map((way) => ({
+  x: -TURN_RADIUS * way,
+  z: -105 * way,
+}));
+/** From the middle of an arch to the middle of each post. */
+export const POST_OFFSET = TRACK_HALF_WIDTH - POST_INSET + POST_WIDTH / 2;
+/** Where the posts stand. Unlike walls, they're always there. */
+export const POSTS: readonly Rect[] = ARCHES.flatMap(({ x, z }) =>
+  [-POST_OFFSET, POST_OFFSET].map((aside) => ({
+    x1: x + aside - POST_WIDTH / 2,
+    z1: z - POST_WIDTH / 2,
+    x2: x + aside + POST_WIDTH / 2,
+    z2: z + POST_WIDTH / 2,
+  }))
+);
+const POST_SIDES: readonly Segment[] = POSTS.flatMap((
+  { x1, z1, x2, z2 },
+) => [
+  { x1, z1, x2, z2: z1 },
+  { x1, z1: z2, x2, z2 },
+  { x1, z1, x2: x1, z2 },
+  { x1: x2, z1, x2, z2 },
+]);
+
 /** Which of the WALLS are standing, as one bit for each. */
 export type Standing = number;
 export const ALL_WALLS: Standing = 2 ** WALLS.length - 1;
@@ -201,8 +232,8 @@ export function nearestOnWall(wall: Segment, x: number, z: number) {
 }
 
 /**
- * How far something gets along a move of (dx, dz) before crossing a wall, as
- * a fraction of the move. Infinity if it doesn't.
+ * How far something gets along a move of (dx, dz) before crossing a wall or
+ * the side of a post, as a fraction of the move. Infinity if it doesn't.
  */
 export function wallAlong(
   walls: Standing,
@@ -212,8 +243,8 @@ export function wallAlong(
   dz: number,
 ) {
   let nearest = Infinity;
-  for (const [i, w] of WALLS.entries()) {
-    if (!isStanding(walls, i)) continue;
+  const standing = WALLS.filter((_, i) => isStanding(walls, i));
+  for (const w of [...standing, ...POST_SIDES]) {
     const ex = w.x2 - w.x1;
     const ez = w.z2 - w.z1;
     const ax = w.x1 - x;

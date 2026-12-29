@@ -20,9 +20,11 @@ import {
 } from "./body.ts";
 import {
   ALL_WALLS,
+  ARCH_HEIGHT,
   gridSlot,
   isStanding,
   nearestOnWall,
+  POSTS,
   RAMP_SIDES,
   SEA_LEVEL,
   type Standing,
@@ -316,7 +318,7 @@ function drive(
     time;
 }
 
-/** Cars bounce off walls and the sides of ramps, but can fly over them. */
+/** Cars bounce off walls, ramps' sides and posts, but can fly over them. */
 function hitWalls(car: Car, walls: Standing) {
   if (hasFallen(car)) return;
   if (car.y <= WALL_HEIGHT) {
@@ -331,6 +333,12 @@ function hitWalls(car: Car, walls: Standing) {
     // Those on the ramp are level with it.
     const { y } = surfaceAt(near.x, near.z)!;
     if (car.y < y - ON_RAMP) bounceOff(car, near);
+  }
+  for (const { x1, z1, x2, z2 } of car.y < ARCH_HEIGHT ? POSTS : []) {
+    bounceOff(car, {
+      x: Math.max(x1, Math.min(x2, car.x)),
+      z: Math.max(z1, Math.min(z2, car.z)),
+    });
   }
 }
 

@@ -5,12 +5,16 @@ import type { Pose } from "./prediction.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 import {
   ALL_WALLS,
+  ARCH_HEIGHT,
+  ARCHES,
   centreline,
   isOverRoad,
   isStanding,
   LANDING,
   LANE_HALF_LENGTH,
   LANE_WIDTH,
+  POST_OFFSET,
+  POST_WIDTH,
   RAMP_HEIGHT,
   RAMP_LENGTH,
   ROAD,
@@ -151,8 +155,6 @@ function buildWall({ x1, z1, x2, z2 }: Segment) {
   return { wall, line };
 }
 
-/** They're square. */
-const POLE_WIDTH = 1.1;
 /** Between poles, at most: across the road and along it. */
 const POLE_GAP = 12;
 const POLE_GAP_ALONG = 25;
@@ -177,7 +179,7 @@ function buildSupports() {
   );
   const height = -SLAB_THICKNESS - SEA_LEVEL;
   drawTogether(
-    new THREE.BoxGeometry(POLE_WIDTH, height, POLE_WIDTH),
+    new THREE.BoxGeometry(POST_WIDTH, height, POST_WIDTH),
     new THREE.MeshLambertMaterial({ color: 0x6f8794 }),
     poles.map(({ x, z }) =>
       new THREE.Matrix4().setPosition(x, SEA_LEVEL + height / 2, z)
@@ -202,7 +204,7 @@ function buildSupports() {
   const length = Math.hypot(awayX, awayZ);
   const turn = Math.atan2(awayX, awayZ);
   // The sun shines on them at an angle, so they look wider.
-  const wide = POLE_WIDTH * (Math.abs(awayX) + Math.abs(awayZ)) / length;
+  const wide = POST_WIDTH * (Math.abs(awayX) + Math.abs(awayZ)) / length;
   drawTogether(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new THREE.MeshLambertMaterial({ color: 0x12364c }),
@@ -231,6 +233,31 @@ function drawTogether(
   const all = new THREE.InstancedMesh(geometry, material, places.length);
   places.forEach((place, i) => all.setMatrixAt(i, place));
   scene.add(all);
+}
+
+/** Posts from the sea to above the road, with a beam across. */
+function buildArches() {
+  const color = 0x8fa5b1;
+  const top = ARCH_HEIGHT + POST_WIDTH;
+  for (const { x, z } of ARCHES) {
+    for (const way of [-1, 1]) {
+      const post = x + way * POST_OFFSET;
+      box(
+        [POST_WIDTH, top - SEA_LEVEL, POST_WIDTH],
+        color,
+        post,
+        (top + SEA_LEVEL) / 2,
+        z,
+      );
+    }
+    box(
+      [2 * POST_OFFSET - POST_WIDTH, POST_WIDTH, POST_WIDTH],
+      color,
+      x,
+      ARCH_HEIGHT + POST_WIDTH / 2,
+      z,
+    );
+  }
 }
 
 /** Where the side lane and the landing strip start and end. */
@@ -361,6 +388,7 @@ function buildTrack() {
 }
 buildTrack();
 buildRamps();
+buildArches();
 buildSupports();
 
 const walls = WALLS.map(buildWall);

@@ -20,16 +20,19 @@ import {
   stepCar,
 } from "./sim.ts";
 import {
+  ARCHES,
   isOverRoad,
   LANDING,
   LANE_HALF_LENGTH,
   LANE_WIDTH,
   nearestOnWall,
+  POST_OFFSET,
   RAMP_HEIGHT,
   ROAD,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
+  wallAlong,
   WALLS,
 } from "./track.ts";
 
@@ -286,6 +289,33 @@ Deno.test("side lanes end in a jump, for cars that are fast enough", () => {
       assertEquals(isOut(car), !makesIt, `${speed} m/s`);
       if (makesIt) assert(!isFlipped(car));
     }
+  }
+});
+
+Deno.test("arches have room to drive through, between solid posts", () => {
+  for (const arch of ARCHES) {
+    const heading = arch.x < 0 ? 0 : Math.PI;
+    const way = Math.cos(heading);
+    for (const [aside, passes] of [[0, true], [4, true], [6.9, false]]) {
+      const car = spawnCar();
+      Object.assign(car, {
+        x: arch.x + Number(aside),
+        z: arch.z - way * 10,
+        heading,
+        vz: way * 15,
+      });
+      let through = false;
+      for (let i = 0; i < 90; i++) {
+        stepCar(car, idle);
+        through ||= (car.z - arch.z) * way > 3;
+      }
+      assertEquals(through, passes, `${aside} m from the middle`);
+    }
+    // They stop shots too.
+    const across = [0, POST_OFFSET].map((aside) =>
+      wallAlong(0, arch.x + aside, arch.z - 5, 0, 10)
+    );
+    assert(across[0] === Infinity && across[1] < 0.5);
   }
 });
 
