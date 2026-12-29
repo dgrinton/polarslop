@@ -24,6 +24,7 @@ import {
   isAlive,
   MAX_BEHIND,
   MAX_HEALTH,
+  MAX_IN_VIEW,
   MIN_HEALTH,
 } from "../shared/world.ts";
 import {
@@ -629,6 +630,41 @@ function launch({ game, aim }: ReturnType<typeof haunted>) {
   run(game, LAUNCH_DELAY);
   assertEquals(game.world.missiles.length, 1);
 }
+
+/** Put a car on its roof. */
+const flip = (p: Player) => Object.assign(p.car, { y: 0.1, roll: Math.PI });
+
+Deno.test("upside down, a car is out once off screen, but it can win", () => {
+  for (
+    const [gap, out] of [[MAX_IN_VIEW - 5, false], [MAX_IN_VIEW + 5, true]]
+  ) {
+    const { game, players: [a, b] } = startedRound();
+    place(a, 100);
+    place(b, 100 + Number(gap));
+    b.car.vz = 0;
+    flip(a);
+    game.tick();
+    assertEquals(isAlive(a), !out);
+  }
+  const { game, players: [a, b] } = startedRound();
+  flip(a);
+  b.car.y = -5;
+  game.tick();
+  game.tick();
+  assertEquals(game.round, { phase: "over", winner: a.id });
+});
+
+Deno.test("with everyone upside down, whoever is in front wins", () => {
+  const { game, players: [a, b] } = startedRound();
+  place(a, 100);
+  place(b, 120);
+  flip(a);
+  flip(b);
+  run(game, 60);
+  assertEquals(game.round.phase, "playing");
+  until(game, () => game.round.phase === "over");
+  assertEquals(game.round.winner, b.id);
+});
 
 Deno.test("a missile needs the reticle held on a car for a while", () => {
   const { game, ghost, aim } = haunted();

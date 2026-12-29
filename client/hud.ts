@@ -1,5 +1,5 @@
 import type { Round } from "../shared/protocol.ts";
-import { DT } from "../shared/sim.ts";
+import { DT, isStranded } from "../shared/sim.ts";
 import { hasMissile, LOCK_TICKS } from "../shared/missiles.ts";
 import { BLIND_FADE_TICKS, type Weapon, WEAPONS } from "../shared/weapons.ts";
 import {
@@ -37,6 +37,8 @@ const WEAPON_LABELS: Record<Weapon, string> = {
 const GO_SECONDS = 1;
 const LEFT_BEHIND = "Too far behind!";
 const MISSILE = "Missile incoming!";
+const STRANDED =
+  "Upside down! Hope that something hits you, or outlast the others";
 const WARNINGS = [LEFT_BEHIND, MISSILE];
 
 const el = (id: string) => document.getElementById(id)!;
@@ -103,7 +105,8 @@ export function updateHud(
   barsEl.hidden = speedEl.hidden = !me || !isAlive(me);
   const aiming = game && me && !isAlive(me) && round?.phase === "playing" &&
     game.world.locked === 0;
-  const hint = aiming ? aimingHint(game, me) : "";
+  const stranded = me && isAlive(me) && isStranded(me.car);
+  const hint = aiming ? aimingHint(game, me) : stranded ? STRANDED : "";
   if (hintEl.textContent !== hint) hintEl.textContent = hint;
   padHelpEl.hidden = readPads().length === 0;
   sandboxHelpEl.hidden = round?.phase !== "waiting";

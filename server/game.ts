@@ -1,6 +1,12 @@
 /** The authoritative game. Knows nothing about sockets or clocks. */
 import type { ClientMessage, Round, Snapshot } from "../shared/protocol.ts";
-import { IDLE, type Input, spawnCar, SUNK_Y } from "../shared/sim.ts";
+import {
+  IDLE,
+  type Input,
+  isStranded,
+  spawnCar,
+  SUNK_Y,
+} from "../shared/sim.ts";
 import {
   ALL_WALLS,
   MAX_PLAYERS,
@@ -17,6 +23,7 @@ import {
   isAlive,
   MAX_BEHIND,
   MAX_HEALTH,
+  MAX_IN_VIEW,
   type Racer,
   stepWorld,
   type World,
@@ -25,8 +32,10 @@ import { Bot } from "./bot.ts";
 import { Pickups } from "./pickups.ts";
 
 const ROUND_OVER_TICKS = 240;
-/** While waiting for a round, wrecked and fallen cars come back after this. */
+/** While waiting for a round, fallen and flipped cars come back after this. */
 const RESPAWN_TICKS = 90;
+/** With everyone left upside down for this long, the last of them goes out. */
+const STALEMATE_TICKS = 5 * 60;
 
 /** Mines and oil this close to a car's starting place are removed. */
 const CLEAR_AROUND_START = 5;
@@ -79,6 +88,8 @@ export class Game {
   /** Where on the lap the leader is, or was when the last car went out. */
   #front = STARTS[0];
   #overTicks = 0;
+  /** How long everyone left has been upside down. */
+  #stalemate = 0;
   #wantsReset = false;
   /** Someone used the kill button, so let the round run on with one car. */
   #testing = false;
@@ -234,6 +245,7 @@ export class Game {
     });
     this.#pickups?.reset();
     this.#testing = false;
+    this.#stalemate = 0;
     this.#drawSlots();
     for (const p of this.players) this.#respawn(p);
   }
@@ -275,11 +287,25 @@ export class Game {
     }
   }
 
-  /** Blow up any car that has fallen too far behind the leader. */
+  /**
+   * Blow up any car that has fallen too far behind the leader. On its roof
+   * there's no catching up, so then it's as soon as it's off the screen.
+   */
   #dropStragglers() {
     const stragglers = this.players.filter((p) =>
-      isAlive(p) && behindLeader(this.world, p) > MAX_BEHIND
+      isAlive(p) &&
+      behindLeader(this.world, p) >
+        (isStranded(p.car) ? MAX_IN_VIEW : MAX_BEHIND)
     );
+    const alive = this.players.filter(isAlive);
+    const stuck = alive.length > 1 && alive.every((p) => isStranded(p.car));
+    this.#stalemate = stuck ? this.#stalemate + 1 : 0;
+    if (this.#stalemate > STALEMATE_TICKS && stragglers.length === 0) {
+      this.#stalemate = 0;
+      stragglers.push(
+        alive.reduce((a, b) => b.distance < a.distance ? b : a),
+      );
+    }
     for (const p of stragglers) {
       const { x, z } = p.car;
       this.#effects.push(
@@ -303,7 +329,8 @@ export class Game {
 
   #runSandbox() {
     for (const p of this.players) {
-      p.deadTicks = isAlive(p) ? 0 : p.deadTicks + 1;
+      const stuck = !isAlive(p) || isStranded(p.car);
+      p.deadTicks = stuck ? p.deadTicks + 1 : 0;
       if (p.wantsKill) p.health = 0;
       if (p.deadTicks > RESPAWN_TICKS) this.#respawn(p);
       if (p.wantsBoom) this.#boomBeside(p);

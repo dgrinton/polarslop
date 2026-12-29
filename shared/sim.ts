@@ -167,6 +167,11 @@ export function isFlipped(car: Car) {
   return uprightness(car) < FLIPPED;
 }
 
+/** Come to rest, or sliding along, where the wheels are no use. */
+export function isStranded(car: Car) {
+  return isFlipped(car) && !isAirborne(car);
+}
+
 /** Push two overlapping cars apart and bounce them off each other. */
 export function collide(a: Car, b: Car) {
   if (isOut(a) || isOut(b) || Math.abs(a.y - b.y) > CAR_HEIGHT) return;
