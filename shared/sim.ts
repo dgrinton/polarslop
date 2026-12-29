@@ -7,7 +7,7 @@
 import {
   ALL_WALLS,
   gridSlot,
-  isOverRoad,
+  isDrivable,
   isStanding,
   nearestOnWall,
   nearestRoad,
@@ -177,7 +177,7 @@ export function stepCar(
   boost = 1,
   walls = ALL_WALLS,
 ) {
-  if (!isAirborne(car) && !isOverRoad(car.x, car.z)) tipOverEdge(car);
+  if (!isAirborne(car) && !isDrivable(car.x, car.z)) tipOverEdge(car);
   else if (isAirborne(car)) fly(car);
   else drive(car, input, oiled, boost);
 
@@ -246,7 +246,7 @@ function fly(car: Car) {
         0;
     car.pitchRate = car.rollRate = 0;
   }
-  if (car.y > 0 || wasOut || !isOverRoad(car.x, car.z)) return;
+  if (car.y > 0 || wasOut || !isDrivable(car.x, car.z)) return;
 
   car.y = 0;
   car.vy = car.vy < -MIN_BOUNCE_SPEED ? -car.vy * LANDING_BOUNCE : 0;

@@ -16,6 +16,7 @@ import {
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
   WALL_HEIGHT,
+  WALL_THICKNESS,
   WALLS,
 } from "../shared/track.ts";
 
@@ -78,7 +79,6 @@ function mesh(geo: THREE.BufferGeometry, color: number, shadow = true) {
 
 const SEA_LEVEL = -12;
 const SLAB_THICKNESS = 1.5;
-const WALL_THICKNESS = 0.6;
 /** Width of the paint along open edges. */
 const EDGE_LINE = 0.4;
 

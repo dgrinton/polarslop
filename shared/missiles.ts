@@ -3,7 +3,7 @@ import { type Car, DT, isOut, TOP_SPEED } from "./sim.ts";
 import {
   centreline,
   distanceToHairpin,
-  isOverRoad,
+  isDrivable,
   LAP_LENGTH,
   progressAt,
   STRAIGHT_HALF,
@@ -166,7 +166,7 @@ function stepMissile(missile: Missile, world: World) {
   missile.x += dx * Math.min(1, wall);
   missile.z += dz * Math.min(1, wall);
   return wall <= 1 || --missile.fuse <= 0 ||
-    !isOverRoad(missile.x, missile.z) ||
+    !isDrivable(missile.x, missile.z) ||
     world.racers.some(({ car }) => !isOut(car) && touchesCar(missile, car));
 }
 
@@ -202,6 +202,6 @@ function speedOf(missile: Missile, car?: Car) {
 /** Whether there's road all the way. */
 function isInSight({ x, z }: Missile, car: Car) {
   return [0.2, 0.4, 0.6, 0.8].every((t) =>
-    isOverRoad(x + (car.x - x) * t, z + (car.z - z) * t)
+    isDrivable(x + (car.x - x) * t, z + (car.z - z) * t)
   );
 }

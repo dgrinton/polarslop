@@ -11,6 +11,7 @@ export const TURN_RADIUS = 12.5;
 /** The straights span z = -STRAIGHT_HALF to +STRAIGHT_HALF. */
 export const STRAIGHT_HALF = 100;
 export const WALL_HEIGHT = 1.5;
+export const WALL_THICKNESS = 0.6;
 
 export interface Rect {
   x1: number;
@@ -101,6 +102,14 @@ export function nearestRoad(x: number, z: number) {
 
 export function isOverRoad(x: number, z: number) {
   return nearestRoad(x, z).distance === 0;
+}
+
+/**
+ * Whether a car can be there without falling. That's forgiving: it reaches
+ * past the visible road by as much as the walls do.
+ */
+export function isDrivable(x: number, z: number) {
+  return nearestRoad(x, z).distance <= WALL_THICKNESS;
 }
 
 /** The nearest point of a wall. */

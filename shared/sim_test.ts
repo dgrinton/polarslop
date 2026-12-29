@@ -13,9 +13,12 @@ import {
 import {
   isOverRoad,
   nearestOnWall,
+  nearestRoad,
   ROAD,
   STRAIGHT_HALF,
+  TRACK_HALF_WIDTH,
   TURN_RADIUS,
+  WALL_THICKNESS,
   WALLS,
 } from "./track.ts";
 
@@ -190,4 +193,26 @@ Deno.test("distant blasts do nothing", () => {
   const car = spawnCar();
   assertEquals(applyExplosion(car, car.x + 50, 0, car.z), 0);
   assert(!isAirborne(car));
+});
+
+Deno.test("cars can go past the edge by the thickness of a wall", () => {
+  // Beside a straight, and where a wall is missing at the end of the yard.
+  const straight = (off: number) => ({
+    x: -TURN_RADIUS - TRACK_HALF_WIDTH - off,
+    z: 0,
+  });
+  const yard = (off: number) => ({ x: -5, z: STRAIGHT_HALF + 25 + off });
+  for (const at of [straight, yard]) {
+    for (const [off, falls] of [[-0.05, false], [0.05, true]] as const) {
+      const car = spawnCar();
+      Object.assign(car, at(WALL_THICKNESS + off));
+      assertAlmostEquals(
+        nearestRoad(car.x, car.z).distance,
+        WALL_THICKNESS + off,
+        1e-6,
+      );
+      for (let i = 0; i < 30; i++) stepCar(car, idle, false, 1, 0);
+      assertEquals(isOut(car), falls);
+    }
+  }
 });
