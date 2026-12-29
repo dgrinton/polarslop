@@ -5,14 +5,18 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { axesOf, CENTRE_HEIGHT, type Vec } from "../shared/body.ts";
-import { isAirborne, isFlipped } from "../shared/sim.ts";
+import { type Car, isAirborne, isFlipped } from "../shared/sim.ts";
 import { isOverRoad, surfaceAt } from "../shared/track.ts";
 import { isAlive } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
 import { scene } from "./scene.ts";
 
-/** The bottoms of the back wheels, from the centre of the car. */
-const WHEELS: Vec[] = [-0.85, 0.85].map((x) => [x, -CENTRE_HEIGHT, -1.1]);
+/** From the middle of the car to its front and back wheels. */
+const AXLE = 1.1;
+/** The bottoms of the wheels, from the centre of the car. */
+const WHEELS: Vec[] = [-AXLE, AXLE].flatMap((z) =>
+  [-0.85, 0.85].map((x): Vec => [x, -CENTRE_HEIGHT, z])
+);
 const HALF_WIDTH = 0.15;
 /** Above the paint on the road, but below oil slicks. */
 const HEIGHT = 0.025;
@@ -32,10 +36,13 @@ const STEP = 0.5;
 const PIECE_LENGTH = 8;
 const STRAIGHT = 0.03; // radians
 const ALIKE = 0.04; // in oiliness
+const ALIKE_SHARE = 0.2;
+/** Trails with less of their strength than this aren't worth drawing. */
+const MIN_SHARE = 0.05;
 /** A wheel that moved further than this in one go didn't drive there. */
 const LONGEST_PIECE = 4;
 /** The oldest pieces are replaced when there are more than this. */
-const MAX_PIECES = 20000;
+const MAX_PIECES = 40000;
 const CORNERS = 4;
 
 const attribute = (size: number) =>
@@ -110,6 +117,8 @@ interface Piece {
   toEdge: Edge;
   heading: number;
   oily: number;
+  /** The part of its usual strength that it has. */
+  share: number;
 }
 /** Where a wheel's trail has got to. */
 interface End extends Point {
@@ -124,10 +133,11 @@ let now = 0;
 let next = 0;
 const color = new THREE.Color();
 
-function draw({ index, fromEdge, toEdge, oily }: Piece) {
+function draw({ index, fromEdge, toEdge, oily, share }: Piece) {
   const first = index * CORNERS;
   color.copy(ICE).lerp(OIL, Math.min(1, oily * 2));
-  const strength = ICE_STRENGTH + (OIL_STRENGTH - ICE_STRENGTH) * oily;
+  const strength = share *
+    (ICE_STRENGTH + (OIL_STRENGTH - ICE_STRENGTH) * oily);
   [...fromEdge, ...toEdge].forEach(({ x, z }, i) => {
     positions.setXYZ(first + i, x, HEIGHT + (surfaceAt(x, z)?.y ?? 0), z);
     colors.setXYZW(first + i, color.r, color.g, color.b, strength);
@@ -140,7 +150,7 @@ function draw({ index, fromEdge, toEdge, oily }: Piece) {
 }
 
 /** Carry a wheel's trail on to where it is now. */
-function extend(key: string, to: Point, oily: number) {
+function extend(key: string, to: Point, oily: number, share: number) {
   const end = ends.get(key);
   const moved = end ? Math.hypot(to.x - end.x, to.z - end.z) : Infinity;
   if (!end || moved > LONGEST_PIECE) {
@@ -148,12 +158,17 @@ function extend(key: string, to: Point, oily: number) {
     return;
   }
   if (moved < STEP) return;
+  if (share < MIN_SHARE) {
+    ends.set(key, { ...to, piece: null });
+    return;
+  }
 
   const last = end.piece;
   const onward = Math.atan2(to.x - end.x, to.z - end.z);
   const turned = last ? onward - last.heading : 0;
   const canGrow = last && Math.abs(Math.sin(turned)) < STRAIGHT &&
     Math.cos(turned) > 0 && Math.abs(oily - last.oily) < ALIKE &&
+    Math.abs(share - last.share) < ALIKE_SHARE &&
     Math.hypot(to.x - last.from.x, to.z - last.from.z) < PIECE_LENGTH &&
     // Bend at the bottom of a ramp.
     surfaceAt(to.x, to.z)?.normal ===
@@ -175,10 +190,22 @@ function extend(key: string, to: Point, oily: number) {
     toEdge: across(to),
     heading,
     oily,
+    share,
   };
   if (!canGrow) next = (next + 1) % MAX_PIECES;
   draw(piece);
   ends.set(key, { ...to, piece });
+}
+
+/**
+ * How much of the front wheels' trails the back wheels won't drive over, from 0
+ * to 1. Drawing that part twice would make it darker.
+ */
+function uncovered({ vx, vz }: Car, front: Vec) {
+  const speed = Math.hypot(vx, vz);
+  if (speed < 0.1) return 0;
+  const sliding = Math.abs(vx * front[2] - vz * front[0]) / speed;
+  return Math.min(1, sliding * 2 * AXLE / (2 * HALF_WIDTH));
 }
 
 export function updateTrails(
@@ -197,14 +224,16 @@ export function updateTrails(
     const down = isAlive(racer) && !isAirborne(car) && !isFlipped(car);
     const pose = game!.pose(id, alpha);
     const [left, up, front] = axesOf(pose);
-    WHEELS.forEach(([x, y, z], side) => {
+    const frontShare = uncovered(car, front);
+    WHEELS.forEach(([x, y, z], wheel) => {
       const at = {
         x: pose.x + left[0] * x + up[0] * y + front[0] * z,
         z: pose.z + left[2] * x + up[2] * y + front[2] * z,
       };
-      const key = `${id} ${side}`;
-      if (down && isOverRoad(at.x, at.z)) extend(key, at, oily);
-      else ends.delete(key);
+      const key = `${id} ${wheel}`;
+      if (down && isOverRoad(at.x, at.z)) {
+        extend(key, at, oily, z > 0 ? frontShare : 1);
+      } else ends.delete(key);
     });
   }
 }
