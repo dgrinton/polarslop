@@ -3,9 +3,17 @@
  * to predict what the server will say, so the same rules apply as in sim.ts:
  * no clocks and no randomness.
  */
-import { type Car, collide, IDLE, type Input, isOut, stepCar } from "./sim.ts";
+import {
+  type Car,
+  collide,
+  hasFallen,
+  IDLE,
+  type Input,
+  isOut,
+  stepCar,
+} from "./sim.ts";
 import { stepMissiles, stepTargeting } from "./missiles.ts";
-import { LAP_LENGTH, progressAt, type Standing } from "./track.ts";
+import { isDrivable, LAP_LENGTH, progressAt, type Standing } from "./track.ts";
 import {
   fireWeapon,
   stepMines,
@@ -151,11 +159,16 @@ export function behindLeader({ racers }: World, racer: Racer) {
   return Math.max(racer.distance, ...alive) - racer.distance;
 }
 
-/** Keep count of how far a car has driven. Always matches where it is. */
+/**
+ * Keep count of how far a car has driven. Matches where it is, until it falls.
+ */
 function trackDistance(racer: Racer) {
   const { x, z } = racer.car;
+  if (hasFallen(racer.car)) return;
   const moved = progressAt(x, z) - racer.distance;
   const step = moved - Math.round(moved / LAP_LENGTH) * LAP_LENGTH;
+  // Over the gap it may yet fall, so wait and see where it lands.
+  if (Math.abs(step) > SHORTCUT && !isDrivable(x, z)) return;
   // Being thrown across the gap onto a later part of the lap doesn't count as
   // having driven there: it puts the car most of a lap behind instead.
   racer.distance += step > SHORTCUT ? step - LAP_LENGTH : step;

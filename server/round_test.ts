@@ -669,6 +669,23 @@ Deno.test("a falling car is still in until it reaches the sea", () => {
   assertEquals(game.round.winner, a.id);
 });
 
+Deno.test("falling is the same off the inside and the outside", () => {
+  // Fast enough to pass the middle of the track on the way down, but not to
+  // reach the other side.
+  const ticks = [-1, 1].map((way) => {
+    const { game, players: [a, b] } = startedRound();
+    // Well away from the side lanes.
+    place(a, STRAIGHT_HALF / 2);
+    place(b, STRAIGHT_HALF / 2);
+    const edge = -TURN_RADIUS + way * (TRACK_HALF_WIDTH + 2);
+    Object.assign(b.car, { x: edge, vx: way * 14 });
+    const fell = until(game, () => !isAlive(b));
+    assert(b.car.y < SEA_LEVEL, `out at ${b.car.y}`);
+    return fell;
+  });
+  assertEquals(ticks[0], ticks[1]);
+});
+
 Deno.test("with everyone upside down, whoever is in front wins", () => {
   const { game, players: [a, b] } = startedRound();
   place(a, 100);
