@@ -17,10 +17,10 @@ import {
 } from "../shared/track.ts";
 import { explode, nextShotId } from "../shared/weapons.ts";
 import {
-  behindLeader,
   COUNTDOWN_TICKS,
   type Effect,
   isAlive,
+  isLeftBehind,
   MAX_BEHIND,
   MAX_HEALTH,
   MAX_IN_VIEW,
@@ -294,8 +294,11 @@ export class Game {
   #dropStragglers() {
     const stragglers = this.players.filter((p) =>
       isAlive(p) &&
-      behindLeader(this.world, p) >
-        (isStranded(p.car) ? MAX_IN_VIEW : MAX_BEHIND)
+      isLeftBehind(
+        this.world,
+        p,
+        isStranded(p.car) ? MAX_IN_VIEW : MAX_BEHIND,
+      )
     );
     const alive = this.players.filter(isAlive);
     const stuck = alive.length > 1 && alive.every((p) => isStranded(p.car));

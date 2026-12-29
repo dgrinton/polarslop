@@ -3,9 +3,9 @@ import { DT, isStranded } from "../shared/sim.ts";
 import { hasMissile, LOCK_TICKS } from "../shared/missiles.ts";
 import { BLIND_FADE_TICKS, type Weapon, WEAPONS } from "../shared/weapons.ts";
 import {
-  behindLeader,
   COUNT_TICKS,
   isAlive,
+  isLeftBehind,
   MAX_HEALTH,
   MAX_IN_VIEW,
   type Racer,
@@ -75,7 +75,7 @@ function banner(game: Prediction, round: Round) {
     world.missiles.some((m) => m.target === game.id && m.blind === 0) ||
     world.racers.some((r) => r.launching > 0 && r.target === game.id);
   if (coming) return MISSILE;
-  if (me && behindLeader(world, me) > MAX_IN_VIEW) {
+  if (me && isLeftBehind(world, me, MAX_IN_VIEW)) {
     return LEFT_BEHIND;
   }
   if (me && me.boost > 0) return "BOOST!";

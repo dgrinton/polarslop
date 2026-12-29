@@ -38,7 +38,10 @@ export const COUNTDOWN_TICKS = 3 * COUNT_TICKS;
 export const BOOST_WINDOW_TICKS = 10;
 export const BOOST_TICKS = 60;
 const BOOST_POWER = 0.3;
-/** The camera shows cars up to this many metres of lap behind the leader. */
+/**
+ * The camera shows cars up to this many metres of lap behind the leader, and
+ * any that are this close in a straight line.
+ */
 export const MAX_IN_VIEW = 35;
 /** Off screen, they have until this far back to recover before they're out. */
 export const MAX_BEHIND = 75;
@@ -152,6 +155,23 @@ export interface World<R extends Racer = Racer> {
 export function isAlive({ car, health }: Racer) {
   return health > 0 && !isOut(car);
 }
+
+/**
+ * Whether a car can be seen beside the leader, even if it's most of a lap
+ * behind after being thrown across to the other straight.
+ */
+export function isNearLeader({ racers }: World, { car }: Racer) {
+  const alive = racers.filter(isAlive);
+  if (alive.length === 0) return true;
+  const { car: first } = alive.reduce((a, b) =>
+    b.distance > a.distance ? b : a
+  );
+  return Math.hypot(car.x - first.x, car.z - first.z) <= MAX_IN_VIEW;
+}
+
+/** Whether a car is further behind than this, and out of sight. */
+export const isLeftBehind = (world: World, racer: Racer, limit: number) =>
+  behindLeader(world, racer) > limit && !isNearLeader(world, racer);
 
 /** Metres along the lap between a car and whoever is in front. */
 export function behindLeader({ racers }: World, racer: Racer) {

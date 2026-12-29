@@ -686,6 +686,21 @@ Deno.test("falling is the same off the inside and the outside", () => {
   assertEquals(ticks[0], ticks[1]);
 });
 
+Deno.test("a lap behind is fine while beside the leader, but not away", () => {
+  const { game, players: [a, b] } = startedRound();
+  place(a, STRAIGHT_HALF);
+  place(b, STRAIGHT_HALF);
+  // Straight across, on the other side.
+  b.car.x = TURN_RADIUS;
+  b.distance -= LAP_LENGTH / 2;
+  run(game, 60);
+  assert(behindLeader(game.world, b) > MAX_BEHIND);
+  assert(isAlive(b));
+  b.car.z -= MAX_IN_VIEW;
+  game.tick();
+  assert(!isAlive(b));
+});
+
 Deno.test("with everyone upside down, whoever is in front wins", () => {
   const { game, players: [a, b] } = startedRound();
   place(a, 100);

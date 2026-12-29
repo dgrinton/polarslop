@@ -4,7 +4,12 @@
  */
 import type { Car } from "../shared/sim.ts";
 import { centreline } from "../shared/track.ts";
-import { isAlive, MAX_IN_VIEW, type Racer } from "../shared/world.ts";
+import {
+  isAlive,
+  isNearLeader,
+  MAX_IN_VIEW,
+  type Racer,
+} from "../shared/world.ts";
 import { frame, type Point } from "./framing.ts";
 import type { Place } from "./synth.ts";
 import type { Prediction } from "./prediction.ts";
@@ -73,13 +78,21 @@ export function updateCamera(game: Prediction, alpha: number, dt: number) {
     up: edge * MARGIN,
     down: edge * BOTTOM_MARGIN,
   };
-  const poses = cars.map((r) =>
-    keepUp(game.pose(r.id, alpha), r, first - MAX_IN_VIEW)
+  const near = cars.map((r) => isNearLeader(game.world, r));
+  const poses = cars.map((r, i) =>
+    keepUp(
+      game.pose(r.id, alpha),
+      r,
+      near[i] ? -Infinity : first - MAX_IN_VIEW,
+    )
   );
   const target = frame(poses, heading, PITCH, lens, MIN_DISTANCE);
 
   // The view fits a changed group at once, so blend from the old one.
-  const now = cars.map((r) => r.id).join();
+  // That includes cars that are a lap behind coming in and out of view.
+  const now = cars.map((r, i) =>
+    near[i] && r.distance < first - MAX_IN_VIEW ? `${r.id} near` : r.id
+  ).join();
   const jumped = [...game.teleported].length > 0;
   if (position && (now !== group || jumped)) {
     error = {
