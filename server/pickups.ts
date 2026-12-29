@@ -4,7 +4,10 @@
  */
 import { isAirborne } from "../shared/sim.ts";
 import {
+  LANDING,
+  LANE_HALF_LENGTH,
   LANE_WIDTH,
+  RAMP_HEIGHT,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
@@ -25,16 +28,22 @@ const ROWS = [
 /** Each row is four boxes side by side across the road. */
 const OFFSETS = [-5.25, -1.75, 1.75, 5.25];
 /**
- * Down the middle of each side lane, one after another. Out of reach from the
- * main road, so they're only for those who turn off.
+ * Down the middle of each side lane: before the ramp, in the air after it, and
+ * on the landing strip, beyond where the fastest cars come down. Out of reach
+ * from the main road, so they're only for those who turn off.
  */
 const LANE_X = TURN_RADIUS + TRACK_HALF_WIDTH + LANE_WIDTH / 2;
-const LANE_BOXES = [-LANE_X, LANE_X].flatMap((x) =>
-  [-15, 0, 15].map((z) => ({ x, z }))
-);
+const LANE_BOXES = [
+  { y: 0, z: 0 },
+  { y: RAMP_HEIGHT + 0.7, z: LANE_HALF_LENGTH + 8 },
+  { y: 0, z: LANDING.z2 - 18 },
+];
 const BOXES: Pickup[] = [
-  ...ROWS.flatMap(({ x, z }) => OFFSETS.map((o) => ({ x: x + o, z }))),
-  ...LANE_BOXES,
+  ...ROWS.flatMap(({ x, z }) => OFFSETS.map((o) => ({ x: x + o, y: 0, z }))),
+  // Laid out for the side where traffic goes towards +z.
+  ...[1, -1].flatMap((way) =>
+    LANE_BOXES.map(({ y, z }) => ({ x: -way * LANE_X, y, z: way * z }))
+  ),
 ].map((place, id) => ({ id, ...place }));
 /** Wide enough that a car can't slip between two boxes. */
 const REACH = 2.5;
@@ -43,6 +52,8 @@ const RETURN_TICKS = 180;
 export interface Pickup {
   id: number;
   x: number;
+  /** Height above the road. Only cars in the air reach those that have any. */
+  y: number;
   z: number;
 }
 
@@ -67,11 +78,13 @@ export class Pickups {
       else this.#returning.delete(id);
     }
     for (const r of racers) {
-      if (r.weapon || !isAlive(r) || isAirborne(r.car)) continue;
+      if (r.weapon || !isAlive(r)) continue;
       let found: Pickup | null = null;
       let nearest = REACH;
       for (const p of this.available) {
-        const distance = Math.hypot(p.x - r.car.x, p.z - r.car.z);
+        if (p.y === 0 && isAirborne(r.car)) continue;
+        const { x, y, z } = r.car;
+        const distance = Math.hypot(p.x - x, p.y - y, p.z - z);
         if (distance < nearest) [found, nearest] = [p, distance];
       }
       if (!found) continue;

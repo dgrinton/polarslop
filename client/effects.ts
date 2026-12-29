@@ -170,14 +170,14 @@ const pickupMaterial = new THREE.MeshStandardMaterial({
 });
 
 export const updatePickups = objectPerItem<
-  { id: number; x: number; z: number }
+  { id: number; x: number; y: number; z: number }
 >(() => {
   const m = new THREE.Mesh(pickupGeometry, pickupMaterial);
   m.castShadow = true;
   return m;
-}, (object, { x, z }) => {
+}, (object, { x, y, z }) => {
   const t = performance.now() / 1000;
-  object.position.set(x, 1.3 + Math.sin(t * 2.5) * 0.2, z);
+  object.position.set(x, y + 1.3 + Math.sin(t * 2.5) * 0.2, z);
   object.rotation.y = t * 1.5;
 });
 

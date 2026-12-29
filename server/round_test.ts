@@ -33,6 +33,9 @@ import {
   distanceToHairpin,
   gridSlot,
   isOverRoad,
+  LANDING,
+  LANE_HALF_LENGTH,
+  LANE_WIDTH,
   LAP_LENGTH,
   MAX_PLAYERS,
   nearestStart,
@@ -250,7 +253,7 @@ Deno.test("the shotgun hits on all four sides, but not far away", () => {
 Deno.test("pickups are past the start line, by the turns and in side lanes", () => {
   const { pickups } = new Game();
   assertEquals(new Set(pickups.map((p) => p.id)).size, pickups.length);
-  for (const p of pickups) assert(isOverRoad(p.x, p.z));
+  for (const p of pickups) assert(p.y > 0 || isOverRoad(p.x, p.z));
   const startRow = pickups.filter((p) =>
     p.x < 0 && p.z > START_Z && p.z < START_Z + 10
   );
@@ -409,6 +412,35 @@ Deno.test("pickups in a side lane are only for cars that turn off", () => {
     until(game, () => p.car.z > 20);
     assert(isAlive(p));
     assertEquals(all - game.pickups.length, taken);
+  }
+});
+
+Deno.test("side lanes have a box before, during and after the jump", () => {
+  for (const way of [1, -1]) {
+    for (const speed of [27, 35, 45]) {
+      const game = new Game({ minPlayers: Infinity });
+      const p = game.join()!;
+      const x = -way * (TURN_RADIUS + TRACK_HALF_WIDTH + LANE_WIDTH / 2);
+      const heading = way > 0 ? 0 : Math.PI;
+      Object.assign(p.car, { x, z: -way * 10, heading, vz: way * speed });
+      const taken: string[] = [];
+      for (let i = 0; i < 300 && p.car.z * way < LANDING.z2 - 5; i++) {
+        const throttle = p.car.vz * way < speed ? 1 : 0;
+        press(game, p, { ...IDLE, throttle });
+        game.tick();
+        if (!p.weapon) continue;
+        p.weapon = null;
+        const along = p.car.z * way;
+        taken.push(
+          along < LANE_HALF_LENGTH
+            ? "before"
+            : along < LANDING.z1
+            ? "during"
+            : "after",
+        );
+      }
+      assertEquals(taken, ["before", "during", "after"], `at ${speed} m/s`);
+    }
   }
 });
 

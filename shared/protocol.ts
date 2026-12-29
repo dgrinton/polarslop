@@ -34,7 +34,7 @@ export interface Snapshot {
   /** Progress of the start line in use: one of STARTS. */
   start: number;
   /** Weapons waiting on the track. What's inside stays secret. */
-  pickups: { id: number; x: number; z: number }[];
+  pickups: { id: number; x: number; y: number; z: number }[];
   /** Effects since the previous snapshot. */
   effects: Effect[];
 }
