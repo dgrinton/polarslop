@@ -29,6 +29,7 @@ import {
 } from "./scene.ts";
 import { updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
+import { updateTrails } from "./trails.ts";
 
 let game: Prediction | null = null;
 let round: Round | null = null;
@@ -130,6 +131,7 @@ function frame(now: number) {
   updateEffects(dt);
   if (game) emitDamageSmoke(game, alpha, dt);
   emitBurning(game, alpha, dt);
+  updateTrails(game, alpha, dt);
   updateParticles(dt);
   if (game) {
     updateCamera(game, alpha, dt);
