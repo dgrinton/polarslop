@@ -24,7 +24,8 @@ bots or friends you'll just be practising.
 - It's icy: use the handbrake to get round the turns.
 - Drive through a purple box to get a random weapon.
 - Accelerate just as the countdown shows 2, and hold it, for a boost.
-- Don't fall too far behind the leader, or you're out.
+- Damage never knocks you out, but it makes your car hard to steer.
+- Don't fall off the track, or too far behind the leader, or you're out.
 - Once you're out, hold your reticle over a car to lock on, then fire a missile.
 
 ## Play with friends

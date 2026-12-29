@@ -33,6 +33,10 @@ const HANDBRAKE_SCRUB = 0.8;
 // On oil there is no grip, little drive, and the controls barely respond.
 const OILED_DRIVE = 0.3;
 const OILED_TURN_RESPONSE = 0.5;
+// A badly damaged car turns less, and answers the wheel late. These are the
+// parts of each that are lost at worst.
+const DAMAGED_TURN_LOSS = 0.5;
+const DAMAGED_RESPONSE_LOSS = 0.8;
 export const GRAVITY = 25;
 const LANDING_BOUNCE = 0.25;
 const MIN_BOUNCE_SPEED = 6;
@@ -168,7 +172,7 @@ export function collide(a: Car, b: Car) {
 
 /**
  * Advance one car by one tick, in place. Boost multiplies engine power, and so
- * top speed too.
+ * top speed too. Damage, from 0 to 1, makes it hard to steer.
  */
 export function stepCar(
   car: Car,
@@ -176,10 +180,11 @@ export function stepCar(
   oiled = false,
   boost = 1,
   walls = ALL_WALLS,
+  damage = 0,
 ) {
   if (!isAirborne(car) && !isDrivable(car.x, car.z)) tipOverEdge(car);
   else if (isAirborne(car)) fly(car);
-  else drive(car, input, oiled, boost);
+  else drive(car, input, oiled, boost, damage);
 
   car.heading += car.yawRate * DT;
   car.x += car.vx * DT;
@@ -187,7 +192,13 @@ export function stepCar(
   hitWalls(car, walls);
 }
 
-function drive(car: Car, input: Input, oiled: boolean, boost: number) {
+function drive(
+  car: Car,
+  input: Input,
+  oiled: boolean,
+  boost: number,
+  damage: number,
+) {
   const fx = Math.sin(car.heading);
   const fz = Math.cos(car.heading);
   // Split velocity into forward and sideways (left) parts.
@@ -214,8 +225,11 @@ function drive(car: Car, input: Input, oiled: boolean, boost: number) {
   const authority = Math.min(1, Math.hypot(forward, side) / 8) *
     (forward < 0 && throttle < 0 ? -1 : 1);
   const wanted = steer * authority *
-    (handbrake ? HANDBRAKE_TURN_RATE : TURN_RATE);
-  const response = oiled ? OILED_TURN_RESPONSE : TURN_RESPONSE;
+    (handbrake ? HANDBRAKE_TURN_RATE : TURN_RATE) *
+    (1 - DAMAGED_TURN_LOSS * damage);
+  const response = oiled
+    ? OILED_TURN_RESPONSE
+    : TURN_RESPONSE * (1 - DAMAGED_RESPONSE_LOSS * damage);
   car.yawRate += (wanted - car.yawRate) * (1 - Math.exp(-response * DT));
 }
 

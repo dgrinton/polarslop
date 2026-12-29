@@ -24,6 +24,7 @@ import {
   isAlive,
   MAX_BEHIND,
   MAX_HEALTH,
+  MIN_HEALTH,
 } from "../shared/world.ts";
 import {
   ALL_WALLS,
@@ -106,23 +107,40 @@ Deno.test("a mortar shell throws and damages the car ahead, not the shooter", ()
   assertEquals(booms().length, 0);
 });
 
-Deno.test("direct hits wreck a car, which then can't drive or shoot", () => {
+Deno.test("no number of hits knocks a car out, and it can still shoot", () => {
   const { game, shooter, target } = duel();
-  for (let hit = 1; target.health > 0; hit++) {
-    assert(hit < 10, `${target.health} left after ${hit - 1} hits`);
+  for (let hit = 1; hit <= 10; hit++) {
     Object.assign(target.car, { x: -TURN_RADIUS, z: 0, y: 0, vx: 0, vz: 0 });
     Object.assign(target.car, { vy: 0, heading: 0, yawRate: 0 });
     arm(shooter, "mortar");
-    const before = target.health;
     press(game, shooter, fire);
     game.tick();
     press(game, shooter, IDLE);
-    until(game, () => target.health < before);
+    until(game, () => game.world.shells.length === 0);
+    assert(target.health < MAX_HEALTH && isAlive(target));
   }
-  assertEquals(target.health, 0);
-  press(game, target, { ...fire, throttle: 1 });
+  assertEquals(target.health, MIN_HEALTH);
+  arm(target, "mortar");
+  press(game, target, fire);
   game.tick();
-  assertEquals(game.world.shells.length, 0);
+  assertEquals(game.world.shells.length, 1);
+});
+
+Deno.test("the more damaged a car is, the less it steers", () => {
+  const turned = [MAX_HEALTH, MAX_HEALTH / 2, MIN_HEALTH].map((health) => {
+    // Left compared to right, which cancels out the wobble.
+    const [left, right] = [1, -1].map((steer) => {
+      const { game, shooter } = duel();
+      shooter.health = health;
+      shooter.car.vz = 20;
+      press(game, shooter, { ...IDLE, throttle: 1, steer });
+      run(game, 20);
+      return shooter.car.heading;
+    });
+    return left - right;
+  });
+  assert(turned[0] > turned[1] && turned[1] > turned[2], turned.join());
+  assert(turned[2] > 0 && turned[2] < turned[0] / 2, turned.join());
 });
 
 Deno.test("holding fire shoots at the reload rate", () => {

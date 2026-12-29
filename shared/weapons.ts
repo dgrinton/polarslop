@@ -14,6 +14,7 @@ import { isOverRoad, MAX_PLAYERS, WALL_HEIGHT, wallAlong } from "./track.ts";
 import {
   type Effect,
   isAlive,
+  MIN_HEALTH,
   type Mine,
   type Racer,
   type Shell,
@@ -122,8 +123,10 @@ export function nextShotId(racer: Racer) {
   return racer.shots++ * MAX_PLAYERS + racer.id;
 }
 
+/** Never knocks anyone out by itself. */
 function hurt(racer: Racer, damage: number) {
-  racer.health = Math.max(0, racer.health - damage);
+  if (racer.health <= MIN_HEALTH) return;
+  racer.health = Math.max(MIN_HEALTH, racer.health - damage);
 }
 
 /** Cars other than the shooter that can be hit, at about the same height. */

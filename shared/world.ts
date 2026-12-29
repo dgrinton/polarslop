@@ -15,6 +15,11 @@ import {
 } from "./weapons.ts";
 
 export const MAX_HEALTH = 100;
+/**
+ * Weapons can't take a car below this: they only make it hard to steer. Zero
+ * is for cars that are out for some other reason.
+ */
+export const MIN_HEALTH = 1;
 /** Rounds start with a count of 3, 2, 1, each shown for half a second. */
 export const COUNT_TICKS = 30;
 export const COUNTDOWN_TICKS = 3 * COUNT_TICKS;
@@ -39,6 +44,7 @@ export interface Racer {
   id: number;
   car: Car;
   input: Input;
+  /** The lower, the harder it is to steer. 0 when out of the round. */
   health: number;
   weapon: Weapon | null;
   ammo: number;
@@ -134,7 +140,7 @@ export interface World<R extends Racer = Racer> {
   locked: number;
 }
 
-/** Still in the round: neither wrecked nor over the edge. */
+/** Still in the round: neither left behind nor over the edge. */
 export function isAlive({ car, health }: Racer) {
   return health > 0 && !isOut(car);
 }
@@ -184,7 +190,8 @@ export function stepWorld(world: World): Effect[] {
     const power = 1 + CATCH_UP_BOOST * Math.min(1, behind[i] / MAX_BEHIND) +
       (r.boost > 0 ? BOOST_POWER : 0);
     if (r.boost > 0) r.boost--;
-    stepCar(r.car, input, r.oiled > 0, power, world.walls);
+    const damage = 1 - r.health / MAX_HEALTH;
+    stepCar(r.car, input, r.oiled > 0, power, world.walls, damage);
     if (r.reload > 0) r.reload--;
     else if (input.fire) fireWeapon(world, r, effects);
   }
