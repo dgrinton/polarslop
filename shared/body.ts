@@ -74,6 +74,11 @@ const PUSH_OUT = 0.2;
 /** Anything deeper than this has gone past the edge, and is under the road. */
 const MAX_DEPTH = 0.8;
 
+/**
+ * In radians per second. Any faster, and a corner that catches the ground
+ * throws the car sky-high.
+ */
+const MAX_SPIN = 10;
 /** Bodywork moving slower than this, all told, comes to rest. */
 const REST_SPEED = 0.25;
 
@@ -214,6 +219,8 @@ function step(body: Body, dt: number, ground: Ground | null) {
   const centre: Vec = [body.x, body.y + CENTRE_HEIGHT, body.z];
   let velocity: Vec = [body.vx, body.vy, body.vz];
   let spin = spinOf(body);
+  const tooFast = Math.hypot(...spin) / MAX_SPIN;
+  if (tooFast > 1) spin = plus([0, 0, 0], spin, 1 / tooFast);
   const velocityAt = (at: Vec) => plus(velocity, cross(spin, at));
   const push = (at: Vec, impulse: Vec) => {
     velocity = plus(velocity, impulse);

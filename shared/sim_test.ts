@@ -190,6 +190,18 @@ Deno.test("blasts leave some cars upside down, and all of them at rest", () => {
   assert(flipped > 5 && upright > 5, `${flipped} flipped, ${upright} not`);
 });
 
+Deno.test("however hard a car is spun, it isn't thrown far", () => {
+  for (const spin of [{ rollRate: 60 }, { pitchRate: 60 }, { yawRate: 60 }]) {
+    const car = { ...spawnCar(), ...spin };
+    let apex = 0;
+    for (let i = 0; i < 300; i++) {
+      roll(car, 1);
+      apex = Math.max(apex, car.y);
+    }
+    assert(apex < 6, `${JSON.stringify(spin)}: ${apex} m`);
+  }
+});
+
 Deno.test("a car on its roof slides to a stop, and can't be driven", () => {
   const car = spawnCar();
   Object.assign(car, { roll: Math.PI, vz: 20 });
