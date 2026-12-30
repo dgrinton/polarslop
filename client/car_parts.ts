@@ -29,6 +29,7 @@ const HELMET = 0xf2f4f6;
 const PLAIN = 0xffffff;
 
 export const WHEEL_RADIUS = 0.38;
+export const SPOKES = 5;
 export const WHEEL_WIDTH = 0.35;
 export const WHEEL_X = 0.85;
 export const WHEEL_Z = 1.1;
@@ -503,11 +504,11 @@ function wheelShape() {
   ].map(([r, y]) => new THREE.Vector2(r, y));
   // From spinning about y to spinning about x, with +y becoming +x.
   const lay = (g: THREE.BufferGeometry) => g.rotateZ(-Math.PI / 2);
-  const spokes = [0, 1, 2, 3, 4].flatMap((i) =>
+  const spokes = Array.from({ length: SPOKES }, (_, i) => i).flatMap((i) =>
     [-0.16, 0.16].map((apart) =>
       part(
         new THREE.BoxGeometry(0.05, 0.25, 0.05).translate(0, 0.14, 0)
-          .rotateX(i * Math.PI * 2 / 5 + apart),
+          .rotateX(i * Math.PI * 2 / SPOKES + apart),
         RIM,
         [half - 0.04, 0, 0],
       )
