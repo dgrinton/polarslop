@@ -247,11 +247,23 @@ export class Synth {
   }
 
   explosion(place: Place) {
-    // The crack, the blast, the thump in your chest, and the rumble after it.
-    this.#hiss(place, 2.4, 0.07, "highpass", [1200, 700]);
-    this.#hiss(place, 2.6, 0.9, "lowpass", [3800 * vary(0.2), 130]);
-    this.#tone(place, 2, 0.9, "sine", [115 * vary(0.1), 27]);
-    this.#hiss(place, 1.7, 2.6, "lowpass", [320, 55], { attack: 0.12 });
+    // The crack and the blast.
+    this.#hiss(place, 1.9, 0.07, "highpass", [1000, 600]);
+    this.#hiss(place, 2.6, 1, "lowpass", [2800 * vary(0.2), 100]);
+    // The thump in your chest. Any longer, and the note sounds like a drum.
+    this.#tone(place, 1.6, 0.16, "sine", [120 * vary(0.15), 30]);
+    // So the boom is noise too, in uneven waves. Little of it is this low, which
+    // is why it's turned up so much.
+    this.#hiss(place, 20, 1.2, "lowpass", [130 * vary(0.15), 50], { q: 0.5 });
+    for (let i = 0; i < 3; i++) {
+      this.#hiss(place, 14 * vary(0.4), 0.8, "lowpass", [120 * vary(0.3), 48], {
+        delay: 0.12 + i * 0.17 * vary(0.4),
+        attack: 0.05,
+        q: 0.5,
+      });
+    }
+    // And the rumble after it.
+    this.#hiss(place, 6, 2.9, "lowpass", [240, 50], { attack: 0.12, q: 0.5 });
     // Bits raining down.
     for (let i = 0; i < 9; i++) {
       const delay = 0.35 + Math.random() * 1.3;
