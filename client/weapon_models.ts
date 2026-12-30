@@ -1,7 +1,13 @@
-/** Simple models that sit on a car's roof to show what it's carrying. */
+/**
+ * Simple models that sit on a car's roof to show what it's carrying. MOUTHS in
+ * weapons.ts has to match where things come out of them.
+ */
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { MINE_RADIUS, type Weapon } from "../shared/weapons.ts";
+
+/** Where they sit on a car, from the ground under its middle. */
+export const MOUNT = { y: 1.3, z: -0.3 };
 
 const DARK = 0x2c3038;
 const STEEL = 0x8d96a3;
@@ -50,8 +56,8 @@ function machinegun() {
 
 function flamethrower() {
   return [
-    tube(0.24, 1.1, 0xd8402c, [-0.28, 0.26, 0.2]),
-    tube(0.24, 1.1, 0xd8402c, [0.28, 0.26, 0.2]),
+    tube(0.24, 1.1, 0xd8402c, [-0.28, 0.26, 0]),
+    tube(0.24, 1.1, 0xd8402c, [0.28, 0.26, 0]),
     tube(0.1, 1.3, DARK, [0, 0.3, -0.9]),
     tube(0.17, 0.25, 0xffa030, [0, 0.3, -1.55]),
   ];

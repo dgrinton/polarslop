@@ -12,7 +12,7 @@ import {
   stepCar,
   topple,
 } from "./sim.ts";
-import { axesOf, CENTRE_HEIGHT, type Orientation } from "./body.ts";
+import { type Orientation, spotOn } from "./body.ts";
 import {
   isOverRoad,
   MAX_PLAYERS,
@@ -51,15 +51,27 @@ const PROJECTILE_RADIUS = 0.3;
 export const MUZZLE_HEIGHT = 0.7;
 const MUZZLE_OFFSET = 2.2;
 
+/**
+ * Where things come out of the weapons on a car's roof, for spotOn. These have
+ * to match weapon_models.ts.
+ */
+export const MOUTHS = {
+  mortar: { y: 2.34, z: 0.34 },
+  machinegun: { y: 1.64, z: 1.45 },
+  flamethrower: { y: 1.6, z: -1.98 },
+  shotgun: { y: 1.6, z: -0.3 },
+};
+
 const SHELL_SPEED = 28; // forwards, on top of the car's own forward speed
-const SHELL_LOB = 14; // upwards; with the above, lands about 34 m ahead
-const SHELL_START_HEIGHT = 1.2;
+const SHELL_LOB = 13.2; // upwards; with the above, lands about 34 m ahead
+/** They start at least this high, even from a car on its roof. */
+const SHELL_MIN_HEIGHT = 1.2;
 /** Seconds until a shell comes down to the road, however far it goes. */
 const SHELL_FLIGHT =
-  (SHELL_LOB + Math.sqrt(SHELL_LOB ** 2 + 2 * GRAVITY * SHELL_START_HEIGHT)) /
+  (SHELL_LOB + Math.sqrt(SHELL_LOB ** 2 + 2 * GRAVITY * MOUTHS.mortar.y)) /
   GRAVITY;
 /** Where a mortar lands without a target, if the car keeps its speed. */
-export const MORTAR_DISTANCE = SHELL_SPEED * SHELL_FLIGHT;
+export const MORTAR_DISTANCE = SHELL_SPEED * SHELL_FLIGHT + MOUTHS.mortar.z;
 /** It aims by itself at cars this far away, and this far to either side. */
 export const MORTAR_MIN_RANGE = 8;
 export const MORTAR_MAX_RANGE = 55;
@@ -167,23 +179,13 @@ function isWallBetween(
     wallAlong(walls, a.x, a.z, b.x - a.x, b.z - a.z) <= 1;
 }
 
-/** The ends of a machinegun's barrels, from the centre of the car it's on. */
-const BARRELS_UP = 1.04;
-const BARRELS_FORWARD = 1.45;
-
 /**
  * Where a machinegun's shots should be drawn from. They really fly level, from
  * the middle of the car at MUZZLE_HEIGHT.
  */
-export function barrelsOf(
+export const barrelsOf = (
   car: Pick<Car, "x" | "y" | "z"> & Orientation,
-) {
-  const [, up, front] = axesOf(car);
-  const [x, y, z] = [0, 1, 2].map((i) =>
-    up[i] * BARRELS_UP + front[i] * BARRELS_FORWARD
-  );
-  return { x: car.x + x, y: car.y + CENTRE_HEIGHT + y, z: car.z + z };
-}
+) => spotOn(car, MOUTHS.machinegun);
 
 /** Where a straight shot from a car ends up, and what it hits, if anything. */
 export function castRay(
@@ -338,8 +340,15 @@ function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
       break;
     }
   }
-  const { x, y, z, heading } = car;
-  effects.push({ kind: "shotgun", id: nextShotId(racer), x, y, z, heading });
+  const { heading, pitch, roll } = car;
+  effects.push({
+    kind: "shotgun",
+    id: nextShotId(racer),
+    ...spotOn(car, MOUTHS.shotgun),
+    heading,
+    pitch,
+    roll,
+  });
 }
 
 /** A place on the ground behind a car, and to one side of its path. */
@@ -479,14 +488,19 @@ function whenShellLands(
 }
 
 /** How fast a shell goes to land on its target, or else straight ahead. */
-function shellVelocity(world: World, racer: Racer) {
+/** For a shell that starts here. */
+function shellVelocity(
+  world: World,
+  racer: Racer,
+  from: { x: number; z: number },
+) {
   const { car } = racer;
   const target = aimMortar(world, racer);
   if (target) {
     const { x, z } = whenShellLands(world, target);
     return {
-      vx: (x - car.x) / SHELL_FLIGHT,
-      vz: (z - car.z) / SHELL_FLIGHT,
+      vx: (x - from.x) / SHELL_FLIGHT,
+      vz: (z - from.z) / SHELL_FLIGHT,
     };
   }
   const fx = Math.sin(car.heading);
@@ -497,14 +511,15 @@ function shellVelocity(world: World, racer: Racer) {
 
 function fireMortar(world: World, racer: Racer) {
   const { car } = racer;
+  const { x, y, z } = spotOn(car, MOUTHS.mortar);
   world.shells.push({
     id: nextShotId(racer),
     owner: racer.id,
-    x: car.x,
-    y: car.y + SHELL_START_HEIGHT,
-    z: car.z,
+    x,
+    y: Math.max(y, car.y + SHELL_MIN_HEIGHT),
+    z,
     vy: SHELL_LOB,
-    ...shellVelocity(world, racer),
+    ...shellVelocity(world, racer, { x, z }),
   });
 }
 

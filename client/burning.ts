@@ -3,7 +3,12 @@
 import * as THREE from "three";
 import { isAirborne } from "../shared/sim.ts";
 import { isOverRoad } from "../shared/track.ts";
-import { FLAME_RANGE, isFlaming, SLICK_RADIUS } from "../shared/weapons.ts";
+import {
+  FLAME_RANGE,
+  isFlaming,
+  MOUTHS,
+  SLICK_RADIUS,
+} from "../shared/weapons.ts";
 import { fire, Pacer, smoke, spread } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
 
@@ -19,7 +24,8 @@ const SMOKE_RATE = 2.5;
 const OIL_FIRE_RATE = 45;
 const OIL_SMOKE_RATE = 12;
 /** Where the flame meets the ground, behind the middle of the car. */
-const NEAREST = 3;
+const NEAREST = 5;
+const FARTHEST = FLAME_RANGE - MOUTHS.flamethrower.z;
 
 const YELLOW = new THREE.Color(0xffc830);
 const RED = new THREE.Color(0xff4208);
@@ -66,7 +72,7 @@ export function emitBurning(
     if (!isFlaming(game!.world, r) || isAirborne(r.car)) continue;
     const pose = game!.pose(r.id, alpha);
     for (let due = pacer.due(r.id, SPOT_RATE * dt); due > 0; due--) {
-      const behind = NEAREST + Math.random() * (FLAME_RANGE - NEAREST);
+      const behind = NEAREST + Math.random() * (FARTHEST - NEAREST);
       const x = pose.x - Math.sin(pose.heading) * behind + spread(behind / 4);
       const z = pose.z - Math.cos(pose.heading) * behind + spread(behind / 4);
       if (isOverRoad(x, z)) spots.push({ x, z, age: 0 });

@@ -143,7 +143,7 @@ export type Effect =
   & (
     | { kind: "boom" }
     | { kind: "bullet"; toX: number; toY: number; toZ: number }
-    | { kind: "shotgun"; heading: number }
+    | { kind: "shotgun"; heading: number; pitch: number; roll: number }
   );
 
 /** R lets the server attach its own data to each racer. */

@@ -5,7 +5,7 @@ import { carColor } from "./colors.ts";
 import type { Pose } from "./prediction.ts";
 import { createCarModel, PIVOT } from "./car_model.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
-import { createWeaponModel } from "./weapon_models.ts";
+import { createWeaponModel, MOUNT } from "./weapon_models.ts";
 import {
   ALL_WALLS,
   ARCH_HEIGHT,
@@ -430,8 +430,6 @@ export function placeStartLine(start: number) {
 }
 placeStartLine(STARTS[0]);
 
-const ROOF = 1.3;
-
 export type CarView = ReturnType<typeof createCarView>;
 
 export function createCarView(id: number) {
@@ -448,7 +446,7 @@ export function createCarView(id: number) {
     if (weaponModel) root.remove(weaponModel);
     weaponModel = next && createWeaponModel(next);
     if (!weaponModel) return;
-    weaponModel.position.set(0, ROOF - PIVOT, -0.3);
+    weaponModel.position.set(0, MOUNT.y - PIVOT, MOUNT.z);
     root.add(weaponModel);
   }
 

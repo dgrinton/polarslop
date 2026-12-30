@@ -206,7 +206,7 @@ function trimGeometry() {
     box([0.04, 0.2, 0.38], CARBON, [way * 0.87, 1.2, -1.62]), // wing ends
     box([0.06, 0.32, 0.12], CARBON, [way * 0.5, 1.07, -1.6]), // wing stands
     box([0.24, 0.16, 0.06], BLACK, [way * 0.56, 0.5, 1.69]), // brake ducts
-    box([0.22, 0.02, 0.3], BLACK, [way * 0.5, 0.885, 1.02]), // bonnet vents
+    box([0.22, 0.02, 0.3], BLACK, [way * 0.5, 0.885, 1.02]),
   ]);
   const fins = [-0.3, -0.1, 0.1, 0.3].map((x) =>
     box([0.03, 0.14, 0.32], CARBON, [x, 0.35, -1.62])

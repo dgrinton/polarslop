@@ -1,7 +1,7 @@
 /** Drawing for weapons, pickups and explosions. */
 // @ts-types="@types/three"
 import * as THREE from "three";
-import { axesOf } from "../shared/body.ts";
+import { spotOn } from "../shared/body.ts";
 import { isAirborne } from "../shared/sim.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
 import {
@@ -12,6 +12,7 @@ import {
   FLAME_RANGE,
   isFlaming,
   MORTAR_DISTANCE,
+  MOUTHS,
   SHOTGUN_RANGE,
   SLICK_RADIUS,
 } from "../shared/weapons.ts";
@@ -25,12 +26,15 @@ import {
 } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
 import { carColor } from "./colors.ts";
-import { EXHAUSTS, PIVOT } from "./car_model.ts";
+import { EXHAUSTS } from "./car_model.ts";
 import { NOT_REFLECTED, scene } from "./scene.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 
 const MUZZLE_HEIGHT = 0.7;
-const NOSE = 1.8;
+/** Flamethrowers point down a little: this is where the far end gets to. */
+const FLAME_END_HEIGHT = 0.2;
+/** How steeply shotguns fire down at the cars around them, in radians. */
+const SHOTGUN_DIP = 0.16;
 /** Length of the flame from each exhaust of a car that's getting a boost. */
 const BOOST_FLAME = 0.7;
 
@@ -283,14 +287,6 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
     const { id, weapon, car } = racer;
     const pose = game!.pose(id, alpha);
     const { x, y, z, heading } = pose;
-    const beam = (offset: number, length: number, way = heading): Beam => ({
-      id,
-      x: x + Math.sin(way) * offset,
-      y: y + MUZZLE_HEIGHT,
-      z: z + Math.cos(way) * offset,
-      heading: way,
-      length,
-    });
     if (
       weapon === "machinegun" && isAlive(racer) && !isAirborne(car)
     ) {
@@ -310,22 +306,24 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
       };
       mortarAims.push({ id, x: at.x, y: Math.max(0, at.y), z: at.z });
     }
-    if (isFlaming(game!.world, racer)) flames.push(beam(-NOSE, FLAME_RANGE));
+    if (isFlaming(game!.world, racer)) {
+      const from = spotOn(pose, MOUTHS.flamethrower);
+      const to = spotOn(pose, {
+        y: FLAME_END_HEIGHT,
+        z: MOUTHS.flamethrower.z - FLAME_RANGE,
+      });
+      // Flames are drawn backwards.
+      flames.push({ id, ...towards(to, from), ...from });
+    }
     if (racer.boost > 0) {
-      const [left, up, front] = axesOf(pose);
-      EXHAUSTS.forEach((end, side) => {
-        const from = (axis: 0 | 1 | 2) =>
-          left[axis] * end.x + up[axis] * (end.y - PIVOT) +
-          front[axis] * end.z;
+      EXHAUSTS.forEach((end, side) =>
         boosts.push({
           ...pose,
+          ...spotOn(pose, end),
           id: id * EXHAUSTS.length + side,
-          x: x + from(0),
-          y: y + PIVOT + from(1),
-          z: z + from(2),
           length: BOOST_FLAME,
-        });
-      });
+        })
+      );
     }
   }
   updateLasers(lasers);
@@ -410,11 +408,11 @@ export function showEffect(effect: Effect) {
     const blast = new THREE.Group();
     for (let quarter = 0; quarter < 4; quarter++) {
       const spread = new THREE.Mesh(spreadGeometry, material);
-      spread.rotation.y = quarter * Math.PI / 2;
+      spread.rotation.set(SHOTGUN_DIP, quarter * Math.PI / 2, 0, "YXZ");
       blast.add(spread);
     }
-    blast.position.set(x, y + MUZZLE_HEIGHT, z);
-    blast.rotation.y = effect.heading;
+    blast.position.set(x, y, z);
+    blast.rotation.set(effect.pitch, effect.heading, effect.roll, "YXZ");
     play(blast, material, 0.25, (t) => {
       blast.scale.setScalar(0.4 + 0.6 * Math.min(1, t * 3));
       material.opacity = 0.8 * (1 - t);

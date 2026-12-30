@@ -130,6 +130,23 @@ export function axesOf({ heading, pitch, roll }: Orientation): [Vec, Vec, Vec] {
   ]];
 }
 
+/**
+ * Where a spot on a car is in the world, however the car is tilted. It's given
+ * in metres to the left, up and forwards, from the ground under the middle of
+ * a car that's standing still.
+ */
+export function spotOn(
+  car: { x: number; y: number; z: number } & Orientation,
+  spot: { x?: number; y: number; z: number },
+) {
+  const [left, up, front] = axesOf(car);
+  const [x, y, z] = [0, 1, 2].map((i) =>
+    left[i] * (spot.x ?? 0) + up[i] * (spot.y - CENTRE_HEIGHT) +
+    front[i] * spot.z
+  );
+  return { x: car.x + x, y: car.y + CENTRE_HEIGHT + y, z: car.z + z };
+}
+
 /** 1 when level, 0 on its side, and -1 upside down. */
 export const uprightness = ({ pitch, roll }: Orientation) =>
   Math.cos(pitch) * Math.cos(roll);
