@@ -9,6 +9,7 @@ import {
   GRAVITY,
   hasFallen,
   isAirborne,
+  stepCar,
   topple,
 } from "./sim.ts";
 import { axesOf, CENTRE_HEIGHT, type Orientation } from "./body.ts";
@@ -23,6 +24,7 @@ import {
 import {
   type Effect,
   isAlive,
+  MAX_HEALTH,
   MIN_HEALTH,
   type Mine,
   type Racer,
@@ -52,6 +54,16 @@ const MUZZLE_OFFSET = 2.2;
 const SHELL_SPEED = 28; // forwards, on top of the car's own forward speed
 const SHELL_LOB = 14; // upwards; with the above, lands about 34 m ahead
 const SHELL_START_HEIGHT = 1.2;
+/** Seconds until a shell comes down to the road, however far it goes. */
+const SHELL_FLIGHT =
+  (SHELL_LOB + Math.sqrt(SHELL_LOB ** 2 + 2 * GRAVITY * SHELL_START_HEIGHT)) /
+  GRAVITY;
+/** Where a mortar lands without a target, if the car keeps its speed. */
+export const MORTAR_DISTANCE = SHELL_SPEED * SHELL_FLIGHT;
+/** It aims by itself at cars this far away, and this far to either side. */
+export const MORTAR_MIN_RANGE = 8;
+export const MORTAR_MAX_RANGE = 55;
+const MORTAR_AIM = 20 * Math.PI / 180;
 const BLAST_DAMAGE = 200; // at the centre
 
 export const GUN_RANGE = 70; // also the length of the laser sight
@@ -435,20 +447,64 @@ export function stepSlicks(world: World) {
   }
 }
 
-function fireMortar(world: World, racer: Racer) {
+/** The car a mortar would be fired at: the one nearest to straight ahead. */
+export function aimMortar(world: World, shooter: Racer) {
+  const { x, z, heading } = shooter.car;
+  let best: Racer | null = null;
+  let least = MORTAR_AIM;
+  for (const r of world.racers) {
+    if (r === shooter || !isAlive(r) || hasFallen(r.car)) continue;
+    const dx = r.car.x - x;
+    const dz = r.car.z - z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < MORTAR_MIN_RANGE || distance > MORTAR_MAX_RANGE) continue;
+    const turn = Math.atan2(dx, dz) - heading;
+    const error = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+    if (error < least) [best, least] = [r, error];
+  }
+  return best;
+}
+
+/** Where a car will be when a shell lands, if its driver changes nothing. */
+function whenShellLands(
+  { walls }: World,
+  { car, input, oiled, health }: Racer,
+) {
+  const later = { ...car };
+  const damage = 1 - health / MAX_HEALTH;
+  for (let t = 0; t < SHELL_FLIGHT / DT; t++) {
+    stepCar(later, input, oiled > t, 1, walls, damage);
+  }
+  return later;
+}
+
+/** How fast a shell goes to land on its target, or else straight ahead. */
+function shellVelocity(world: World, racer: Racer) {
   const { car } = racer;
+  const target = aimMortar(world, racer);
+  if (target) {
+    const { x, z } = whenShellLands(world, target);
+    return {
+      vx: (x - car.x) / SHELL_FLIGHT,
+      vz: (z - car.z) / SHELL_FLIGHT,
+    };
+  }
   const fx = Math.sin(car.heading);
   const fz = Math.cos(car.heading);
   const speed = SHELL_SPEED + Math.max(0, car.vx * fx + car.vz * fz);
+  return { vx: fx * speed, vz: fz * speed };
+}
+
+function fireMortar(world: World, racer: Racer) {
+  const { car } = racer;
   world.shells.push({
     id: nextShotId(racer),
     owner: racer.id,
     x: car.x,
     y: car.y + SHELL_START_HEIGHT,
     z: car.z,
-    vx: fx * speed,
     vy: SHELL_LOB,
-    vz: fz * speed,
+    ...shellVelocity(world, racer),
   });
 }
 

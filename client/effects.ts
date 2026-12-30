@@ -3,12 +3,15 @@
 import * as THREE from "three";
 import { axesOf } from "../shared/body.ts";
 import { isAirborne } from "../shared/sim.ts";
+import { MAX_PLAYERS } from "../shared/track.ts";
 import {
   aimGun,
+  aimMortar,
   barrelsOf,
   castRay,
   FLAME_RANGE,
   isFlaming,
+  MORTAR_DISTANCE,
   SHOTGUN_RANGE,
   SLICK_RADIUS,
 } from "../shared/weapons.ts";
@@ -227,6 +230,24 @@ const updateLasers = objectPerItem<Beam>(
   },
 );
 
+/** Round a mortar's target, in the colour of the car that's aiming. */
+const aimGeometry = new THREE.RingGeometry(2.3, 2.8, 32).rotateX(-Math.PI / 2);
+const aimMaterials = Array.from(
+  { length: MAX_PLAYERS },
+  () => glow(0xffffff, 0.85),
+);
+
+const updateMortarAims = objectPerItem<
+  { id: number; x: number; y: number; z: number }
+>(
+  () => new THREE.Mesh(aimGeometry),
+  (object, { id, x, y, z }) => {
+    aimMaterials[id].color.set(CAR_COLORS[id]);
+    (object as THREE.Mesh).material = aimMaterials[id];
+    object.position.set(x, y + 0.08, z);
+  },
+);
+
 // The tip is at the origin, widening towards -z.
 const flameGeometry = new THREE.ConeGeometry(0.32, 1, 14, 1, true)
   .rotateX(Math.PI / 2).translate(0, 0, -0.5);
@@ -255,6 +276,7 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
   const lasers: Beam[] = [];
   const flames: Beam[] = [];
   const boosts: Beam[] = [];
+  const mortarAims: { id: number; x: number; y: number; z: number }[] = [];
   for (const racer of game?.racers ?? []) {
     const { id, weapon, car } = racer;
     const pose = game!.pose(id, alpha);
@@ -277,6 +299,15 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
       const to = { x: hit.x, y: y + MUZZLE_HEIGHT, z: hit.z };
       lasers.push({ id, ...from, ...towards(from, to) });
     }
+    if (weapon === "mortar" && isAlive(racer)) {
+      const target = aimMortar(game!.world, racer);
+      const at = target ? game!.pose(target.id, alpha) : {
+        x: x + Math.sin(heading) * MORTAR_DISTANCE,
+        y: 0,
+        z: z + Math.cos(heading) * MORTAR_DISTANCE,
+      };
+      mortarAims.push({ id, x: at.x, y: Math.max(0, at.y), z: at.z });
+    }
     if (isFlaming(game!.world, racer)) flames.push(beam(-NOSE, FLAME_RANGE));
     if (racer.boost > 0) {
       const [left, up, front] = axesOf(pose);
@@ -296,6 +327,7 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
     }
   }
   updateLasers(lasers);
+  updateMortarAims(mortarAims);
   updateFlames(flames);
   updateBoosts(boosts);
 }

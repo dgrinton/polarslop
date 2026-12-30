@@ -13,6 +13,9 @@ import {
   castRay,
   giveWeapon,
   GUN_RANGE,
+  MORTAR_DISTANCE,
+  MORTAR_MAX_RANGE,
+  MORTAR_MIN_RANGE,
   type Weapon,
   WEAPONS,
 } from "../shared/weapons.ts";
@@ -143,7 +146,7 @@ Deno.test("holding fire shoots at the reload rate", () => {
 
 Deno.test("shells fly over nearby cars and explode where they land", () => {
   const { game, shooter, target } = duel();
-  target.car.z = shooter.car.z + 14;
+  target.car.z = shooter.car.z + MORTAR_MIN_RANGE - 0.5;
   press(game, shooter, fire);
   game.tick();
   let apex = 0;
@@ -154,8 +157,26 @@ Deno.test("shells fly over nearby cars and explode where they land", () => {
     return game.world.shells.length === 0;
   });
   assert(apex > 4);
-  assertAlmostEquals(last.z - shooter.car.z, 33, 2);
+  assertAlmostEquals(last.z - shooter.car.z, MORTAR_DISTANCE, 2);
   assertEquals(target.health, MAX_HEALTH);
+});
+
+Deno.test("a mortar hits moving cars at any distance it can aim", () => {
+  for (const distance of [MORTAR_MIN_RANGE + 1, 30, MORTAR_MAX_RANGE - 1]) {
+    for (const speed of [0, TOP_SPEED / 2]) {
+      const { game, shooter, target } = duel();
+      shooter.car.z = -120;
+      shooter.car.vz = TOP_SPEED / 2;
+      // Off to one side, though the shooter is pointing straight ahead.
+      target.car.x += 2;
+      target.car.z = shooter.car.z + distance;
+      target.car.vz = speed;
+      press(game, shooter, fire);
+      game.tick();
+      until(game, () => game.world.shells.length === 0);
+      assert(target.health < MAX_HEALTH, `${distance} m at ${speed} m/s`);
+    }
+  }
 });
 
 Deno.test("shells hit walls when low, and clear them when high", () => {
