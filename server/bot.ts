@@ -65,6 +65,19 @@ const TURNING_ERROR = 0.6;
 /** Swing round with the handbrake when this far off course at speed. */
 const HANDBRAKE_ERROR = 0.25;
 const HANDBRAKE_SPEED = 8;
+/**
+ * Off the screen, bots drive as people do when they can't see their car: they
+ * stray up to this many metres to either side of where they mean to go...
+ */
+const STRAY = 3;
+/** ...start drifts up to this many metres too early or late... */
+const MISJUDGE = 4;
+/** ...and hold back a little. */
+const UNSURE_THROTTLE = 0.95;
+/** They change their mind about where they are this often. */
+const STRAY_TICKS = 45;
+/** How quickly they move over, per second. */
+const STRAY_SPEED = 3;
 const STUCK_SPEED = 1;
 const STUCK_TICKS = 60;
 const REVERSE_TICKS = 45;
@@ -133,6 +146,8 @@ export class Bot {
   #holding = 0;
   /** While drifting: which end of the track it's at, and for how long. */
   #drift: { end: number; ticks: number; isTurning: boolean } | null = null;
+  /** How wrong it is about where it is, from -1 to 1, and heading for. */
+  #stray = { now: 0, next: 0, ticks: 0 };
   /** Only while knocked out. */
   #aim:
     | { rest: number; target: number | null; angle: number; far: number }
@@ -158,6 +173,9 @@ export class Bot {
     this.#startAt = null;
     if (racer.blind > BLIND_FADE_TICKS) return { ...IDLE };
     const { car } = racer;
+    const isSeen = fromLeader(world, racer) <= MAX_IN_VIEW;
+    this.#lose(isSeen);
+    const full = isSeen ? 1 : UNSURE_THROTTLE;
     const speed = Math.hypot(car.vx, car.vz);
     const progress = progressAt(car.x, car.z);
     // Flashbangs blind whoever fires them too, which is no way to take a turn.
@@ -173,7 +191,9 @@ export class Bot {
     const turning = Math.abs(error) > TURNING_ERROR;
 
     const drift = this.#slide(racer, progress, speed);
-    if (drift) return { ...drift, fire };
+    if (drift) {
+      return { ...drift, throttle: Math.min(full, drift.throttle), fire };
+    }
 
     this.#stuck = speed < STUCK_SPEED ? this.#stuck + 1 : 0;
     const noRoom = !isOverRoad(
@@ -206,8 +226,12 @@ export class Bot {
       : Infinity;
     return {
       // Forward speed, so that rolling backwards calls for more throttle.
-      throttle: clamp(
-        limit - car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading),
+      throttle: Math.min(
+        full,
+        clamp(
+          limit - car.vx * Math.sin(car.heading) -
+            car.vz * Math.cos(car.heading),
+        ),
       ),
       steer: clamp(error * 3),
       handbrake: turning || braking ||
@@ -217,9 +241,22 @@ export class Bot {
     };
   }
 
+  /** Off the screen, it's not sure where it is. Back on, it soon finds out. */
+  #lose(isSeen: boolean) {
+    const stray = this.#stray;
+    if (isSeen) stray.next = stray.ticks = 0;
+    else if (stray.ticks-- <= 0) {
+      stray.next = this.random() * 2 - 1;
+      stray.ticks = STRAY_TICKS;
+    }
+    stray.now += (stray.next - stray.now) * STRAY_SPEED * DT;
+  }
+
   /** Where to drive: down the middle, but going wide before a drift. */
   #lineAt(progress: number, speed: number) {
-    const { x, z } = centreline(progress);
+    const middle = centreline(progress);
+    const x = middle.x + this.#stray.now * STRAY;
+    const { z } = middle;
     const room = distanceToHairpin(progress);
     const isWide = speed > MIN_DRIFT_SPEED && room > 0 && room < WIDE_FROM;
     return { x: isWide ? x + Math.sign(x) * WIDE : x, z };
@@ -240,7 +277,8 @@ export class Bot {
       const room = distanceToHairpin(progress);
       if (
         room === 0 || !this.#canDrift(racer, speed) ||
-        slideDistance(speed) < room + DRIFT_DEPTH
+        slideDistance(speed) <
+          room + DRIFT_DEPTH + this.#stray.now * MISJUDGE
       ) return null;
       this.#drift = { end: car.x < 0 ? 1 : -1, ticks: 0, isTurning: true };
     }
@@ -255,7 +293,8 @@ export class Bot {
       return DRIFT;
     }
     // Onto the middle of the other straight.
-    const aim = (TURN_RADIUS - x) * EXIT_PULL - car.vx * end * EXIT_DAMP;
+    const aim = (TURN_RADIUS + this.#stray.now * STRAY - x) * EXIT_PULL -
+      car.vx * end * EXIT_DAMP;
     const error = wrap(Math.PI - Math.max(-0.6, Math.min(0.6, aim)) - turned);
     const isDone = car.z * end < STRAIGHT_HALF - 5 && Math.abs(error) < 0.2 &&
       Math.abs(car.vx) < 3;
