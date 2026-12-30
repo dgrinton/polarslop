@@ -37,6 +37,8 @@ const HANDBRAKE_SPEED = 8;
 const STUCK_SPEED = 1;
 const STUCK_TICKS = 60;
 const REVERSE_TICKS = 45;
+/** Gently, or it would back off the road. */
+const REVERSE_THROTTLE = 0.36;
 /** With no road this far ahead of the car, there's no room to turn. */
 const ROOM_TO_TURN = 3.5;
 /** How far ahead to spot a pickup. */
@@ -104,7 +106,10 @@ export class Bot {
       this.#reversing--;
       // Steering is mirrored in reverse, so this swings the nose to the target.
       const steer = -clamp(error * 3);
-      return { throttle: -1, steer, handbrake: false, fire, aim: null };
+      const forward = car.vx * Math.sin(car.heading) +
+        car.vz * Math.cos(car.heading);
+      const throttle = forward > 0 ? -1 : -REVERSE_THROTTLE;
+      return { throttle, steer, handbrake: false, fire, aim: null };
     }
 
     const limit = Math.min(

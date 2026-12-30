@@ -36,9 +36,8 @@ export { GRAVITY } from "./body.ts";
 
 export const DT = 1 / 60;
 
-const ACCEL = 28;
+const ACCEL = 28; // forwards or in reverse
 const BRAKE = 10; // weak: it's ice
-const REVERSE_ACCEL = 10;
 const DRAG = 0.6; // top speed = ACCEL / DRAG
 const GRIP = 1.5; // how fast sideways sliding dies out
 const TURN_RATE = 1.5;
@@ -292,11 +291,8 @@ function drive(
   const { steer } = input;
   const throttle = input.throttle * (oiled ? OILED_DRIVE : 1);
   const handbrake = input.handbrake && !oiled;
-  if (throttle > 0) {
-    forward += throttle * ACCEL * boost * time;
-  } else if (throttle < 0) {
-    forward += throttle * (forward > 0 ? BRAKE : REVERSE_ACCEL) * time;
-  }
+  const braking = throttle < 0 && forward > 0;
+  forward += throttle * (braking ? BRAKE : ACCEL * boost) * time;
   const scrub = handbrake ? HANDBRAKE_SCRUB : 0;
   forward *= Math.exp(-(DRAG + scrub) * time);
   side *= Math.exp(-((oiled ? OILED_GRIP : GRIP) + scrub) * time);

@@ -105,6 +105,16 @@ Deno.test("braking to a stop carries on into reverse", () => {
   }
 });
 
+Deno.test("a car reverses as fast as it drives forwards", () => {
+  const ahead = spawnCar();
+  const back = spawnCar();
+  back.z = ahead.z = 0;
+  run(ahead, gas, 60);
+  run(back, { ...idle, throttle: -1 }, 60);
+  assert(ahead.vz > 0);
+  assert(Math.abs(ahead.vz + back.vz) < 0.01, `${ahead.vz}, ${back.vz}`);
+});
+
 Deno.test("a car reaches full speed before the first turn", () => {
   const car = spawnCar();
   while (car.z < STRAIGHT_HALF) stepCar(car, gas);
