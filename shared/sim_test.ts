@@ -83,16 +83,17 @@ function attemptHairpin(before: number, hold: number, handbrake: boolean) {
   return "stuck";
 }
 
-function hairpinResults(handbrake: boolean) {
-  const results = new Set<string>();
+/** How many ways of timing the turn get round it cleanly. */
+function cleanHairpins(handbrake: boolean) {
+  let clean = 0;
   // The faster the cars, the earlier they have to turn in.
   const earliest = Math.max(40, TOP_SPEED);
   for (let before = -15; before <= earliest; before += 2) {
     for (let hold = 0.3; hold <= 2.4; hold += 0.1) {
-      results.add(attemptHairpin(before, hold, handbrake));
+      if (attemptHairpin(before, hold, handbrake) === "clean") clean++;
     }
   }
-  return results;
+  return clean;
 }
 
 Deno.test("steering left turns towards the car's left", () => {
@@ -157,12 +158,21 @@ Deno.test("braking takes as far as expected", () => {
   assertEquals(brakingDistance(10, 20), 0);
 });
 
-Deno.test("the hairpin can be taken cleanly at speed on the handbrake", () => {
-  assert(hairpinResults(true).has("clean"));
+Deno.test("the handbrake is the best way round the hairpin at speed", () => {
+  const drifting = cleanHairpins(true);
+  assert(drifting > 0);
+  assert(drifting > cleanHairpins(false));
 });
 
-Deno.test("the hairpin can't be taken flat out without the handbrake", () => {
-  assert(!hairpinResults(false).has("clean"));
+Deno.test("the brakes stop a car sooner than the handbrake", () => {
+  const distance = (input: Input) => {
+    const car = { ...spawnCar(), z: -190, vz: TOP_SPEED };
+    while (car.vz > TOP_SPEED / 3) stepCar(car, input);
+    return car.z + 190;
+  };
+  const brakes = distance({ ...idle, throttle: -1 });
+  const handbrake = distance({ ...idle, handbrake: true });
+  assert(brakes < handbrake, `${brakes} m, ${handbrake} m`);
 });
 
 Deno.test("the hairpin wall stops a car that misses the turn", () => {

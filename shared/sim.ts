@@ -38,21 +38,24 @@ export { GRAVITY } from "./body.ts";
 export const DT = 1 / 60;
 
 const ACCEL = 15; // forwards or in reverse
-const BRAKE = 10; // weak: it's ice
+const BRAKE = 20;
 const DRAG = 0.1; // how quickly cars coast to a stop
 /**
  * As fast as the engine takes a car, either way. It fades as it gets there, so
  * that this doesn't depend on drag. The higher FADE, the later it does.
  */
-const MAX_SPEED = 60;
+const MAX_SPEED = 55.5;
 const FADE = 4;
 const GRIP = 1.5; // how fast sideways sliding dies out
 const TURN_RATE = 1.5;
 const TURN_RESPONSE = 5;
-// The handbrake digs in: the car swings round fast and sheds speed whichever
-// way it is sliding. It is the only way to turn round at speed.
+// The handbrake only locks the rear wheels, so it's a weak brake, until the car
+// slides sideways. Then it digs in and sheds speed whichever way it's sliding.
+// That makes it the best way to turn round at speed.
 const HANDBRAKE_TURN_RATE = 1.5;
-const HANDBRAKE_SCRUB = 0.6;
+const HANDBRAKE_SCRUB = 0.2; // straight ahead
+const HANDBRAKE_DIG = 0.8; // sideways
+const FULL_DIG = 0.5; // from this part of its speed being sideways
 // On oil the wheels hardly grip. The nose still turns, though late, but the car
 // keeps sliding the way it was going. The engine loses some of its power, the
 // brakes most of theirs, and the handbrake does nothing.
@@ -327,7 +330,11 @@ function drive(
       : enginePower(forward * Math.sign(throttle), boost) * rear *
         (oiled ? OILED_ENGINE : 1)) *
     DT;
-  const scrub = handbrake ? HANDBRAKE_SCRUB : 0;
+  const sideways = Math.abs(side) / Math.max(1, Math.hypot(forward, side));
+  const dig = Math.min(1, sideways / FULL_DIG);
+  const scrub = handbrake
+    ? HANDBRAKE_SCRUB + (HANDBRAKE_DIG - HANDBRAKE_SCRUB) * dig
+    : 0;
   forward *= Math.exp(-(DRAG + scrub) * time);
   side *= Math.exp(-((oiled ? OILED_GRIP : GRIP) + scrub) * time);
 
