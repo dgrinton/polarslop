@@ -67,11 +67,14 @@ export function render() {
   renderer.render(scene, camera);
 }
 
-scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a9a80, 1.1));
-const sun = new THREE.DirectionalLight(0xf6f1ea, 1.6);
+// It's snowing, so most of the light comes from the clouds. For darker shadows,
+// move some of it to the sun.
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a9a80, 1.95));
+const sun = new THREE.DirectionalLight(0xf6f1ea, 0.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.normalBias = 0.05;
+sun.shadow.radius = 6; // blurs the edges
 Object.assign(sun.shadow.camera, {
   left: -75,
   right: 75,
@@ -185,7 +188,7 @@ function polesBetween(a: number, b: number, gap: number) {
   return Array.from({ length: gaps + 1 }, (_, i) => from + length * i / gaps);
 }
 
-/** Poles from the sea up to the road, and the shadows of it all on the water. */
+/** Poles from the sea up to the road. */
 function buildSupports() {
   const poles = ROAD.flatMap(({ x1, z1, x2, z2 }) =>
     polesBetween(x1, x2, POLE_GAP).flatMap((x) =>
@@ -200,43 +203,69 @@ function buildSupports() {
       new THREE.Matrix4().setPosition(x, SEA_LEVEL + height / 2, z)
     ),
   );
+}
 
-  // The sun's own shadows don't reach far enough, so these are painted on. All
-  // in one solid colour, so that it doesn't show where they overlap.
-  const shadow = (
-    wide: number,
-    long: number,
-    x: number,
-    z: number,
-    turn = 0,
-  ) =>
-    new THREE.Matrix4().makeRotationY(turn)
-      .scale(new THREE.Vector3(wide, 1, long))
-      .setPosition(x, SEA_LEVEL + 0.05, z);
-  // How far shadows of the road are from being right underneath it.
-  const awayX = SUN.x / SUN.y * SEA_LEVEL;
-  const awayZ = SUN.z / SUN.y * SEA_LEVEL;
-  const length = Math.hypot(awayX, awayZ);
-  const turn = Math.atan2(awayX, awayZ);
-  // The sun shines on them at an angle, so they look wider.
-  const wide = POST_WIDTH * (Math.abs(awayX) + Math.abs(awayZ)) / length;
-  drawTogether(
-    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: 0x12364c }),
-    [
-      ...ROAD.map(({ x1, z1, x2, z2 }) =>
-        shadow(
-          Math.abs(x2 - x1),
-          Math.abs(z2 - z1),
-          (x1 + x2) / 2 + awayX,
-          (z1 + z2) / 2 + awayZ,
-        )
-      ),
-      ...poles.map(({ x, z }) =>
-        shadow(wide, length, x + awayX / 2, z + awayZ / 2, turn)
-      ),
-    ],
+/** How dark the road's shadow on the sea is, and how far its edges blur. */
+const SEA_SHADOW = 0.12;
+const SEA_SHADOW_BLUR = 9;
+
+/**
+ * The road's shadow on the sea, which is too far away for the sun's own. Blurred
+ * rectangles that touch add up to one blurred shape, without any seams.
+ */
+function buildSeaShadow() {
+  const width = 2 * (TURN_RADIUS + TRACK_HALF_WIDTH + LANE_WIDTH + 20);
+  const length = 2 * (STRAIGHT_HALF + 50);
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, length).rotateX(-Math.PI / 2),
+    new THREE.ShaderMaterial({
+      uniforms: {
+        roads: {
+          value: ROAD.map(({ x1, z1, x2, z2 }) =>
+            new THREE.Vector4(
+              Math.min(x1, x2),
+              Math.min(z1, z2),
+              Math.max(x1, x2),
+              Math.max(z1, z2),
+            )
+          ),
+        },
+      },
+      vertexShader: `
+        varying vec2 at;
+        varying float depth;
+        void main() {
+          at = position.xz;
+          vec4 seen = modelViewMatrix * vec4(position, 1.0);
+          depth = -seen.z;
+          gl_Position = projectionMatrix * seen;
+        }`,
+      fragmentShader: `
+        uniform vec4 roads[${ROAD.length}];
+        varying vec2 at;
+        varying float depth;
+        ${THROUGH_FOG}
+        void main() {
+          float shade = 0.0;
+          vec2 blur = vec2(float(${SEA_SHADOW_BLUR}));
+          for (int i = 0; i < ${ROAD.length}; i++) {
+            vec2 part = smoothstep(-blur, blur, at - roads[i].xy) -
+              smoothstep(-blur, blur, at - roads[i].zw);
+            shade += part.x * part.y;
+          }
+          gl_FragColor = vec4(
+            vec3(0.0),
+            float(${SEA_SHADOW}) * shade * throughFog(depth)
+          );
+        }`,
+      transparent: true,
+      depthWrite: false,
+    }),
   );
+  // It falls away from the sun.
+  shadow.position.copy(SUN).multiplyScalar(SEA_LEVEL / SUN.y);
+  shadow.position.y += 0.05;
+  scene.add(shadow);
 }
 
 /** Many copies of one shape, which is much quicker than separate objects. */
@@ -322,6 +351,8 @@ function buildTrack() {
   const sea = mesh(new THREE.PlaneGeometry(1200, 1200), 0x1d4e6b, false);
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = SEA_LEVEL;
+  // Or those of cars and boxes would show, as the road doesn't stop them.
+  sea.receiveShadow = false;
   scene.add(sea);
 
   for (const { x1, z1, x2, z2 } of ROAD) {
@@ -405,6 +436,7 @@ buildTrack();
 buildRamps();
 buildArches();
 buildSupports();
+buildSeaShadow();
 
 const walls = WALLS.map(buildWall);
 
