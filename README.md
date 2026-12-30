@@ -1,7 +1,8 @@
 # Polarslop
 
-An online game for 2 to 8 players, in the browser. Drive round a small icy
-track, pick up weapons and shoot each other. The last car standing wins.
+An online game for up to 8 players in a room, in the browser. Drive round a
+small icy track, pick up weapons and shoot each other. The last car standing
+wins.
 
 ## Play
 
@@ -39,6 +40,10 @@ least two cars, so without bots or friends you'll just be practising.
 deno task build
 deno run --allow-net --allow-read=client server/main.ts --host=0.0.0.0
 ```
+
+To play together, enter the same room name, or share the address once you're in:
+it has the room in it, like `/?room=frosty-seal`. A room closes when the last
+person leaves.
 
 Without `--host`, only your own computer can connect. Everything uses one TCP
 port: 8000, or whatever you choose with `--port`. To share it over the internet,

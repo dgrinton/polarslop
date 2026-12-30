@@ -3,10 +3,11 @@ import type { Aim, Input } from "./sim.ts";
 import type { Effect, World } from "./world.ts";
 
 export const MAX_NAME_LENGTH = 16;
+export const MAX_ROOM_LENGTH = 24;
 
 export type ClientMessage =
-  /** Always first. An empty name gets you one from the server. */
-  | { type: "join"; name: string }
+  /** Always first. The server makes up a name or a room if they're empty. */
+  | { type: "join"; name: string; room: string }
   /** One per client tick. seq goes up by one each time. */
   | { type: "input"; seq: number; input: Input }
   /** For testing: clear the scores and start again. */
@@ -45,8 +46,8 @@ export interface Snapshot {
 
 export type ServerMessage =
   /** debug: whether the messages that are for testing will work. */
-  | { type: "welcome"; id: number; debug: boolean }
-  | { type: "full" }
+  | { type: "welcome"; id: number; room: string; debug: boolean }
+  | { type: "full"; what: "room" | "server" }
   | Snapshot;
 
 /** Shorten numbers: a tenth of a millimetre is plenty. */
@@ -71,6 +72,13 @@ function cleanName(name: string) {
   return [...visible].slice(0, MAX_NAME_LENGTH).join("").trim();
 }
 
+/** Lower case with dashes, so that it's easy to share and looks good in links. */
+function cleanRoom(room: string) {
+  const plain = room.normalize("NFC").toLowerCase().trim()
+    .replace(/\s+/g, "-").replace(/[^\p{L}\p{N}-]/gu, "");
+  return [...plain].slice(0, MAX_ROOM_LENGTH).join("");
+}
+
 /** Check a message from a client, which can't be trusted. */
 export function parseClientMessage(data: unknown): ClientMessage | null {
   if (typeof data !== "string" || data.length > 500) return null;
@@ -84,8 +92,8 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
     return { type: m.type };
   }
   if (m?.type === "join") {
-    return typeof m.name === "string"
-      ? { type: "join", name: cleanName(m.name) }
+    return typeof m.name === "string" && typeof m.room === "string"
+      ? { type: "join", name: cleanName(m.name), room: cleanRoom(m.room) }
       : null;
   }
   if (m?.type !== "input" || !Number.isSafeInteger(m.seq)) return null;

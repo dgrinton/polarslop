@@ -280,7 +280,9 @@ Deno.test("a bot recovers from facing the wrong way or the wall", () => {
 
 Deno.test("names are tidied up, and kept short", () => {
   const nameFor = (name: unknown) => {
-    const m = parseClientMessage(JSON.stringify({ type: "join", name }));
+    const m = parseClientMessage(
+      JSON.stringify({ type: "join", name, room: "" }),
+    );
     return m?.type === "join" ? m.name : null;
   };
   assertEquals(nameFor("  Dan \n the\tMan "), "Dan the Man");
@@ -304,7 +306,7 @@ Deno.test("everyone has a name that others can see", () => {
   ]);
   assert(unnamed.name && bot.name && unnamed.name !== bot.name);
   // It can't be changed by joining again.
-  game.receive(named, { type: "join", name: "Someone else" });
+  game.receive(named, { type: "join", name: "Someone else", room: "" });
   assertEquals(named.name, "Dan");
 });
 

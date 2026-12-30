@@ -136,9 +136,15 @@ function ammoText(weapon: Weapon, ammo: number) {
 }
 
 /** Player list and connection. Cheap enough for a few times a second. */
-export function updateStatus(game: Prediction | null, serverFull: boolean) {
+export function updateStatus(
+  game: Prediction | null,
+  room: string,
+  full: "room" | "server" | null,
+) {
   if (!game) {
-    statusEl.textContent = serverFull ? "Game is full, waiting" : "Connecting…";
+    statusEl.textContent = full
+      ? `The ${full} is full, waiting`
+      : "Connecting…";
     return;
   }
   const delay = Math.round(game.pending.length * DT * 1000);
@@ -155,5 +161,5 @@ export function updateStatus(game: Prediction | null, serverFull: boolean) {
     row.classList.toggle("out", !isAlive(r));
     return row;
   });
-  statusEl.replaceChildren(`${delay} ms delay`, ...rows);
+  statusEl.replaceChildren(`Room: ${room} · ${delay} ms delay`, ...rows);
 }

@@ -33,7 +33,7 @@ import {
   render,
   showWalls,
 } from "./scene.ts";
-import { start } from "./start.ts";
+import { showRoom, start } from "./start.ts";
 import { updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
 import { updateTrails } from "./trails.ts";
@@ -41,7 +41,8 @@ import { updateTrails } from "./trails.ts";
 let game: Prediction | null = null;
 let round: Round | null = null;
 let pickups: Snapshot["pickups"] = [];
-let serverFull = false;
+let full: "room" | "server" | null = null;
+let room = "";
 let debug = false;
 const debugEl = document.getElementById("debug")!;
 let accumulator = 0;
@@ -51,9 +52,11 @@ const views = new Map<number, CarView>();
 let send: (message: ClientMessage) => void = () => {};
 
 function receive(message: ServerMessage) {
-  if (message.type === "full") serverFull = true;
+  if (message.type === "full") full = message.what;
   else if (message.type === "welcome") {
-    serverFull = false;
+    full = null;
+    room = message.room;
+    showRoom(room);
     debug = message.debug;
     debugEl.hidden = !debug;
     game = new Prediction(message.id);
@@ -74,9 +77,12 @@ function disconnected() {
 }
 
 let started = false;
-start((name) => {
+start((choices) => {
   started = true;
-  send = connect({ type: "join", name }, receive, disconnected);
+  room = choices.room;
+  // If the connection drops, go back to the same room.
+  const hello = () => ({ type: "join" as const, name: choices.name, room });
+  send = connect(hello, receive, disconnected);
 });
 
 /** A debug action, with both a key and a button on the screen. */
@@ -126,8 +132,8 @@ function updateViews(alpha: number) {
   updateReticles(game, alpha);
 }
 
-setInterval(() => updateStatus(game, serverFull), 250);
-updateStatus(game, serverFull);
+setInterval(() => updateStatus(game, room, full), 250);
+updateStatus(game, room, full);
 
 let last = performance.now();
 function frame(now: number) {

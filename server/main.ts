@@ -1,7 +1,7 @@
 /**
- * Serves the client and runs the game.
+ * Serves the client and runs the games.
  * Options: --host=0.0.0.0 (to allow other machines), --port=8000,
- * --bots=1 (test cars that drive themselves), --debug (let any player reset the
+ * --bots=1 (in each room, test cars that drive themselves), --debug (let any player reset the
  * game, knock themselves out and so on)
  */
 import {
@@ -11,6 +11,7 @@ import {
 } from "../shared/protocol.ts";
 import { DT } from "../shared/sim.ts";
 import { Game, type Player } from "./game.ts";
+import { type Room, Rooms } from "./rooms.ts";
 
 const TICKS_PER_SNAPSHOT = 2;
 const MAX_CATCH_UP_TICKS = 10;
@@ -22,33 +23,46 @@ const FILES: Record<string, [path: string, type: string]> = {
   "/main.js": ["dist/main.js", "text/javascript; charset=utf-8"],
 };
 
-const game = new Game({ debug: Deno.args.includes("--debug") });
+const rooms = new Rooms(() => {
+  const game = new Game({ debug: Deno.args.includes("--debug") });
+  for (let i = 0; i < Number(option("bots", "0")); i++) game.addBot();
+  return game;
+});
 const sockets = new Map<Player, WebSocket>();
 
 function connect(socket: WebSocket) {
   const send = (m: ServerMessage) => socket.send(encode(m));
-  let player: Player | null = null;
-  const join = (name: string) => {
-    player = game.join(name);
-    if (!player) {
-      send({ type: "full" });
+  let joined: { room: Room; player: Player } | null = null;
+  const report = (what: string, { room, player }: NonNullable<typeof joined>) =>
+    console.log(
+      `${room.name}: ${player.name} ${what} (${sockets.size} online)`,
+    );
+
+  function join(roomName: string, playerName: string) {
+    const result = rooms.join(roomName, playerName);
+    if (typeof result === "string") {
+      send({ type: "full", what: result });
       socket.close();
       return;
     }
+    joined = result;
+    const { room, player } = joined;
     sockets.set(player, socket);
-    send({ type: "welcome", id: player.id, debug: game.debug });
-    console.log(`Player ${player.id} joined (${sockets.size} playing)`);
-  };
+    const { debug } = room.game;
+    send({ type: "welcome", id: player.id, room: room.name, debug });
+    report("joined", joined);
+  }
   socket.onmessage = (e) => {
     const message = parseClientMessage(e.data);
-    if (player && message) game.receive(player, message);
-    else if (message?.type === "join") join(message.name);
+    if (!message) return;
+    if (joined) joined.room.game.receive(joined.player, message);
+    else if (message.type === "join") join(message.room, message.name);
   };
   socket.onclose = () => {
-    if (!player) return;
-    game.leave(player);
-    sockets.delete(player);
-    console.log(`Player ${player.id} left (${sockets.size} playing)`);
+    if (!joined) return;
+    rooms.leave(joined.room, joined.player);
+    sockets.delete(joined.player);
+    report("left", joined);
   };
   socket.onerror = () => {}; // always followed by close
 }
@@ -60,7 +74,7 @@ function loop() {
   // After a long stall, skip the missed time instead of racing through it.
   nextTick = Math.max(nextTick, now - MAX_CATCH_UP_TICKS * DT * 1000);
   while (nextTick <= now) {
-    game.tick();
+    for (const { game } of rooms.all) game.tick();
     nextTick += DT * 1000;
     if (++ticks % TICKS_PER_SNAPSHOT === 0) broadcast();
   }
@@ -68,7 +82,8 @@ function loop() {
 }
 
 function broadcast() {
-  for (const [player, snapshot] of game.snapshots()) {
+  const snapshots = rooms.all.flatMap(({ game }) => game.snapshots());
+  for (const [player, snapshot] of snapshots) {
     const socket = sockets.get(player);
     if (socket?.readyState !== WebSocket.OPEN) continue;
     if (socket.bufferedAmount > MAX_BUFFERED_BYTES) continue;
@@ -81,8 +96,6 @@ function option(name: string, fallback: string) {
   return Deno.args.find((a) => a.startsWith(prefix))?.slice(prefix.length) ??
     fallback;
 }
-
-for (let i = 0; i < Number(option("bots", "0")); i++) game.addBot();
 
 Deno.serve({
   hostname: option("host", "127.0.0.1"),

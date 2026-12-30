@@ -25,11 +25,11 @@ function delayLine() {
 }
 
 /**
- * Connects, and keeps reconnecting, with the same first message each time.
+ * Connects, and keeps reconnecting, starting with a message each time.
  * Returns a function to send messages.
  */
 export function connect(
-  hello: ClientMessage,
+  hello: () => ClientMessage,
   onMessage: (m: ServerMessage) => void,
   onDisconnect: () => void,
 ) {
@@ -46,7 +46,7 @@ export function connect(
     const scheme = location.protocol === "https:" ? "wss" : "ws";
     const current = new WebSocket(`${scheme}://${location.host}/ws`);
     const incoming = delayLine();
-    current.onopen = () => sendTo(current, hello);
+    current.onopen = () => sendTo(current, hello());
     current.onmessage = (e) =>
       incoming(() => {
         if (current === socket) onMessage(JSON.parse(e.data));
