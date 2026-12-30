@@ -1,0 +1,405 @@
+/** Headlights, tail lights and brake lights, with trails. Only for show. */
+// @ts-types="@types/three"
+import * as THREE from "three";
+import { axesOf } from "../shared/body.ts";
+import { isAirborne, isFlipped } from "../shared/sim.ts";
+import { MAX_PLAYERS, ROAD, surfaceAt } from "../shared/track.ts";
+import { isAlive, type Racer } from "../shared/world.ts";
+import type { Pose, Prediction } from "./prediction.ts";
+import { camera, NOT_REFLECTED, PIVOT, scene, THROUGH_FOG } from "./scene.ts";
+
+type Kind = "off" | "head" | "tail" | "brake";
+interface Look {
+  color: THREE.Color;
+  /** Across, in metres, of the glow around it. */
+  glow: number;
+  glowOpacity: number;
+  /** Of the trail, where it starts: in metres, as if it were on the car. */
+  width: number;
+  opacity: number;
+}
+const LOOKS: Record<Kind, Look> = {
+  off: look(0x3a3434, 0, 0, 0, 0),
+  head: look(0xfff0b8, 1.5, 0.75, 0.22, 0.6),
+  tail: look(0xd01818, 0.7, 0.45, 0.16, 0.5),
+  brake: look(0xff2010, 1.7, 0.85, 0.3, 0.85),
+};
+function look(
+  color: number,
+  glow: number,
+  glowOpacity: number,
+  width: number,
+  opacity: number,
+): Look {
+  return { color: new THREE.Color(color), glow, glowOpacity, width, opacity };
+}
+
+/** On the front and back of the body, measured from the ground. */
+const LAMPS = [
+  { x: -0.6, y: 0.66, z: 1.7 },
+  { x: 0.6, y: 0.66, z: 1.7 },
+  { x: -0.62, y: 0.7, z: -1.7 },
+  { x: 0.62, y: 0.7, z: -1.7 },
+];
+const LAMP_SIZE = [0.36, 0.17, 0.08] as const;
+const MOST_LAMPS = MAX_PLAYERS * LAMPS.length;
+
+/** Trails follow where lights were on the screen for this long. */
+const TRAIL_SECONDS = 0.4;
+/**
+ * The camera keeps up with the cars, so on its own that shows swerves but not
+ * speed. So trails also slip back by this much of the road's movement.
+ */
+const SLIP = 0.07;
+/** They're made of pieces at least this long, in half screen heights. */
+const PIECE_LENGTH = 0.006;
+/** Moving further than this between frames means that the view has cut. */
+const JUMP = 0.4;
+const MOST_POINTS = 48;
+
+/** Light on the road: how far it reaches, and how wide it gets. */
+const BEAM_LENGTH = 11;
+const BEAM_WIDTH = 6;
+const BEAM_OPACITY = 0.5;
+/** Above the ice, so that it isn't lost under the reflections. */
+const BEAM_HEIGHT = 0.045;
+
+function kindOf(racer: Racer, isFront: boolean, locked: boolean): Kind {
+  if (!isAlive(racer)) return "off";
+  if (isFront) return "head";
+  const { car, input } = racer;
+  const forwards = car.vx * Math.sin(car.heading) +
+    car.vz * Math.cos(car.heading);
+  // They're held still during the countdown.
+  const braking = locked || input.handbrake ||
+    (input.throttle < 0 && forwards > 0.5);
+  return braking ? "brake" : "tail";
+}
+
+const lamps = new THREE.InstancedMesh(
+  new THREE.BoxGeometry(...LAMP_SIZE),
+  new THREE.MeshBasicMaterial(),
+  MOST_LAMPS,
+);
+lamps.frustumCulled = false;
+scene.add(lamps);
+
+const dynamic = (count: number, size: number) =>
+  new THREE.BufferAttribute(new Float32Array(count * size), size)
+    .setUsage(THREE.DynamicDrawUsage);
+
+const SEE_THROUGH = {
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+};
+
+// Glows: soft discs that always face the camera.
+const glowPlaces = dynamic(MOST_LAMPS, 3);
+const glowColors = dynamic(MOST_LAMPS, 4);
+const glowSizes = dynamic(MOST_LAMPS, 1);
+const glows = new THREE.Points(
+  new THREE.BufferGeometry()
+    .setAttribute("position", glowPlaces)
+    .setAttribute("tint", glowColors)
+    .setAttribute("size", glowSizes),
+  new THREE.ShaderMaterial({
+    ...SEE_THROUGH,
+    uniforms: { zoom: { value: 1 } },
+    vertexShader: `
+      attribute vec4 tint;
+      attribute float size;
+      uniform float zoom;
+      varying vec4 vTint;
+      ${THROUGH_FOG}
+      void main() {
+        vTint = tint;
+        vec4 seen = viewMatrix * vec4(position, 1.0);
+        vTint.a *= throughFog(-seen.z);
+        gl_PointSize = zoom * size / -seen.z;
+        // Nearer than the lamp, or the car would cut into it.
+        seen.xyz *= 1.0 - 0.3 / length(seen.xyz);
+        gl_Position = projectionMatrix * seen;
+      }`,
+    fragmentShader: `
+      varying vec4 vTint;
+      void main() {
+        float inside = max(0.0, 1.0 - 2.0 * length(gl_PointCoord - 0.5));
+        gl_FragColor = vec4(vTint.rgb, vTint.a * inside * inside);
+        #include <colorspace_fragment>
+      }`,
+  }),
+);
+const drawn = new THREE.Vector2();
+glows.onBeforeRender = (renderer) => {
+  renderer.getDrawingBufferSize(drawn);
+  glows.material.uniforms.zoom.value = drawn.y / 2 /
+    Math.tan(camera.fov * Math.PI / 360);
+};
+
+// Trails: ribbons laid straight onto the screen.
+const TRAIL_CORNERS = MOST_LAMPS * MOST_POINTS * 2;
+const trailPlaces = dynamic(TRAIL_CORNERS, 3);
+const trailColors = dynamic(TRAIL_CORNERS, 4);
+const trailFaces = new THREE.BufferAttribute(
+  new Uint16Array(MOST_LAMPS * MOST_POINTS * 6),
+  1,
+).setUsage(THREE.DynamicDrawUsage);
+const trailShape = new THREE.BufferGeometry()
+  .setAttribute("position", trailPlaces)
+  .setAttribute("tint", trailColors)
+  .setIndex(trailFaces);
+const trails = new THREE.Mesh(
+  trailShape,
+  new THREE.ShaderMaterial({
+    ...SEE_THROUGH,
+    vertexShader: `
+      attribute vec4 tint;
+      varying vec4 vTint;
+      void main() {
+        vTint = tint;
+        gl_Position = vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec4 vTint;
+      void main() {
+        gl_FragColor = vTint;
+        #include <colorspace_fragment>
+      }`,
+  }),
+);
+
+// Light on the road in front, as one shape for both headlights.
+const beams = new THREE.InstancedMesh(
+  new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5)
+    .scale(BEAM_WIDTH, 1, BEAM_LENGTH),
+  new THREE.ShaderMaterial({
+    ...SEE_THROUGH,
+    uniforms: {
+      color: { value: LOOKS.head.color },
+      road: {
+        value: ROAD.map(({ x1, z1, x2, z2 }) =>
+          new THREE.Vector4(
+            Math.min(x1, x2),
+            Math.min(z1, z2),
+            Math.max(x1, x2),
+            Math.max(z1, z2),
+          )
+        ),
+      },
+    },
+    vertexShader: `
+      varying vec2 vAt;
+      varying vec2 vWorld;
+      varying float vClear;
+      ${THROUGH_FOG}
+      void main() {
+        vAt = vec2(position.x / float(${BEAM_WIDTH}) * 2.0,
+          position.z / float(${BEAM_LENGTH}));
+        vec4 world = instanceMatrix * vec4(position, 1.0);
+        vWorld = world.xz;
+        vec4 seen = viewMatrix * world;
+        vClear = throughFog(-seen.z);
+        gl_Position = projectionMatrix * seen;
+      }`,
+    fragmentShader: `
+      uniform vec3 color;
+      uniform vec4 road[${ROAD.length}];
+      varying vec2 vAt;
+      varying vec2 vWorld;
+      varying float vClear;
+      void main() {
+        // There's nothing to light up beyond the edge.
+        bool lit = false;
+        for (int i = 0; i < ${ROAD.length}; i++) {
+          vec4 r = road[i];
+          lit = lit || (vWorld.x >= r.x && vWorld.y >= r.y &&
+            vWorld.x <= r.z && vWorld.y <= r.w);
+        }
+        if (!lit) discard;
+        float spread = mix(0.3, 1.0, vAt.y);
+        float side = 1.0 - smoothstep(0.25, 1.0, abs(vAt.x) / spread);
+        float along = (1.0 - vAt.y) * smoothstep(0.0, 0.08, vAt.y);
+        gl_FragColor = vec4(color, float(${BEAM_OPACITY}) * side * along * vClear);
+        #include <colorspace_fragment>
+      }`,
+  }),
+  MAX_PLAYERS,
+);
+
+for (const object of [beams, trails, glows]) {
+  object.frustumCulled = false;
+  // Trails are only right for the view they were made for.
+  object.layers.set(NOT_REFLECTED);
+  scene.add(object);
+}
+trails.renderOrder = 1;
+glows.renderOrder = 2;
+
+/** Where a light was on the screen. Across and up go from -1 to 1. */
+interface Point {
+  x: number;
+  y: number;
+  z: number;
+  /** Where that was in the world, and where it would be on the screen now. */
+  place: THREE.Vector3;
+  shown: THREE.Vector3;
+  /** Half the width of the trail here, in half screen heights. */
+  half: number;
+  age: number;
+}
+let paths = new Map<number, Point[]>();
+
+const matrix = new THREE.Matrix4();
+const seen = new THREE.Vector3();
+
+/** Where a light is on the screen, or null if it's behind the camera. */
+function onScreen(place: THREE.Vector3, width: number): Point | null {
+  const depth = -seen.copy(place).applyMatrix4(camera.matrixWorldInverse).z;
+  if (depth < camera.near) return null;
+  const { x, y, z } = seen.applyMatrix4(camera.projectionMatrix);
+  const half = width / 2 / depth / Math.tan(camera.fov * Math.PI / 360);
+  return { x, y, z, place, shown: seen.clone(), half, age: 0 };
+}
+
+const apart = (a: Point, b: Point) =>
+  Math.hypot((a.x - b.x) * camera.aspect, a.y - b.y);
+
+/** Move a trail on. The first point is always where the light is now. */
+function follow(path: Point[], now: Point, dt: number) {
+  for (const p of path) {
+    p.age += dt;
+    const moved = onScreen(p.place, 0);
+    // Anything that we've gone past is off the screen anyway.
+    if (!moved) p.age = Infinity;
+    else {
+      for (const k of ["x", "y", "z"] as const) {
+        p[k] += (moved[k] - p.shown[k]) * SLIP;
+      }
+      p.shown = moved.shown;
+    }
+  }
+  const [last, before] = path;
+  if (!last || apart(last, now) > JUMP) return [now];
+  // The last point only stays if it's far enough from the one before.
+  const rest = before && apart(last, before) < PIECE_LENGTH
+    ? path.slice(1)
+    : path;
+  return [now, ...rest.filter((p) => p.age < TRAIL_SECONDS)]
+    .slice(0, MOST_POINTS);
+}
+
+let corners = 0;
+let faces = 0;
+
+function drawTrail(path: Point[], { color, opacity }: Look) {
+  if (path.length < 2) return;
+  path.forEach((p, i) => {
+    const ahead = path[Math.max(0, i - 1)];
+    const behind = path[Math.min(path.length - 1, i + 1)];
+    const across = (ahead.x - behind.x) * camera.aspect;
+    const up = ahead.y - behind.y;
+    const length = Math.hypot(across, up) || 1;
+    const left = 1 - p.age / TRAIL_SECONDS;
+    const half = p.half * left / length;
+    for (const side of [-1, 1]) {
+      trailPlaces.setXYZ(
+        corners,
+        p.x - up * half * side / camera.aspect,
+        p.y + across * half * side,
+        p.z,
+      );
+      trailColors.setXYZW(
+        corners++,
+        color.r,
+        color.g,
+        color.b,
+        opacity * left,
+      );
+    }
+    if (i === 0) return;
+    const c = corners - 4;
+    for (const corner of [0, 1, 2, 2, 1, 3]) {
+      trailFaces.setX(faces++, c + corner);
+    }
+  });
+}
+
+/** Lay a beam along the road, or up the ramp, in front of a car. */
+function placeBeam(index: number, { x, z, heading }: Pose) {
+  const ground = surfaceAt(x, z);
+  if (!ground) return false;
+  const up = new THREE.Vector3(...ground.normal);
+  const front = new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading));
+  const left = up.clone().cross(front).normalize();
+  front.copy(left).cross(up);
+  matrix.makeBasis(left, up, front).setPosition(
+    x + front.x * LAMPS[0].z,
+    ground.y + front.y * LAMPS[0].z + BEAM_HEIGHT,
+    z + front.z * LAMPS[0].z,
+  );
+  beams.setMatrixAt(index, matrix);
+  return true;
+}
+
+/** Call once the camera is in place. */
+export function updateLights(
+  game: Prediction | null,
+  alpha: number,
+  dt: number,
+) {
+  camera.updateMatrixWorld();
+  const before = paths;
+  paths = new Map();
+  corners = faces = 0;
+  let lit = 0;
+  let count = 0;
+  for (const racer of game?.racers ?? []) {
+    const pose = game!.pose(racer.id, alpha);
+    const [left, up, front] = axesOf(pose)
+      .map((axis) => new THREE.Vector3(...axis));
+    LAMPS.forEach((lamp, i) => {
+      const kind = kindOf(racer, lamp.z > 0, game!.world.locked > 0);
+      const { color, glow, glowOpacity, width } = LOOKS[kind];
+      const place = new THREE.Vector3(pose.x, pose.y + PIVOT, pose.z)
+        .addScaledVector(left, lamp.x)
+        .addScaledVector(up, lamp.y - PIVOT)
+        .addScaledVector(front, lamp.z);
+      matrix.makeBasis(left, up, front).setPosition(place);
+      lamps.setMatrixAt(count, matrix);
+      lamps.setColorAt(count, color);
+      glowPlaces.setXYZ(count, place.x, place.y, place.z);
+      glowColors.setXYZW(count, color.r, color.g, color.b, glowOpacity);
+      glowSizes.setX(count, glow);
+      count++;
+
+      const now = onScreen(place, width);
+      if (kind === "off" || !now) return;
+      const key = racer.id * LAMPS.length + i;
+      const path = follow(before.get(key) ?? [], now, dt);
+      paths.set(key, path);
+      drawTrail(path, LOOKS[kind]);
+    });
+    const shines = isAlive(racer) && !isAirborne(racer.car) &&
+      !isFlipped(racer.car);
+    if (shines && placeBeam(lit, pose)) lit++;
+  }
+
+  lamps.count = count;
+  beams.count = lit;
+  glows.geometry.setDrawRange(0, count);
+  trailShape.setDrawRange(0, faces);
+  for (
+    const changed of [
+      lamps.instanceMatrix,
+      lamps.instanceColor,
+      beams.instanceMatrix,
+      glowPlaces,
+      glowColors,
+      glowSizes,
+      trailPlaces,
+      trailColors,
+      trailFaces,
+    ]
+  ) if (changed) changed.needsUpdate = true;
+}

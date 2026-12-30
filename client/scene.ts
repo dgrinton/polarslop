@@ -32,8 +32,17 @@ import {
 } from "../shared/track.ts";
 
 export const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9fc6dd);
-scene.fog = new THREE.Fog(0x9fc6dd, 130, 330);
+/** The sky, and what everything fades into between these distances. */
+const FOG_COLOR = 0x6d8a9e;
+const FOG_NEAR = 22;
+const FOG_FAR = 160;
+scene.background = new THREE.Color(FOG_COLOR);
+scene.fog = new THREE.Fog(FOG_COLOR, FOG_NEAR, FOG_FAR);
+/** For shaders of our own: how much gets through the fog, from 0 to 1. */
+export const THROUGH_FOG = `
+  float throughFog(float depth) {
+    return 1.0 - smoothstep(float(${FOG_NEAR}), float(${FOG_FAR}), depth);
+  }`;
 
 export const camera = new THREE.PerspectiveCamera(65, 1, 0.5, 600);
 /** For things that the ice doesn't reflect. */
@@ -56,8 +65,8 @@ export function render() {
   renderer.render(scene, camera);
 }
 
-scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a9a80, 1.6));
-const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a9a80, 1.1));
+const sun = new THREE.DirectionalLight(0xf6f1ea, 1.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.normalBias = 0.05;
