@@ -69,12 +69,23 @@ Deno.test("of cars that go out at once, those in front place higher", () => {
   assertEquals([c, a, b].map((p) => p.points), pointsFor(3));
 });
 
-Deno.test("nobody gets the winner's points in a draw", () => {
-  const { game, players: [a, b] } = started(2);
-  a.distance = b.distance + 10;
-  a.health = b.health = 0;
-  game.tick();
-  assertEquals([a, b].map((p) => p.points), [0, pointsFor(2)[1]]);
+Deno.test("when nobody wins, the points stay as they are", () => {
+  for (const teams of [0, 2]) {
+    const { game, players: [a, b, c, d] } = started(4, 0, teams);
+    knockOut(game, d, c, b);
+    const points = game.players.map((p) => p.points);
+    const teamPoints = [...game.teams];
+    assert(points.some((p) => p !== 0));
+    nextPhase(game);
+    d.health = 0;
+    game.tick();
+    a.health = b.health = c.health = 0;
+    game.tick();
+    assertEquals(game.round, { phase: "over", winner: null });
+    assertEquals(game.players.map((p) => p.points), points);
+    assertEquals(game.players.map((p) => p.gained), [0, 0, 0, 0]);
+    assertEquals(game.teams, teamPoints);
+  }
 });
 
 Deno.test("those who join or leave during a round don't upset the places", () => {

@@ -457,8 +457,10 @@ export class Game {
   /** Given one of the survivors, if they're all on the same side. */
   #finishRound(winner: Player | null) {
     this.round = { phase: "over", winner: null };
-    this.#givePoints(winner !== null);
+    for (const p of this.players) p.gained = 0;
+    // When nobody wins, nobody loses either.
     if (!winner) return;
+    this.#givePoints();
     const { team } = winner;
     if (team === null) {
       this.round.winner = winner.id;
@@ -477,14 +479,11 @@ export class Game {
   }
 
   /** For everyone's place in the round, and to their team as well. */
-  #givePoints(isWon: boolean) {
-    for (const p of this.players) p.gained = 0;
+  #givePoints() {
     const left = this.#field.filter((p) => !this.#outs.includes(p))
       .sort((a, b) => a.distance - b.distance);
     const places = [...this.#outs, ...left].reverse();
     pointsFor(places.length).forEach((points, place) => {
-      // There's no first place in a draw.
-      if (place === 0 && !isWon) return;
       const p = places[place];
       p.gained = Math.max(points, minPoints(this.goal) - p.points);
       p.points += p.gained;
