@@ -24,7 +24,8 @@ Mirror mode, also for the host to choose in the lobby, swaps left and right on
 the track for everyone in the room.
 
 To win a round, you have to last a second longer than the others. If the last
-cars go out more or less together, nobody wins, and the points stay as they are.
+cars go out more or less together, or all end up stuck on their roofs, nobody
+wins, and the points stay as they are.
 
 Each round gives 2 points to the winner and 1 for second place, but takes 1 from
 the second last and 2 from the last. Teams add up their players' points. To win

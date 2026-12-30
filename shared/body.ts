@@ -246,6 +246,18 @@ export function footing(body: Body, ground: Ground) {
   return { front, rear, traction, normal: normalized(normal) };
 }
 
+/** Where bodywork touches the ground, or is no further than this above it. */
+export function scrapes(
+  body: { x: number; y: number; z: number } & Orientation,
+  ground: Ground,
+  reach: number,
+): Vec[] {
+  const axes = axesOf(body);
+  const centre: Vec = [body.x, body.y + CENTRE_HEIGHT, body.z];
+  return HULL.map((point) => plus(centre, fromCentre(axes, point)))
+    .filter(([x, y, z]) => touching(ground, [x, y - reach, z]));
+}
+
 /** Move and turn a car for a tick. Held up by the ground, unless it's fallen. */
 export function stepBody(body: Body, dt: number, ground: Ground | null) {
   for (let i = 0; i < STEPS; i++) step(body, dt / STEPS, ground);

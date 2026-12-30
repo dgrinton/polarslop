@@ -183,7 +183,7 @@ export function spawnCar(id = 0, start?: number): Car {
 const PUSH_OFF = 12;
 
 /** Below road level: gone over the edge, with no way back. */
-export function hasFallen(car: Car) {
+export function hasFallen(car: Pick<Car, "y">) {
   return car.y < -FALLEN_DEPTH;
 }
 
@@ -355,19 +355,42 @@ function drive(
     time;
 }
 
+/** Walls that a car at this height can't fly over. */
+const wallsInWay = ({ y }: Pick<Car, "y">, walls: Standing) =>
+  WALL_BOXES.filter((_, i) =>
+    isStanding(walls, i) && y < WALL_THINGS[i].height - STEP
+  );
+
+/** Other solid things that a car might be touching. */
+const solidsInWay = (
+  { x, y, z }: Pick<Car, "x" | "y" | "z">,
+  reach: number,
+) => [
+  ...y < ARCH_HEIGHT ? POSTS : [],
+  ...solidsNear(x, y, z, reach),
+];
+
 /** Cars bounce off walls and other solid things, but can fly over them. */
 function hitWalls(car: Car, walls: Standing) {
   if (hasFallen(car)) return;
-  for (const [i, box] of WALL_BOXES.entries()) {
-    if (isStanding(walls, i) && car.y < WALL_THINGS[i].height - STEP) {
-      bounceOff(car, nearestOn(box, car.x, car.z));
-    }
+  for (const box of wallsInWay(car, walls)) {
+    bounceOff(car, nearestOn(box, car.x, car.z));
   }
-  const solid = [
-    ...car.y < ARCH_HEIGHT ? POSTS : [],
-    ...solidsNear(car.x, car.y, car.z, CAR_RADIUS),
-  ];
-  for (const box of solid) bounceOff(car, nearestOn(box, car.x, car.z));
+  for (const box of solidsInWay(car, CAR_RADIUS)) {
+    bounceOff(car, nearestOn(box, car.x, car.z));
+  }
+}
+
+/** The places where a car is up against something solid, within a margin. */
+export function touchedWalls(
+  car: Pick<Car, "x" | "y" | "z">,
+  walls: Standing,
+  margin: number,
+) {
+  const reach = CAR_RADIUS + margin;
+  return [...wallsInWay(car, walls), ...solidsInWay(car, reach)]
+    .map((box) => nearestOn(box, car.x, car.z))
+    .filter(({ x, z }) => Math.hypot(x - car.x, z - car.z) < reach);
 }
 
 /** Given the nearest point of something solid. */
