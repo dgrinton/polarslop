@@ -3,7 +3,7 @@
  * without the server.
  */
 import { Game } from "../server/game.ts";
-import { DEFAULT_GOAL } from "../shared/scoring.ts";
+import { DEFAULT_GOAL, DEFAULT_SUDDEN_DEATH } from "../shared/scoring.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
 import { Prediction } from "./prediction.ts";
 
@@ -21,7 +21,11 @@ export class Demo {
     this.#game = isSolo
       // There are never enough players for a round, so it just drives.
       ? new Game({ minPlayers: Infinity, pickups: false })
-      : new Game({ botsOnly: true, goal: DEFAULT_GOAL });
+      : new Game({
+        botsOnly: true,
+        goal: DEFAULT_GOAL,
+        suddenDeath: DEFAULT_SUDDEN_DEATH,
+      });
     const bots = isSolo ? 1 : MAX_PLAYERS;
     for (let i = 0; i < bots; i++) this.#game.addBot();
   }

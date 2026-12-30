@@ -8,7 +8,12 @@ import {
   spawnCar,
   SUNK_Y,
 } from "../shared/sim.ts";
-import { minPoints, pointsFor } from "../shared/scoring.ts";
+import {
+  isSuddenDeath,
+  minPoints,
+  pointsFor,
+  type Rounds,
+} from "../shared/scoring.ts";
 import {
   ALL_WALLS,
   MAX_PLAYERS,
@@ -85,6 +90,7 @@ interface Options {
   /** Wait for the host to start the game, instead of starting by itself. */
   lobby?: boolean;
   goal?: number;
+  suddenDeath?: number;
   /** Play on without any people, for a demo. */
   botsOnly?: boolean;
   /** Rounds need this many cars, at least one of them driven by a person. */
@@ -112,6 +118,7 @@ export class Game {
   goal: number;
   /** Players see the track with left and right swapped. */
   mirror = false;
+  rounds: Rounds;
   /** Everyone who started the round. */
   #field: Player[] = [];
   /** Those of them who went out, in order. */
@@ -143,6 +150,7 @@ export class Game {
     {
       lobby = false,
       goal = 0,
+      suddenDeath = 0,
       botsOnly = false,
       minPlayers = 2,
       pickups = true,
@@ -153,6 +161,7 @@ export class Game {
   ) {
     this.round = { phase: lobby ? "lobby" : "waiting", winner: null };
     this.goal = goal;
+    this.rounds = { number: 0, suddenDeath };
     this.debug = debug;
     this.#botsOnly = botsOnly;
     this.#minPlayers = minPlayers;
@@ -277,6 +286,10 @@ export class Game {
       if (player === this.host && this.round.phase === "lobby") {
         this.goal = message.points;
       }
+    } else if (message.type === "suddenDeath") {
+      if (player === this.host && this.round.phase === "lobby") {
+        this.rounds.suddenDeath = message.rounds;
+      }
     } else if (message.type === "mirror") {
       if (player === this.host && this.round.phase === "lobby") {
         this.mirror = message.on;
@@ -344,8 +357,9 @@ export class Game {
     this.#lineUp();
   }
 
-  /** Nothing left on the track, and back to the first start line. */
+  /** Nothing left on the track, and back to the first round and start line. */
   #clear() {
+    this.rounds.number = 0;
     this.#wantsReset = false;
     this.world.slicks = [];
     this.world.mines = [];
@@ -479,9 +493,11 @@ export class Game {
     const left = this.#field.filter((p) => !this.#outs.includes(p))
       .sort((a, b) => a.distance - b.distance);
     const places = [...this.#outs, ...left].reverse();
+    const isSudden = isSuddenDeath(this.rounds);
     pointsFor(places.length).forEach((points, place) => {
       const p = places[place];
-      p.gained = Math.max(points, minPoints(this.goal) - p.points);
+      const least = isSudden ? 0 : minPoints(this.goal) - p.points;
+      p.gained = Math.max(points, least);
       p.points += p.gained;
       if (p.team !== null) this.teams[p.team] += p.gained;
     });
@@ -500,6 +516,7 @@ export class Game {
 
   #startRound() {
     this.round = { phase: "playing", winner: null };
+    this.rounds.number++;
     this.#field = [...this.players];
     this.#outs = [];
     this.#outlasted = 0;
@@ -585,7 +602,7 @@ export class Game {
     };
     const effects = this.#effects;
     this.#effects = [];
-    const { round, goal, mirror, teams, start, pickups } = this;
+    const { round, goal, rounds, mirror, teams, start, pickups } = this;
     const host = this.host?.id ?? -1;
     return this.players.map((p) => [
       p,
@@ -596,6 +613,7 @@ export class Game {
         round,
         host,
         goal,
+        rounds: { ...rounds },
         mirror,
         teams,
         start,

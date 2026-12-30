@@ -1,7 +1,9 @@
 import { assert, assertEquals } from "@std/assert";
 import { parseClientMessage } from "../shared/protocol.ts";
 import {
+  isMatchPoint,
   MAX_GOAL,
+  MAX_SUDDEN_DEATH,
   minPoints,
   mostPoints,
   pointsFor,
@@ -129,6 +131,54 @@ Deno.test("points only go down to a limit, for teams' players too", () => {
     // Winning counts in full from there.
     knockOut(game, a);
     assertEquals(b.points, limit + pointsFor(2)[0]);
+  }
+});
+
+Deno.test("in sudden death nobody loses points, until the next game", () => {
+  for (const teams of [0, 2]) {
+    const { game, players: [a, b, c, d] } = started(4, 0, teams);
+    game.rounds.suddenDeath = 2;
+    for (let i = 1; i <= 4; i++) {
+      assertEquals(game.rounds.number, i);
+      const before = game.players.map((p) => p.points);
+      knockOut(game, d, c, b);
+      const gained = game.players.map((p) => p.points - before[p.id]);
+      const lowest = i > 2 ? 0 : -Infinity;
+      assertEquals(gained, pointsFor(4).map((p) => Math.max(p, lowest)));
+      if (teams) {
+        const sums = [a.points + c.points, b.points + d.points];
+        assertEquals(game.teams, sums);
+      }
+      nextPhase(game);
+    }
+    game.receive(a, { type: "lobby" });
+    game.receive(a, { type: "start" });
+    assertEquals(game.rounds, { number: 1, suddenDeath: 2 });
+  }
+});
+
+Deno.test("match point is when one more win could be enough", () => {
+  const [win] = pointsFor(4);
+  assert(isMatchPoint(10 - win, 10, 1, 4));
+  assert(!isMatchPoint(10 - win - 1, 10, 1, 4));
+  // Two of them could come first and second.
+  assert(isMatchPoint(10 - mostPoints(2, 4), 10, 2, 4));
+  assert(!isMatchPoint(5, 0, 1, 4), "without a goal");
+});
+
+Deno.test("only the host sets when sudden death starts, in the lobby", () => {
+  const game = new Game({ lobby: true, pickups: false });
+  const [host, other] = [game.join()!, game.join()!];
+  game.receive(other, { type: "suddenDeath", rounds: 3 });
+  assertEquals(game.rounds.suddenDeath, 0);
+  game.receive(host, { type: "suddenDeath", rounds: 3 });
+  assertEquals(game.rounds.suddenDeath, 3);
+  game.receive(host, { type: "start" });
+  game.receive(host, { type: "suddenDeath", rounds: 5 });
+  assertEquals(game.rounds.suddenDeath, 3);
+  for (const rounds of [-1, 1.5, "3", MAX_SUDDEN_DEATH + 1]) {
+    const message = JSON.stringify({ type: "suddenDeath", rounds });
+    assertEquals(parseClientMessage(message), null);
   }
 });
 

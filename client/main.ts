@@ -4,6 +4,7 @@ import type {
   ServerMessage,
   Snapshot,
 } from "../shared/protocol.ts";
+import type { Rounds } from "../shared/scoring.ts";
 import { DT, IDLE, type Input } from "../shared/sim.ts";
 import { isAlive } from "../shared/world.ts";
 import {
@@ -60,6 +61,7 @@ let room = "";
 let host = -1;
 let teams: number[] = [];
 let goal = 0;
+let rounds: Rounds = { number: 0, suddenDeath: 0 };
 /** We only just joined. */
 let isNew = false;
 let debug = false;
@@ -102,7 +104,7 @@ function setUpRoom({ round, host, world }: Snapshot) {
 
 /** Everything in a snapshot besides the cars and what they fire. */
 function show(snapshot: Snapshot) {
-  ({ round, pickups, host, teams, goal } = snapshot);
+  ({ round, pickups, host, teams, goal, rounds } = snapshot);
   setMirrored(snapshot.mirror);
   placeStartLine(snapshot.start);
   showWalls(snapshot.world.walls);
@@ -186,8 +188,9 @@ function updateViews(alpha: number, dt: number) {
   updateReticles(hasResults ? null : game, alpha);
 }
 
-setInterval(() => updateStatus(game, room, full, teams, goal), 250);
-updateStatus(game, room, full, teams, goal);
+const showStatus = () => updateStatus(game, room, full, teams, goal, rounds);
+setInterval(showStatus, 250);
+showStatus();
 
 warmUp(render);
 
@@ -225,7 +228,7 @@ function frame(now: number) {
   emitSplashes(game, alpha);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
-  updateLobby(game, round, room, host, teams, goal);
+  updateLobby(game, round, room, host, teams, goal, rounds);
   if (!started || round?.phase === "lobby") {
     resetCamera();
     showAround(now / 1000);
@@ -239,7 +242,7 @@ function frame(now: number) {
   updateSnow(dt);
   updateNames(game, alpha, dt);
   updateSound(game, effects, alpha);
-  updateHud(game, round, alpha, teams, goal);
+  updateHud(game, round, alpha, teams, goal, rounds);
   render();
   countFrame(now, began, game);
   requestAnimationFrame(frame);

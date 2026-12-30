@@ -1,5 +1,5 @@
 /** Messages between client and server, as JSON over a WebSocket. */
-import { MAX_GOAL } from "./scoring.ts";
+import { MAX_GOAL, MAX_SUDDEN_DEATH, type Rounds } from "./scoring.ts";
 import type { Aim, Input } from "./sim.ts";
 import type { Effect, World } from "./world.ts";
 
@@ -21,6 +21,8 @@ export type ClientMessage =
   | { type: "removeBot"; id: number }
   /** From the host, in the lobby: points needed to win, or 0 for no end. */
   | { type: "goal"; points: number }
+  /** From the host, in the lobby: rounds until sudden death, or 0 for never. */
+  | { type: "suddenDeath"; rounds: number }
   /** From the host, in the lobby: swap left and right on the track, or not. */
   | { type: "mirror"; on: boolean }
   /** From the host, in the lobby: play in this many teams, or 0 for none. */
@@ -63,6 +65,7 @@ export interface Snapshot {
   host: number;
   /** Points needed to win the game, by winning a round. 0 if it never ends. */
   goal: number;
+  rounds: Rounds;
   /** Players see the track with left and right swapped. */
   mirror: boolean;
   /** Points of each team. Empty when there are none. */
@@ -134,6 +137,12 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   if (m?.type === "goal") {
     return Number.isInteger(m.points) && m.points >= 0 && m.points <= MAX_GOAL
       ? { type: "goal", points: m.points }
+      : null;
+  }
+  if (m?.type === "suddenDeath") {
+    return Number.isInteger(m.rounds) && m.rounds >= 0 &&
+        m.rounds <= MAX_SUDDEN_DEATH
+      ? { type: "suddenDeath", rounds: m.rounds }
       : null;
   }
   if (m?.type === "mirror") {

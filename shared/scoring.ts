@@ -27,3 +27,25 @@ export function pointsFor(players: number): number[] {
 /** The most that this many players can earn together in a round. */
 export const mostPoints = (members: number, players: number) =>
   pointsFor(players).slice(0, members).reduce((a, b) => a + b, 0);
+
+/** After this many rounds, nobody loses points any more. 0 is for never. */
+export const DEFAULT_SUDDEN_DEATH = 10;
+export const MAX_SUDDEN_DEATH = 100;
+
+export interface Rounds {
+  /** Of the current or latest round, counting from 1. 0 before the first. */
+  number: number;
+  /** Sudden death starts after this many. */
+  suddenDeath: number;
+}
+
+export const isSuddenDeath = ({ number, suddenDeath }: Rounds) =>
+  suddenDeath > 0 && number > suddenDeath;
+
+/** Whether one more win could be enough, for a player or a team. */
+export const isMatchPoint = (
+  points: number,
+  goal: number,
+  members: number,
+  players: number,
+) => goal > 0 && points > 0 && points + mostPoints(members, players) >= goal;

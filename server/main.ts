@@ -9,7 +9,7 @@ import {
   parseClientMessage,
   type ServerMessage,
 } from "../shared/protocol.ts";
-import { DEFAULT_GOAL } from "../shared/scoring.ts";
+import { DEFAULT_GOAL, DEFAULT_SUDDEN_DEATH } from "../shared/scoring.ts";
 import { DT } from "../shared/sim.ts";
 import { Game, type Player } from "./game.ts";
 import { type Room, Rooms } from "./rooms.ts";
@@ -28,6 +28,7 @@ const rooms = new Rooms(() => {
   const game = new Game({
     lobby: true,
     goal: DEFAULT_GOAL,
+    suddenDeath: DEFAULT_SUDDEN_DEATH,
     debug: Deno.args.includes("--debug"),
   });
   for (let i = 0; i < Number(option("bots", "0")); i++) game.addBot();

@@ -3,13 +3,18 @@
  * their next new room the same way.
  */
 import { type ClientMessage, TEAM_COUNTS } from "../shared/protocol.ts";
-import { MAX_GOAL } from "../shared/scoring.ts";
+import {
+  DEFAULT_SUDDEN_DEATH,
+  MAX_GOAL,
+  MAX_SUDDEN_DEATH,
+} from "../shared/scoring.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
 
 export interface Settings {
   bots: number;
   teams: number;
   goal: number;
+  suddenDeath: number;
   mirror: boolean;
 }
 
@@ -21,10 +26,12 @@ const isUpTo = (n: unknown, most: number) =>
 /** Null if there are none, or they don't make sense (any more). */
 export function parseSettings(text: string | null): Settings | null {
   try {
-    const { bots, teams, goal, mirror } = JSON.parse(text ?? "");
+    const { bots, teams, goal, mirror, suddenDeath = DEFAULT_SUDDEN_DEATH } =
+      JSON.parse(text ?? "");
     const isValid = isUpTo(bots, MAX_PLAYERS - 1) && isUpTo(goal, MAX_GOAL) &&
+      isUpTo(suddenDeath, MAX_SUDDEN_DEATH) &&
       TEAM_COUNTS.includes(teams) && typeof mirror === "boolean";
-    return isValid ? { bots, teams, goal, mirror } : null;
+    return isValid ? { bots, teams, goal, suddenDeath, mirror } : null;
   } catch {
     return null;
   }
@@ -49,7 +56,7 @@ export function rememberSettings(settings: Settings) {
 
 /** What the host has to send to set up a room, given the bots already in it. */
 export function setUp(
-  { bots, teams, goal, mirror }: Settings,
+  { bots, teams, goal, suddenDeath, mirror }: Settings,
   botIds: number[],
 ): ClientMessage[] {
   return [
@@ -61,6 +68,7 @@ export function setUp(
     // After the bots, to split them evenly.
     { type: "teams", count: teams },
     { type: "goal", points: goal },
+    { type: "suddenDeath", rounds: suddenDeath },
     { type: "mirror", on: mirror },
   ];
 }
