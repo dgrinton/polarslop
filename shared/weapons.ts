@@ -97,9 +97,8 @@ const SLICK_BURN_TICKS = 3 * 60;
 const SLICK_SPOTS = 4;
 const SLICK_DELAY = 8;
 const SLICK_ASIDE = 0.8;
-const OILED_TICKS = 60;
-const OIL_SPIN = 5;
-const OIL_SPIN_SPEED = 5; // drive slower than this and you won't spin
+/** Wheels stay slippery for this long after leaving a slick. */
+const OILED_TICKS = 120;
 
 export const MINE_RADIUS = 0.6;
 const MINE_TRIGGER_DISTANCE = 2;
@@ -436,7 +435,7 @@ export function stepMines(world: World, effects: Effect[]) {
   blowUp(world, exploding, effects);
 }
 
-/** Age the slicks, and spin any cars that drive onto one. */
+/** Age the slicks, and make the wheels slippery on cars that drive onto one. */
 export function stepSlicks(world: World) {
   for (const r of world.racers) spillOil(world, r);
   // They keep for the next round during its countdown, unless they're alight.
@@ -448,11 +447,7 @@ export function stepSlicks(world: World) {
     const onOil = world.slicks.some((s) =>
       Math.hypot(s.x - car.x, s.z - car.z) < SLICK_RADIUS
     );
-    if (!onOil) continue;
-    if (r.oiled === 0 && Math.hypot(car.vx, car.vz) > OIL_SPIN_SPEED) {
-      car.yawRate = car.yawRate < 0 ? -OIL_SPIN : OIL_SPIN;
-    }
-    r.oiled = OILED_TICKS;
+    if (onOil) r.oiled = OILED_TICKS;
   }
 }
 

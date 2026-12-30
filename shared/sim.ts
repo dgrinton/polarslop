@@ -48,9 +48,12 @@ const TURN_RESPONSE = 5;
 // way it is sliding. It is the only way to turn round at speed.
 const HANDBRAKE_TURN_RATE = 1.5;
 const HANDBRAKE_SCRUB = 0.8;
-// On oil there is no grip, little drive, and the controls barely respond.
+// On oil the wheels hardly grip. The nose still turns, though late, but the car
+// keeps sliding the way it was going. The engine and brakes do little, and the
+// handbrake nothing.
+const OILED_GRIP = 0.7; // below DRAG, steering would push it the wrong way
 const OILED_DRIVE = 0.3;
-const OILED_TURN_RESPONSE = 0.5;
+const OILED_TURN_RESPONSE = 1.5;
 // A damaged car turns as much as any other, but answers the wheel late: this
 // part of its response is lost at worst.
 const DAMAGED_RESPONSE_LOSS = 0.8;
@@ -285,7 +288,7 @@ function drive(
   }
   const scrub = handbrake ? HANDBRAKE_SCRUB : 0;
   forward *= Math.exp(-(DRAG + scrub) * time);
-  side *= Math.exp(-((oiled ? 0 : GRIP) + scrub) * time);
+  side *= Math.exp(-((oiled ? OILED_GRIP : GRIP) + scrub) * time);
 
   const push = plus(
     plus([0, 0, 0], ahead, forward - before[0]),

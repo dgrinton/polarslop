@@ -90,7 +90,10 @@ export function emitBurning(
   for (const s of game?.world.slicks ?? []) {
     if (!s.burning) continue;
     const width = SLICK_RADIUS * 1.5;
-    if (Math.random() < OIL_FIRE_RATE * dt) flame(s, width);
-    if (Math.random() < OIL_SMOKE_RATE * dt) smoulder(s, width);
+    const at = { x: s.x + spread(width), z: s.z + spread(width) };
+    // Slicks are cut off at the edge of the road.
+    if (!isOverRoad(at.x, at.z)) continue;
+    if (Math.random() < OIL_FIRE_RATE * dt) flame(at, 0);
+    if (Math.random() < OIL_SMOKE_RATE * dt) smoulder(at, 0);
   }
 }

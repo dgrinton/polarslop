@@ -226,20 +226,33 @@ Deno.test("the flamethrower burns behind the car only", () => {
   assert(target.health < MAX_HEALTH - 5);
 });
 
-Deno.test("driving over oil spins a car, but only if it's moving", () => {
-  const { game, shooter, target } = duel("oil");
-  shooter.car.z = 30;
-  press(game, shooter, fire);
-  game.tick();
-  press(game, shooter, IDLE);
-  until(game, () => shooter.spilling === 0);
-  assertEquals(game.world.slicks.length, 4);
-  target.car.vz = 35;
-  until(game, () => target.oiled > 0);
-  // Before the target crashes into it.
-  assertEquals(shooter.car.heading, 0);
-  run(game, 50);
-  assert(Math.abs(target.car.heading) > 2, `${target.car.heading}`);
+Deno.test("oil makes cars slide on, instead of going where they steer", () => {
+  /** Drive over a patch of road, steering once past its middle. */
+  const drive = (steer: number, oily: boolean) => {
+    const { game, shooter, target } = duel();
+    shooter.car.z = STRAIGHT_HALF - 5;
+    const z = -STRAIGHT_HALF + 20;
+    Object.assign(target.car, { z, vz: 30 });
+    if (oily) {
+      const { x } = target.car;
+      game.world.slicks = [{ id: 1, x, z: z + 5, ticks: 600, burning: false }];
+    }
+    run(game, 10);
+    assertEquals(target.oiled > 0, oily);
+    press(game, target, { ...IDLE, steer });
+    run(game, 45);
+    const { heading, vx, vz } = target.car;
+    return { heading, way: Math.atan2(vx, vz) };
+  };
+  // It doesn't turn the car by itself.
+  assertAlmostEquals(drive(0, true).heading, 0, 0.01);
+  const dry = drive(1, false);
+  const oily = drive(1, true);
+  assert(oily.heading > 0.2, `turned ${oily.heading}`);
+  assert(
+    oily.way >= 0 && oily.way < dry.way / 2,
+    `went ${oily.way}, not ${dry.way}`,
+  );
 });
 
 Deno.test("a flashbang blinds everyone, including whoever fired it", () => {

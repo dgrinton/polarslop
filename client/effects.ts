@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { spotOn } from "../shared/body.ts";
 import { isAirborne } from "../shared/sim.ts";
-import { MAX_PLAYERS } from "../shared/track.ts";
+import { MAX_PLAYERS, ROAD } from "../shared/track.ts";
 import {
   aimGun,
   aimMortar,
@@ -135,6 +135,30 @@ const slickMaterial = new THREE.MeshStandardMaterial({
   roughness: 0.15,
   metalness: 0.4,
 });
+/** For the shader: whether a place is on any of the road's rectangles. */
+const ON_ROAD = ROAD.map(({ x1, z1, x2, z2 }) => {
+  const corner = (pick: (a: number, b: number) => number) =>
+    `vec2(${pick(x1, x2).toFixed(3)}, ${pick(z1, z2).toFixed(3)})`;
+  return `(all(greaterThanEqual(vRoad, ${corner(Math.min)})) &&
+    all(lessThanEqual(vRoad, ${corner(Math.max)})))`;
+}).join(" || ");
+// Don't let them stick out over the edge.
+slickMaterial.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec2 vRoad;")
+    .replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+      vRoad = (modelMatrix * vec4(position, 1.0)).xz;`,
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec2 vRoad;")
+    .replace(
+      "#include <clipping_planes_fragment>",
+      `#include <clipping_planes_fragment>
+      if (!(${ON_ROAD})) discard;`,
+    );
+};
 
 export const updateSlicks = objectPerItem<Slick>(
   () => new THREE.Mesh(slickGeometry, slickMaterial),
