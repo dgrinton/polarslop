@@ -37,6 +37,21 @@ const ECHO_SECONDS = 1.8;
 const DUCKED = 0.35;
 const DUCK_SECONDS = 0.5;
 
+/** What a car can crash into, or scrape along. */
+export type Rubbed = "wall" | "ground" | "car";
+/** How high it rings, and how loud that and the thump are. */
+const CRASHES = {
+  wall: { pitch: 210, ring: 0.45, thump: 1.6 },
+  car: { pitch: 390, ring: 0.4, thump: 1 },
+  ground: { pitch: 300, ring: 0.15, thump: 1.4 },
+};
+/** Notes in the scraping, and how loud it is. Ice is smoother than steel. */
+const GRINDS = {
+  wall: { pitch: [620, 1500, 2900], level: 1 },
+  car: { pitch: [900, 2100, 3600], level: 1 },
+  ground: { pitch: [450, 1100, 2300], level: 0.8 },
+};
+
 type Fall = [from: number, to: number];
 /** Up to 1 each way, to have no two sounds the same. */
 const either = () => Math.random() * 2 - 1;
@@ -301,6 +316,56 @@ export class Synth {
     }
   }
 
+  /** A car hitting something, with a force from 0 to 1. */
+  crash({ pan, volume }: Place, against: Rubbed, force: number) {
+    const place = { pan, volume: volume * (0.25 + 0.75 * force) };
+    const { pitch, ring, thump } = CRASHES[against];
+    const long = 0.5 + 0.5 * force;
+    // The thump, the crunch of the bodywork, and whatever rings.
+    this.#tone(place, thump, 0.3 * long, "sine", [130 * vary(0.15), 42]);
+    this.#hiss(place, 1.9, 0.32 * long, "lowpass", [
+      (900 + 3000 * force) * vary(0.2),
+      200,
+    ]);
+    this.#clang(place, ring, 0.4 * long, pitch * vary(0.2));
+    // Parts and glass that rattle, after harder ones.
+    for (let i = 0; i < Math.round(7 * force); i++) {
+      const note = 1500 + Math.random() * 2800;
+      this.#hiss(place, 0.6 * Math.random(), 0.05, "bandpass", [
+        note,
+        note * 0.7,
+      ], { delay: 0.05 + Math.random() * 0.35, q: 5 });
+    }
+  }
+
+  /** Something as big as a car, falling into the sea. */
+  splash(place: Place) {
+    // The slap, the thump, the water thrown up, and then coming back down.
+    this.#hiss(place, 1.6, 0.09, "bandpass", [1700 * vary(0.15), 600]);
+    this.#tone(place, 1.5, 0.45, "sine", [105 * vary(0.1), 34]);
+    this.#hiss(place, 2, 1, "lowpass", [2600 * vary(0.15), 260], {
+      attack: 0.03,
+    });
+    this.#hiss(place, 0.6, 1.9, "bandpass", [3200 * vary(0.1), 1300], {
+      attack: 0.35,
+    });
+    for (let i = 0; i < 14; i++) {
+      const pitch = 1100 + Math.random() * 2200;
+      this.#hiss(place, 0.5 * Math.random(), 0.07, "bandpass", [
+        pitch,
+        pitch * 0.6,
+      ], { delay: 0.6 + Math.random() * 1.2, q: 4 });
+    }
+    // Air bubbling up from the car as it sinks.
+    for (let i = 0; i < 9; i++) {
+      const pitch = 130 + Math.random() * 230;
+      this.#tone(place, 0.35 * vary(0.4), 0.11, "sine", [pitch, pitch * 2], {
+        delay: 0.5 + i * 0.15 * vary(0.4),
+        attack: 0.02,
+      });
+    }
+  }
+
   /** Hits everyone alike, so it comes from nowhere in particular. */
   flashbang() {
     const middle = { pan: 0, volume: 1 };
@@ -444,6 +509,71 @@ export class Synth {
     mix.gain.value = 2;
     roar.connect(filter).connect(mix);
     return this.#voice([roar], mix);
+  }
+
+  /** Air rushing past, in gusts. The louder it gets, the higher it sounds. */
+  wind(): Voice {
+    const air = this.#noiseSource(true);
+    const body = this.#filter("bandpass", 350, 0.6);
+    const top = this.#filter("bandpass", 1100, 1.2);
+    const faint = this.#ctx.createGain();
+    faint.gain.value = 0.35;
+    const mix = this.#ctx.createGain();
+    mix.gain.value = 1;
+    air.connect(body).connect(mix);
+    air.connect(top).connect(faint).connect(mix);
+    const gusts = this.#flutter(mix.gain, 0.3, 6);
+    const voice = this.#voice([air, gusts], mix);
+    return {
+      update: (place) => {
+        const now = this.#ctx.currentTime;
+        const { volume } = place;
+        body.frequency.setTargetAtTime(350 + 450 * volume, now, FOLLOW);
+        top.frequency.setTargetAtTime(1100 + 1300 * volume, now, FOLLOW);
+        voice.update(place);
+      },
+      stop: () => voice.stop(),
+    };
+  }
+
+  /** Bodywork that scrapes along something, higher as it gets louder. */
+  grind(against: Rubbed): Voice {
+    const { pitch, level } = GRINDS[against];
+    const notes = pitch.map((p) => p * vary(0.08));
+    const scrape = this.#noiseSource(true);
+    const mix = this.#ctx.createGain();
+    mix.gain.value = level;
+    const filters = notes.map((note) => {
+      const filter = this.#filter("bandpass", note, 3);
+      scrape.connect(filter).connect(mix);
+      return filter;
+    });
+    const judder = this.#flutter(mix.gain, 2.5, 12 * level);
+    const voice = this.#voice([scrape, judder], mix);
+    return {
+      update: (place) => {
+        const now = this.#ctx.currentTime;
+        filters.forEach(({ frequency }, i) => {
+          const note = notes[i] * (0.8 + 0.4 * Math.min(1, place.volume));
+          frequency.setTargetAtTime(note, now, FOLLOW);
+        });
+        voice.update(place);
+      },
+      stop: () => voice.stop(),
+    };
+  }
+
+  /** Wheels that slide sideways on ice: a crisp hiss, over a low rumble. */
+  skid(): Voice {
+    const ice = this.#noiseSource(true);
+    const hiss = this.#filter("bandpass", 2700 * vary(0.1), 0.9);
+    const rumble = this.#filter("lowpass", 240);
+    const mix = this.#ctx.createGain();
+    mix.gain.value = 0.8;
+    ice.connect(hiss).connect(mix);
+    ice.connect(rumble).connect(mix);
+    const grit = this.#flutter(mix.gain, 1.5, 6);
+    return this.#voice([ice, grit], mix);
   }
 
   #voice(

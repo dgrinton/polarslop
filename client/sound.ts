@@ -4,7 +4,10 @@ import { isFlaming } from "../shared/weapons.ts";
 import { COUNT_TICKS, type Effect, isAlive } from "../shared/world.ts";
 import { heardFrom } from "./camera.ts";
 import { Gearbox } from "./engine.ts";
+import type { Point } from "./framing.ts";
 import type { Prediction } from "./prediction.ts";
+import { Rubs, skidOf } from "./rubbing.ts";
+import { rushOf } from "./speed_lines.ts";
 import { type EngineVoice, type Place, Synth, type Voice } from "./synth.ts";
 
 const ENGINE_VOLUME = 0.36;
@@ -13,6 +16,12 @@ const OWN_ENGINE = 2.1;
 const MISSILE_VOLUME = 0.6;
 const FLAME_VOLUME = 0.6;
 const BOOST_VOLUME = 0.4;
+const WIND_VOLUME = 0.6;
+const CRASH_VOLUME = 0.8;
+const GRIND_VOLUME = 0.7;
+const SKID_VOLUME = 0.45;
+/** How quickly the wind picks up and dies down. */
+const WIND_SPEED = 3;
 let ctx: AudioContext | null = null;
 let synth: Synth | null = null;
 
@@ -98,6 +107,9 @@ let last = 0;
 let game: Prediction | null = null;
 let count = 0;
 let blind = 0;
+/** How strong it is, from 0 to 1. */
+let wind = 0;
+let rubs = new Rubs();
 
 export function updateSound(
   current: Prediction | null,
@@ -106,10 +118,14 @@ export function updateSound(
 ) {
   // What's already there when we join makes no sound.
   const joined = current !== game && !!current?.racers.length;
-  if (joined || !current) game = current;
+  if (joined || !current) {
+    game = current;
+    rubs = new Rubs();
+  }
   const now = performance.now() / 1000;
   const dt = Math.min(0.1, now - last);
   last = now;
+  wind += (rushOf(game) - wind) * (1 - Math.exp(-WIND_SPEED * dt));
   const playing = ctx?.state === "running" ? synth : null;
   helpEl.hidden = !!playing;
   synth?.prepare();
@@ -118,7 +134,7 @@ export function updateSound(
   if (game) {
     playOneShots(game, effects, joined ? null : playing);
     if (playing) {
-      playVoices(game, playing, active, alpha);
+      playVoices(game, playing, active, alpha, dt);
       playEngines(game, playing, alpha, dt);
     }
   }
@@ -134,6 +150,11 @@ export function updateSound(
     voice.stop();
     voices.delete(key);
   }
+}
+
+/** A car falling into the sea, which isn't one of the game's effects. */
+export function playSplash(at: Point) {
+  if (ctx?.state === "running") synth?.splash(heardFrom(at));
 }
 
 function playOneShots(
@@ -212,6 +233,7 @@ function playVoices(
   synth: Synth,
   active: Set<string>,
   alpha: number,
+  dt: number,
 ) {
   const sustain = (
     key: string,
@@ -233,6 +255,25 @@ function playVoices(
     if (r.boost > 0) {
       sustain(`boost${r.id}`, () => synth.boost(), place, BOOST_VOLUME);
     }
+  }
+  for (const { id, car } of game.racers) {
+    const skid = skidOf(car);
+    if (skid === 0) continue;
+    const place = heardFrom(game.pose(id, alpha));
+    sustain(`skid${id}`, () => synth.skid(), place, skid * SKID_VOLUME);
+  }
+  const { crashes, grinds } = rubs.update(game.racers, game.world.walls, dt);
+  for (const { kind, at, force } of crashes) {
+    const { pan, volume } = heardFrom(at);
+    synth.crash({ pan, volume: volume * CRASH_VOLUME }, kind, force);
+  }
+  for (const { key, kind, at, strength } of grinds) {
+    const loudness = Math.sqrt(strength) * GRIND_VOLUME;
+    sustain(`grind ${key}`, () => synth.grind(kind), heardFrom(at), loudness);
+  }
+  if (wind > 0.01) {
+    const around = { pan: 0, volume: wind };
+    sustain("wind", () => synth.wind(), around, WIND_VOLUME);
   }
   for (const m of game.inFlight(game.world.missiles, alpha)) {
     sustain(

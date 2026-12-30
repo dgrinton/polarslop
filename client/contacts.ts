@@ -26,9 +26,15 @@ export type Rubbing =
   & Pick<Car, "x" | "y" | "z" | "vx" | "vz">
   & Orientation;
 
+export type Surface = "wall" | "ground" | "car";
+
 export interface Contact {
   /** The same for as long as the same things touch. */
   key: string;
+  /** What the car is touching. */
+  kind: Surface;
+  /** The car, or both of them. */
+  ids: number[];
   x: number;
   y: number;
   z: number;
@@ -49,6 +55,8 @@ export function contactsOf(cars: Rubbing[], walls: Standing): Contact[] {
     touchedWalls(a, walls, MARGIN).forEach(({ x, z }, n) =>
       contacts.push({
         key: `${id} wall ${n}`,
+        kind: "wall",
+        ids: [id],
         x,
         y: a.y + SIDE_HEIGHT,
         z,
@@ -60,13 +68,25 @@ export function contactsOf(cars: Rubbing[], walls: Standing): Contact[] {
     const ground = (x: number, z: number) => groundAt(x, z, walls);
     scrapes(a, ground, GROUND_MARGIN)
       .forEach(([x, y, z], n) =>
-        contacts.push({ key: `${id} ground ${n}`, x, y, z, speed, vx, vz })
+        contacts.push({
+          key: `${id} ground ${n}`,
+          kind: "ground",
+          ids: [id],
+          x,
+          y,
+          z,
+          speed,
+          vx,
+          vz,
+        })
       );
     for (const b of up.slice(i + 1)) {
       const at = bumpersTouch(a, b);
       if (!at) continue;
       contacts.push({
         key: `${id} car ${b.id}`,
+        kind: "car",
+        ids: [id, b.id],
         ...at,
         speed: Math.hypot(vx - b.vx, vz - b.vz),
         vx: (vx + b.vx) / 2,

@@ -1,10 +1,11 @@
-/** Splashes where cars fall into the sea. Only for show. */
+/** Splashes where cars fall into the sea, to see and hear. */
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { SEA_LEVEL } from "../shared/track.ts";
 import { glow, play } from "./effects.ts";
 import { spray } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
+import { playSplash } from "./sound.ts";
 
 /** Drops in the column of water, and in the crown spreading around it. */
 const COLUMN = 30;
@@ -82,6 +83,7 @@ export function emitSplashes(game: Prediction | null, alpha: number) {
       falling.set(id, y);
     } else if (last !== undefined && last - y < JUMP) {
       splash({ x, z, vx: car.vx, vz: car.vz });
+      playSplash({ x, y: SEA_LEVEL, z });
     }
   }
 }
