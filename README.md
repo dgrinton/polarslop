@@ -23,6 +23,9 @@ lobby. The last team with a car left wins, but you can still hurt your own.
 Mirror mode, also for the host to choose in the lobby, swaps left and right on
 the track for everyone in the room.
 
+Your browser remembers these choices, and how many bots you had, for the next
+room you open.
+
 To win a round, you have to last a second longer than the others. If the last
 cars go out more or less together, or all end up stuck on their roofs, nobody
 wins, and the points stay as they are.
@@ -31,6 +34,9 @@ Each round gives 2 points to the winner and 1 for second place, but takes 1 from
 the second last and 2 from the last. Teams add up their players' points. To win
 the game, win a round and have 10 points after it, or however many the host
 chose. Nobody goes further below 0 than that.
+
+After 10 rounds it's sudden death: nobody loses points any more, so the game
+can't go on for ever. The host can change when that starts.
 
 To see how it's done, press "Watch the bots", or open
 <http://localhost:8000/?demo>. They play by themselves in your browser, so it

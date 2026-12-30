@@ -4,6 +4,7 @@ import type {
   ServerMessage,
   Snapshot,
 } from "../shared/protocol.ts";
+import type { Rounds } from "../shared/scoring.ts";
 import { DT, IDLE, type Input } from "../shared/sim.ts";
 import { isAlive } from "../shared/world.ts";
 import {
@@ -44,6 +45,7 @@ import {
   placeStartLine,
   render,
 } from "./scene.ts";
+import { rememberedSettings, setUp } from "./settings.ts";
 import { leaveDemo, showRoom, start } from "./start.ts";
 import { showWalls } from "./wharf_models.ts";
 import { emitSplashes } from "./splash.ts";
@@ -60,6 +62,9 @@ let room = "";
 let host = -1;
 let teams: number[] = [];
 let goal = 0;
+let rounds: Rounds = { number: 0, suddenDeath: 0 };
+/** We only just joined. */
+let isNew = false;
 let debug = false;
 const debugEl = document.getElementById("debug")!;
 let accumulator = 0;
@@ -78,16 +83,29 @@ function receive(message: ServerMessage) {
     debugEl.hidden = !debug;
     game = new Prediction(message.id);
     resetCamera();
+    isNew = true;
   } else if (game) {
     countUpdate();
     game.receive(message, accumulator / DT);
     show(message);
+    if (isNew) setUpRoom(message);
+    isNew = false;
   }
+}
+
+/** If we opened this room, rather than joined someone's, set it up as before. */
+function setUpRoom({ round, host, world }: Snapshot) {
+  const isOurs = round.phase === "lobby" && host === game?.id &&
+    world.racers.every((r) => r.isBot || r.id === host);
+  const settings = isOurs && rememberedSettings();
+  if (!settings) return;
+  const bots = world.racers.filter((r) => r.isBot).map((r) => r.id);
+  setUp(settings, bots).forEach(send);
 }
 
 /** Everything in a snapshot besides the cars and what they fire. */
 function show(snapshot: Snapshot) {
-  ({ round, pickups, host, teams, goal } = snapshot);
+  ({ round, pickups, host, teams, goal, rounds } = snapshot);
   setMirrored(snapshot.mirror);
   placeStartLine(snapshot.start);
   showWalls(snapshot.world.walls);
@@ -171,8 +189,9 @@ function updateViews(alpha: number, dt: number) {
   updateReticles(hasResults ? null : game, alpha);
 }
 
-setInterval(() => updateStatus(game, room, full, teams, goal), 250);
-updateStatus(game, room, full, teams, goal);
+const showStatus = () => updateStatus(game, room, full, teams, goal, rounds);
+setInterval(showStatus, 250);
+showStatus();
 
 warmUp(render);
 
@@ -210,7 +229,7 @@ function frame(now: number) {
   emitSplashes(game, alpha);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
-  updateLobby(game, round, room, host, teams, goal);
+  updateLobby(game, round, room, host, teams, goal, rounds);
   if (!started || round?.phase === "lobby") {
     resetCamera();
     showAround(now / 1000);
@@ -225,7 +244,7 @@ function frame(now: number) {
   updateSpeedLines(game, dt);
   updateNames(game, alpha, dt);
   updateSound(game, effects, alpha);
-  updateHud(game, round, alpha, teams, goal);
+  updateHud(game, round, alpha, teams, goal, rounds);
   render();
   countFrame(now, began, game);
   requestAnimationFrame(frame);

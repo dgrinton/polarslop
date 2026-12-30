@@ -9,11 +9,18 @@ import {
   TEAM_COUNTS,
 } from "../shared/protocol.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
-import { MAX_GOAL } from "../shared/scoring.ts";
-import { countPoints, winnerText } from "./hud.ts";
+import {
+  isMatchPoint,
+  isSuddenDeath,
+  MAX_GOAL,
+  MAX_SUDDEN_DEATH,
+  type Rounds,
+} from "../shared/scoring.ts";
+import { countPoints, roundText, SUDDEN_DEATH, winnerText } from "./hud.ts";
 import { onPress } from "./input.ts";
 import { isMirrored } from "./mirror.ts";
 import type { Prediction } from "./prediction.ts";
+import { rememberSettings } from "./settings.ts";
 import { cssColor, TEAM_NAMES, teamColor } from "./colors.ts";
 
 const el = (id: string) => document.getElementById(id)!;
@@ -27,6 +34,7 @@ const addEl = el("add-bot") as HTMLButtonElement;
 const startEl = el("start-game");
 const closeEl = el("close-lobby");
 const goalEl = el("goal") as HTMLInputElement;
+const suddenEl = el("sudden-death") as HTMLInputElement;
 const mirrorEl = el("mirror") as HTMLInputElement;
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
@@ -40,6 +48,19 @@ let isOpen = false;
 let shown = "";
 /** The scores have slid to where they are since the round ended. */
 let hasSlid = false;
+
+/**
+ * Settings are remembered while they change just after we changed something.
+ * Not at other times, as a bot also leaves when somebody needs its place.
+ */
+const CHANGING_MS = 2000;
+let changingUntil = 0;
+
+/** Send a change to the settings, and remember what comes of it. */
+function change(message: ClientMessage) {
+  changingUntil = performance.now() + CHANGING_MS;
+  send(message);
+}
 
 const SLIDE_MS = 1000;
 /** To see the old scores first. */
@@ -64,24 +85,37 @@ closeEl.addEventListener("click", () => toggle(false));
 startEl.addEventListener("click", () => send({ type: "start" }));
 backEl.addEventListener("click", () => send({ type: "lobby" }));
 addEl.addEventListener("click", () => {
-  send({ type: "addBot" });
+  change({ type: "addBot" });
   letGo();
 });
 // The start screen comes back, with the same room filled in.
 el("leave").addEventListener("click", () => location.reload());
 
-goalEl.max = String(MAX_GOAL);
-goalEl.addEventListener("change", () => {
-  const points = Math.round(goalEl.valueAsNumber);
-  if (points >= 0 && points <= MAX_GOAL) send({ type: "goal", points });
-  shown = ""; // put back what it was, if that's not allowed
-});
-goalEl.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") goalEl.blur();
-});
+/** Send a number once it's been typed, unless it's too high or too low. */
+function onNumber(
+  input: HTMLInputElement,
+  most: number,
+  message: (n: number) => ClientMessage,
+) {
+  input.max = String(most);
+  input.addEventListener("change", () => {
+    const n = Math.round(input.valueAsNumber);
+    if (n >= 0 && n <= most) change(message(n));
+    shown = ""; // put back what it was, if that's not allowed
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") input.blur();
+  });
+}
+onNumber(goalEl, MAX_GOAL, (points) => ({ type: "goal", points }));
+onNumber(
+  suddenEl,
+  MAX_SUDDEN_DEATH,
+  (rounds) => ({ type: "suddenDeath", rounds }),
+);
 
 mirrorEl.addEventListener("change", () => {
-  send({ type: "mirror", on: mirrorEl.checked });
+  change({ type: "mirror", on: mirrorEl.checked });
   shown = ""; // put it back if that's not allowed
 });
 
@@ -89,7 +123,7 @@ const countButtons = TEAM_COUNTS.map((count) => {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = count === 0 ? "None" : String(count);
-  button.addEventListener("click", () => send({ type: "teams", count }));
+  button.addEventListener("click", () => change({ type: "teams", count }));
   teamsEl.append(button);
   return button;
 });
@@ -116,8 +150,9 @@ export function enableLobby(sendMessage: typeof send) {
   onPress("Escape", () => !isLobby && !isFinished && toggle());
 }
 
-const settingsText = (goal: number) =>
+const settingsText = (goal: number, suddenDeath: number) =>
   (goal > 0 ? `First to ${goal} points.` : "No end.") +
+  (suddenDeath > 0 ? ` Sudden death after ${suddenDeath} rounds.` : "") +
   (isMirrored() ? " Mirror mode." : "");
 
 interface Score {
@@ -126,6 +161,8 @@ interface Score {
   points: number;
   /** The part of those from the last round. */
   gained: number;
+  /** One more win could be enough. */
+  isClose: boolean;
 }
 
 /** Where a bar goes for these points, when the ends are at -end and end. */
@@ -155,7 +192,7 @@ function slide(fill: HTMLElement, from: number, to: number, end: number) {
 function scoreBars(scores: Score[], goal: number, slides: boolean) {
   const end = Math.max(goal, 1, ...scores.map((s) => Math.abs(s.points)));
   const rows = [...scores].sort((a, b) => b.points - a.points).map(
-    ({ name, color, points, gained }) => {
+    ({ name, color, points, gained, isClose }) => {
       const row = document.createElement("div");
       const label = document.createElement("div");
       label.className = "score-label";
@@ -164,6 +201,10 @@ function scoreBars(scores: Score[], goal: number, slides: boolean) {
       label.append(nameEl, countPoints(points));
       const bar = document.createElement("div");
       bar.className = "score-bar";
+      bar.classList.toggle("close", isClose);
+      // Not until it has slid there.
+      const wait = slides ? SLIDE_DELAY_MS + SLIDE_MS : 0;
+      bar.style.setProperty("--wait", `${wait}ms`);
       const fill = document.createElement("i");
       fill.style.background = color;
       Object.assign(fill.style, barStyle(points, end));
@@ -183,6 +224,14 @@ function scoreBars(scores: Score[], goal: number, slides: boolean) {
   return [...rows, scale];
 }
 
+/** After a round: how far along the game is. */
+function resultsNote(rounds: Rounds) {
+  const next = { ...rounds, number: rounds.number + 1 };
+  const text = roundText(rounds);
+  const now = text.charAt(0).toUpperCase() + text.slice(1) + ".";
+  return isSuddenDeath(next) ? `${now} ${SUDDEN_DEATH} from now on.` : now;
+}
+
 export function updateLobby(
   game: Prediction | null,
   round: Round | null,
@@ -190,6 +239,7 @@ export function updateLobby(
   host: number,
   teams: number[],
   goal: number,
+  rounds: Rounds,
 ) {
   const teamCount = teams.length;
   const wasLobby = isLobby;
@@ -223,11 +273,21 @@ export function updateLobby(
     game.id,
     teams,
     goal,
+    rounds,
     isMirrored(),
     round,
   ]);
   if (now === shown) return;
   shown = now;
+  if (isHost && performance.now() < changingUntil) {
+    rememberSettings({
+      bots: players.filter((p) => p.isBot).length,
+      teams: teamCount,
+      goal,
+      suddenDeath: rounds.suddenDeath,
+      mirror: isMirrored(),
+    });
+  }
 
   el("lobby-title").textContent = hasResults
     ? winnerText(game, round!)
@@ -236,6 +296,9 @@ export function updateLobby(
   // Without teams, everyone has a bar instead of a place in the list.
   listEl.hidden = hasResults && teamCount === 0;
   if (hasResults) {
+    // Unless it's been won already.
+    const isClose = (points: number, members: number) =>
+      !round?.isFinal && isMatchPoint(points, goal, members, players.length);
     const scores = teamCount > 0
       ? teams.map((points, team) => ({
         name: TEAM_NAMES[team],
@@ -243,12 +306,14 @@ export function updateLobby(
         points,
         gained: players.filter((p) => p.team === team)
           .reduce((sum, p) => sum + p.gained, 0),
+        isClose: isClose(points, players.filter((p) => p.team === team).length),
       }))
       : players.map(({ id, name, points, gained }) => ({
         name: id === game.id ? `${name} (you)` : name,
         color: cssColor(id),
         points,
         gained,
+        isClose: isClose(points, 1),
       }));
     scoresEl.replaceChildren(...scoreBars(scores, goal, isOver && !hasSlid));
     hasSlid = true;
@@ -272,7 +337,7 @@ export function updateLobby(
       remove.textContent = "Remove";
       remove.ariaLabel = `Remove ${name}`;
       remove.addEventListener("click", () => {
-        send({ type: "removeBot", id });
+        change({ type: "removeBot", id });
         letGo();
       });
       row.append(remove);
@@ -282,6 +347,10 @@ export function updateLobby(
   addEl.hidden = !isHost || hasResults;
   el("goal-row").hidden = !isHost || !isLobby;
   if (document.activeElement !== goalEl) goalEl.value = String(goal);
+  el("sudden-death-row").hidden = !isHost || !isLobby;
+  if (document.activeElement !== suddenEl) {
+    suddenEl.value = String(rounds.suddenDeath);
+  }
   el("teams-row").hidden = !isHost || !isLobby;
   el("mirror-row").hidden = !isHost || !isLobby;
   mirrorEl.checked = isMirrored();
@@ -297,7 +366,7 @@ export function updateLobby(
   buttonsEl.hidden = hasResults && !isFinished;
   const hostName = players.find((p) => p.id === host)?.name ?? "the host";
   noteEl.textContent = hasResults && !isFinished
-    ? ""
+    ? round?.isFinal ? "" : resultsNote(rounds)
     : isFinished
     ? isHost ? "" : `Waiting for ${hostName} to play again.`
     : !isLobby
@@ -305,7 +374,9 @@ export function updateLobby(
       ? "New bots join in from the next round. To change anything else, go back to the lobby."
       : ""
     : !isHost
-    ? `${settingsText(goal)} Waiting for ${hostName} to start the game.`
+    ? `${
+      settingsText(goal, rounds.suddenDeath)
+    } Waiting for ${hostName} to start the game.`
     : players.length < 2
     ? "On your own, you can only practise."
     : teamCount > 0 && new Set(players.map((p) => p.team)).size < 2

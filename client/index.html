@@ -251,7 +251,8 @@
       padding: 4px 10px;
       font-size: 14px;
     }
-    #goal {
+    #goal,
+    #sudden-death {
       box-sizing: border-box;
       width: 72px;
       padding: 8px;
@@ -285,6 +286,15 @@
       top: 0;
       bottom: 0;
     }
+    .score-bar.close i {
+      animation: close 0.8s var(--wait, 0s) ease-in-out infinite;
+    }
+    @keyframes close {
+      50% {
+        filter: brightness(1.7);
+        opacity: 0.35;
+      }
+    }
     .score-bar::after {
       content: "";
       position: absolute;
@@ -308,7 +318,7 @@
     .score-scale span:last-child {
       text-align: right;
     }
-    :is(#teams-row, #goal-row, #mirror-row):not([hidden]) {
+    :is(#teams-row, #goal-row, #sudden-death-row, #mirror-row):not([hidden]) {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -781,6 +791,8 @@
       <div id="teams-row">Teams <div id="teams"></div></div>
       <label id="goal-row">Points to win (0: no end)
         <input id="goal" type="number" min="0"></label>
+      <label id="sudden-death-row">Rounds until sudden death (0: never)
+        <input id="sudden-death" type="number" min="0"></label>
       <label
         id="mirror-row">Mirror mode <input id="mirror" type="checkbox"></label>
       <div id="lobby-note"></div>

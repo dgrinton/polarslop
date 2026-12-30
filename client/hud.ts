@@ -1,5 +1,5 @@
 import type { Round } from "../shared/protocol.ts";
-import { mostPoints } from "../shared/scoring.ts";
+import { isMatchPoint, isSuddenDeath, type Rounds } from "../shared/scoring.ts";
 import { DT, isStranded } from "../shared/sim.ts";
 import { hasMissile, LOCK_TICKS } from "../shared/missiles.ts";
 import { BLIND_FADE_TICKS, type Weapon, WEAPONS } from "../shared/weapons.ts";
@@ -33,6 +33,7 @@ const STRANDED =
   "Upside down! Hope that something hits you, or outlast the others";
 /** The car revs by itself, so that needs some explaining. */
 const BOOST_HINT = "Hold Brake, and let go at GO for a boost";
+export const SUDDEN_DEATH = "Sudden death: nobody loses points";
 const WARNINGS = [LEFT_BEHIND, MISSILE];
 
 const el = (id: string) => document.getElementById(id)!;
@@ -108,8 +109,7 @@ function matchPoint({ racers }: Prediction, teams: number[], goal: number) {
       members: racers.filter((r) => r.team === team).length,
     }));
   const names = sides.filter(({ points, members }) =>
-    goal > 0 && points > 0 &&
-    points + mostPoints(members, racers.length) >= goal
+    isMatchPoint(points, goal, members, racers.length)
   ).map(({ name }) => name);
   return names.length > 0 ? `Match point: ${names.join(", ")}` : "";
 }
@@ -125,6 +125,7 @@ export function updateHud(
   alpha: number,
   teams: number[],
   goal: number,
+  rounds: Rounds,
 ) {
   const me = game?.me;
   const driver = game && driverOf(game);
@@ -144,7 +145,8 @@ export function updateHud(
   const stranded = me && isAlive(me) && isStranded(me.car);
   const counting = game && round?.phase === "playing" && game.world.locked > 0;
   const hint = counting
-    ? matchPoint(game, teams, goal) || (isTouch() && me ? BOOST_HINT : "")
+    ? [isSuddenDeath(rounds) && SUDDEN_DEATH, matchPoint(game, teams, goal)]
+      .filter(Boolean).join(" · ") || (isTouch() && me ? BOOST_HINT : "")
     : aiming
     ? aimingHint(game, me)
     : stranded
@@ -192,12 +194,23 @@ export function countPoints(points: number) {
 }
 
 /** Player list and connection. Cheap enough for a few times a second. */
+/** Which round it is, and when sudden death starts. */
+export function roundText(rounds: Rounds) {
+  const { number, suddenDeath } = rounds;
+  if (number === 0) return "";
+  if (isSuddenDeath(rounds)) return `round ${number}, sudden death`;
+  return suddenDeath > 0
+    ? `round ${number} of ${suddenDeath}`
+    : `round ${number}`;
+}
+
 export function updateStatus(
   game: Prediction | null,
   room: string,
   full: "room" | "server" | null,
   teams: number[],
   goal: number,
+  rounds: Rounds,
 ) {
   if (!game) {
     statusEl.textContent = full
@@ -207,7 +220,8 @@ export function updateStatus(
   }
   const isDemo = !game.me;
   const delay = Math.round(game.pending.length * DT * 1000);
-  const target = goal > 0 ? `first to ${goal}` : "endless";
+  const target = [goal > 0 ? `first to ${goal}` : "endless", roundText(rounds)]
+    .filter(Boolean).join(" · ");
   const rowOf = (r: Racer) => {
     const row = document.createElement("div");
     const dot = document.createElement("i");
