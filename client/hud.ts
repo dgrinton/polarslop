@@ -13,7 +13,7 @@ import {
 import { offScreen } from "./camera.ts";
 import { readPads } from "./gamepad.ts";
 import type { Prediction } from "./prediction.ts";
-import { cssColor } from "./scene.ts";
+import { cssColor, TEAM_NAMES, teamColor } from "./colors.ts";
 
 const WEAPON_LABELS: Record<Weapon, string> = {
   mortar: "Mortar",
@@ -51,6 +51,11 @@ function banner(game: Prediction, round: Round) {
   const { me, world } = game;
   if (round.phase === "lobby") return "";
   if (round.phase === "over") {
+    if (round.winningTeam !== undefined) {
+      return round.winningTeam === me?.team
+        ? "Your team wins!"
+        : `${TEAM_NAMES[round.winningTeam]} wins`;
+    }
     if (round.winner === null) return "Nobody wins";
     if (round.winner === game.id) return "You win!";
     const winner = game.racers.find((r) => r.id === round.winner);
@@ -141,6 +146,7 @@ export function updateStatus(
   game: Prediction | null,
   room: string,
   full: "room" | "server" | null,
+  teams: number[],
 ) {
   if (!game) {
     statusEl.textContent = full
@@ -149,18 +155,30 @@ export function updateStatus(
     return;
   }
   const delay = Math.round(game.pending.length * DT * 1000);
-  const rows = game.racers.map((r) => {
+  const countWins = (wins: number) => `${wins} ${wins === 1 ? "win" : "wins"}`;
+  const rowOf = (r: Racer) => {
     const row = document.createElement("div");
     const dot = document.createElement("i");
     dot.style.background = cssColor(r.id);
     const you = r.id === game.id ? " (you)" : "";
-    const wins = `${r.wins} ${r.wins === 1 ? "win" : "wins"}`;
+    // Teams win together, and have their own row.
+    const wins = r.team === null ? ` · ${countWins(r.wins)}` : "";
     row.append(
       dot,
-      `${r.name}${you} · ${Math.ceil(r.health)} hp · ${wins}`,
+      `${r.name}${you} · ${Math.ceil(r.health)} hp${wins}`,
     );
     row.classList.toggle("out", !isAlive(r));
     return row;
-  });
+  };
+  const rows = teams.length === 0
+    ? game.racers.map(rowOf)
+    : teams.flatMap((wins, team) => {
+      const heading = document.createElement("div");
+      heading.className = "team";
+      heading.style.borderColor = teamColor(team);
+      heading.textContent = `${TEAM_NAMES[team]} · ${countWins(wins)}`;
+      const members = game.racers.filter((r) => r.team === team);
+      return [heading, ...members.map(rowOf)];
+    });
   statusEl.replaceChildren(`Room: ${room} · ${delay} ms delay`, ...rows);
 }

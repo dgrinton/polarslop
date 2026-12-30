@@ -10,7 +10,7 @@ import { isAlive, type Racer } from "../shared/world.ts";
 import { onScreen } from "./camera.ts";
 import type { Controls } from "./input.ts";
 import type { Prediction } from "./prediction.ts";
-import { cssColor } from "./scene.ts";
+import { cssColor } from "./colors.ts";
 
 /** Half screens per second, when moved by keys or a stick. */
 const SPEED = 1.2;

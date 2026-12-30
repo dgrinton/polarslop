@@ -55,6 +55,8 @@ export interface Racer {
   id: number;
   name: string;
   isBot: boolean;
+  /** From 0, or null if everyone is on their own. */
+  team: number | null;
   car: Car;
   input: Input;
   /** The lower, the harder it is to steer. 0 when out of the round. */

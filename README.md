@@ -17,6 +17,9 @@ Then open <http://localhost:8000>, enter a name and press Join. Add or remove bo
 in the lobby, then start the game. A round needs at least two cars, so without
 bots or friends you'll just be practising.
 
+The host can also split the room into teams, and everyone picks theirs in the
+lobby. The last team with a car left wins, but you can still hurt your own.
+
 |           | Keyboard          | Controller         |
 | --------- | ----------------- | ------------------ |
 | Drive     | WASD or arrows    | Stick and triggers |

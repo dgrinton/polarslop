@@ -24,7 +24,8 @@ import {
   type Slick,
 } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
-import { CAR_COLORS, EXHAUSTS, PIVOT, scene } from "./scene.ts";
+import { carColor } from "./colors.ts";
+import { EXHAUSTS, PIVOT, scene } from "./scene.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 
 const MUZZLE_HEIGHT = 0.7;
@@ -242,7 +243,7 @@ const updateMortarAims = objectPerItem<
 >(
   () => new THREE.Mesh(aimGeometry),
   (object, { id, x, y, z }) => {
-    aimMaterials[id].color.set(CAR_COLORS[id]);
+    aimMaterials[id].color.set(carColor(id));
     (object as THREE.Mesh).material = aimMaterials[id];
     object.position.set(x, y + 0.08, z);
   },
@@ -344,7 +345,7 @@ export function updateMarker(game: Prediction | null, alpha: number) {
   const me = game?.me;
   marker.visible = !!me && isAlive(me);
   if (!marker.visible) return;
-  marker.material.color.set(CAR_COLORS[me!.id]);
+  marker.material.color.set(carColor(me!.id));
   const { x, y, z } = game!.pose(me!.id, alpha);
   const t = performance.now() / 1000;
   marker.position.set(x, y + 2.9 + Math.sin(t * 5) * 0.15, z);

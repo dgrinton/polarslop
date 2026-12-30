@@ -31,16 +31,16 @@ import {
 import { Bot } from "./bot.ts";
 import { Pickups } from "./pickups.ts";
 
-/** For players without a name: the colours of their cars. */
+/** For players without a name. */
 const DEFAULT_NAMES = [
-  "Blue",
-  "Red",
-  "Yellow",
-  "Green",
-  "Purple",
-  "Orange",
-  "Teal",
-  "Pink",
+  "Penguin",
+  "Walrus",
+  "Seal",
+  "Moose",
+  "Fox",
+  "Owl",
+  "Bear",
+  "Yeti",
 ];
 
 const ROUND_OVER_TICKS = 240;
@@ -97,6 +97,8 @@ export class Game {
     locked: 0,
   };
   round: Round;
+  /** Rounds won by each team. Empty when there are none. */
+  teams: number[] = [];
   /** The start line in use. */
   start = STARTS[0];
   /** Where on the lap the leader is, or was when the last car went out. */
@@ -163,6 +165,7 @@ export class Game {
       id,
       name: name || DEFAULT_NAMES[id],
       isBot: false,
+      team: this.#smallestTeam(),
       slot,
       car: spawnCar(slot, this.start),
       input: { ...IDLE },
@@ -201,6 +204,21 @@ export class Game {
     return player;
   }
 
+  /** The first of those with the fewest players, if there are teams. */
+  #smallestTeam() {
+    if (this.teams.length === 0) return null;
+    const sizes = this.teams.map((_, team) =>
+      this.players.filter((p) => p.team === team).length
+    );
+    return sizes.indexOf(Math.min(...sizes));
+  }
+
+  /** Split everyone evenly. */
+  #setTeams(count: number) {
+    this.teams = Array(count).fill(0);
+    this.players.forEach((p, i) => p.team = count > 0 ? i % count : null);
+  }
+
   addBot() {
     const player = this.#enter("");
     if (player) {
@@ -227,6 +245,18 @@ export class Game {
     } else if (message.type === "removeBot") {
       const bot = this.players.find((p) => p.isBot && p.id === message.id);
       if (bot && player === this.host) this.leave(bot);
+    } else if (message.type === "teams") {
+      if (player === this.host && this.round.phase === "lobby") {
+        this.#setTeams(message.count);
+      }
+    } else if (message.type === "team") {
+      const { id, team } = message;
+      const member = this.players.find((p) => p.id === id);
+      const allowed = member === player ||
+        member?.isBot && player === this.host;
+      if (member && allowed && this.round.phase === "lobby") {
+        if (team >= 0 && team < this.teams.length) member.team = team;
+      }
     } else if (message.type === "lobby") {
       if (player === this.host) this.#openLobby();
     } else if (message.type === "start") {
@@ -284,6 +314,7 @@ export class Game {
   #reset() {
     this.#clear();
     for (const p of this.players) p.wins = 0;
+    this.teams.fill(0);
     if (this.#canStart()) this.#startRound();
     else {
       this.round = { phase: "waiting", winner: null };
@@ -333,10 +364,10 @@ export class Game {
       }
       const alive = this.players.filter(isAlive);
       const enough = this.#testing ? 1 : 2;
-      if (alive.length >= enough && this.players.some((p) => !p.bot)) return;
-      const winner = alive.length === 1 ? alive[0] : null;
-      if (winner) winner.wins++;
-      this.round = { phase: "over", winner: winner?.id ?? null };
+      if (countSides(alive) >= enough && this.players.some((p) => !p.bot)) {
+        return;
+      }
+      this.#finishRound(countSides(alive) === 1 ? alive[0] : null);
       this.#overTicks = ROUND_OVER_TICKS;
     } else if (--this.#overTicks <= 0) {
       if (this.#canStart()) this.#startRound();
@@ -378,8 +409,25 @@ export class Game {
     }
   }
 
+  /** Given one of the survivors, if they're all on the same side. */
+  #finishRound(winner: Player | null) {
+    this.round = { phase: "over", winner: null };
+    if (!winner) return;
+    const { team } = winner;
+    if (team === null) {
+      this.round.winner = winner.id;
+      winner.wins++;
+      return;
+    }
+    // Those who went out share in the win.
+    this.round.winningTeam = team;
+    this.teams[team]++;
+    for (const p of this.players) if (p.team === team) p.wins++;
+  }
+
   #canStart() {
     return this.players.length >= this.#minPlayers &&
+      (this.teams.length === 0 || countSides(this.players) > 1) &&
       this.players.some((p) => !p.bot);
   }
 
@@ -464,7 +512,7 @@ export class Game {
     };
     const effects = this.#effects;
     this.#effects = [];
-    const { round, start, pickups } = this;
+    const { round, teams, start, pickups } = this;
     const host = this.host?.id ?? -1;
     return this.players.map((p) => [
       p,
@@ -474,6 +522,7 @@ export class Game {
         world,
         round,
         host,
+        teams,
         start,
         pickups,
         effects,
@@ -482,6 +531,10 @@ export class Game {
   }
 }
 
+/** Teams, and people who are on their own. */
+const countSides = (players: Player[]) =>
+  new Set(players.map((p) => p.team === null ? `car ${p.id}` : p.team)).size;
+
 function disarm(p: Player) {
   p.weapon = null;
   p.ammo = 0;
@@ -489,13 +542,14 @@ function disarm(p: Player) {
 
 /** Leaves out the server's own data about a player. */
 function publicState(p: Player): Racer {
-  const { id, name, isBot, car, input, health, distance, wins } = p;
+  const { id, name, isBot, team, car, input, health, distance, wins } = p;
   const { weapon, ammo, reload, shots, oiled, spilling, blind } = p;
   const { target, lock, launching, revving, boost } = p;
   return {
     id,
     name,
     isBot,
+    team,
     car,
     input,
     health,

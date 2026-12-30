@@ -3,6 +3,8 @@ import type { Aim, Input } from "./sim.ts";
 import type { Effect, World } from "./world.ts";
 
 export const MAX_NAME_LENGTH = 16;
+/** How many teams there can be. 0 is everyone for themselves. */
+export const TEAM_COUNTS = [0, 2, 3, 4];
 export const MAX_ROOM_LENGTH = 24;
 
 export type ClientMessage =
@@ -16,6 +18,10 @@ export type ClientMessage =
   /** From the host too. */
   | { type: "addBot" }
   | { type: "removeBot"; id: number }
+  /** From the host, in the lobby: play in this many teams, or 0 for none. */
+  | { type: "teams"; count: number }
+  /** In the lobby: join a team, or as the host, put a bot in one. */
+  | { type: "team"; id: number; team: number }
   /** For testing: clear the scores and start again. */
   | { type: "reset" }
   /** For testing: knock out the sender. */
@@ -33,8 +39,10 @@ export interface Round {
    * over: a pause to show the winner.
    */
   phase: "lobby" | "waiting" | "playing" | "over";
-  /** Set when over, unless nobody won. */
+  /** Set when over, unless nobody won, or a team did. */
   winner: number | null;
+  /** Set when over, if a team won. */
+  winningTeam?: number;
 }
 
 export interface Snapshot {
@@ -45,6 +53,8 @@ export interface Snapshot {
   round: Round;
   /** Whoever is in charge of the room, or -1. */
   host: number;
+  /** Rounds won by each team. Empty when there are none. */
+  teams: number[];
   /** Progress of the start line in use: one of STARTS. */
   start: number;
   /** Weapons waiting on the track. What's inside stays secret. */
@@ -109,6 +119,16 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
     return null;
   }
   if (SIMPLE_TYPES.includes(m?.type)) return { type: m.type };
+  if (m?.type === "teams") {
+    return TEAM_COUNTS.includes(m.count)
+      ? { type: "teams", count: m.count }
+      : null;
+  }
+  if (m?.type === "team") {
+    return Number.isInteger(m.id) && Number.isInteger(m.team)
+      ? { type: "team", id: m.id, team: m.team }
+      : null;
+  }
   if (m?.type === "removeBot") {
     return Number.isInteger(m.id) ? { type: "removeBot", id: m.id } : null;
   }

@@ -1,6 +1,7 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import type { Weapon } from "../shared/weapons.ts";
+import { carColor } from "./colors.ts";
 import type { Pose } from "./prediction.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 import {
@@ -415,19 +416,6 @@ export function placeStartLine(start: number) {
 }
 placeStartLine(STARTS[0]);
 
-export const CAR_COLORS = [
-  0x2f7de1,
-  0xe23b3b,
-  0xf2b01e,
-  0x2fa35a,
-  0x8d4fd6,
-  0xf07a24,
-  0x1fb5b0,
-  0xe45aa5,
-];
-
-export const cssColor = (id: number) =>
-  `#${CAR_COLORS[id].toString(16).padStart(6, "0")}`;
 const WRECK_COLOR = 0x2b2826;
 const ROOF = 1.3;
 /** The ends of the exhausts, tucked under each rear corner. */
@@ -438,7 +426,7 @@ export const PIVOT = 0.6; // tumble around the middle of the body, not the wheel
 export type CarView = ReturnType<typeof createCarView>;
 
 export function createCarView(id: number) {
-  const color = CAR_COLORS[id % CAR_COLORS.length];
+  const color = carColor(id);
   const root = new THREE.Group();
   root.rotation.order = "YXZ";
   const add = (
@@ -498,7 +486,7 @@ export function createCarView(id: number) {
     update(pose: Pose, wrecked: boolean, weapon: Weapon | null) {
       showWeapon(wrecked ? null : weapon);
       paint.forEach((material) =>
-        material.color.set(wrecked ? WRECK_COLOR : color)
+        material.color.set(wrecked ? WRECK_COLOR : carColor(id))
       );
       root.position.set(pose.x, pose.y + PIVOT, pose.z);
       root.rotation.set(pose.pitch, pose.heading, pose.roll);

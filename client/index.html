@@ -218,6 +218,36 @@
       padding: 4px 10px;
       font-size: 14px;
     }
+    #teams-row:not([hidden]) {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #teams {
+      display: flex;
+      gap: 6px;
+    }
+    #lobby [aria-pressed="false"] {
+      opacity: 0.45;
+    }
+    .team-picker {
+      display: flex;
+      gap: 5px;
+    }
+    #lobby #players .team-picker button {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+    }
+    #lobby .team-picker [aria-pressed="true"] {
+      box-shadow: 0 0 0 2px #fff;
+    }
+    #status .team {
+      width: max-content;
+      margin: 6px 0 0 auto;
+      border-bottom: 2px solid;
+      font-weight: 700;
+    }
     #lobby .buttons {
       display: flex;
       gap: 10px;
@@ -480,6 +510,7 @@
       <h2 id="lobby-title"></h2>
       <ul id="players"></ul>
       <button id="add-bot" type="button">Add a bot</button>
+      <div id="teams-row">Teams <div id="teams"></div></div>
       <div id="lobby-note"></div>
       <div class="buttons">
         <button id="leave" type="button">Leave</button>

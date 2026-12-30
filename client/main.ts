@@ -17,6 +17,7 @@ import {
   updateSlicks,
   updateWeapons,
 } from "./effects.ts";
+import { updateColors } from "./colors.ts";
 import { emitBurning } from "./burning.ts";
 import { updateParticles } from "./particles.ts";
 import { resetCamera, showAround, updateCamera } from "./camera.ts";
@@ -45,6 +46,7 @@ let pickups: Snapshot["pickups"] = [];
 let full: "room" | "server" | null = null;
 let room = "";
 let host = -1;
+let teams: number[] = [];
 let debug = false;
 const debugEl = document.getElementById("debug")!;
 let accumulator = 0;
@@ -67,7 +69,7 @@ function receive(message: ServerMessage) {
     game.receive(message, accumulator / DT);
     round = message.round;
     pickups = message.pickups;
-    host = message.host;
+    ({ host, teams } = message);
     placeStartLine(message.start);
     showWalls(message.world.walls);
   }
@@ -117,6 +119,7 @@ function currentInput(game: Prediction): Input {
 
 function updateViews(alpha: number) {
   const racers = game?.racers ?? [];
+  updateColors(racers);
   const ids = new Set(racers.map((r) => r.id));
   for (const [id, view] of views) {
     if (ids.has(id)) continue;
@@ -137,8 +140,8 @@ function updateViews(alpha: number) {
   updateReticles(game, alpha);
 }
 
-setInterval(() => updateStatus(game, room, full), 250);
-updateStatus(game, room, full);
+setInterval(() => updateStatus(game, room, full, teams), 250);
+updateStatus(game, room, full, teams);
 
 let last = performance.now();
 function frame(now: number) {
@@ -162,7 +165,7 @@ function frame(now: number) {
   emitBurning(game, alpha, dt);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
-  updateLobby(game, round, room, host);
+  updateLobby(game, round, room, host, teams.length);
   if (!started || round?.phase === "lobby") {
     resetCamera();
     showAround(now / 1000);

@@ -2,7 +2,7 @@
 import { isAlive } from "../shared/world.ts";
 import { onScreen } from "./camera.ts";
 import type { Prediction } from "./prediction.ts";
-import { cssColor } from "./scene.ts";
+import { cssColor } from "./colors.ts";
 
 const HEIGHT = 2.6;
 /** How long they stay after the countdown, and then take to fade. */

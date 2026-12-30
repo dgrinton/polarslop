@@ -366,6 +366,70 @@ Deno.test("only the host adds and removes bots, until they leave", () => {
   assertEquals(bots().length, length + 1);
 });
 
+Deno.test("the host decides on teams, and everyone picks their own", () => {
+  const { game, host, other } = lobby();
+  const bot = game.addBot()!;
+  const teams = () => game.players.map((p) => p.team);
+  assertEquals(teams(), [null, null, null]);
+  game.receive(other, { type: "teams", count: 2 });
+  assertEquals(teams(), [null, null, null]);
+  game.receive(host, { type: "teams", count: 3 });
+  assertEquals(teams(), [0, 1, 2]);
+
+  game.receive(other, { type: "team", id: other.id, team: 0 });
+  assertEquals(teams(), [0, 0, 2]);
+  // Not somebody else, or a team that doesn't exist.
+  game.receive(other, { type: "team", id: host.id, team: 1 });
+  game.receive(other, { type: "team", id: bot.id, team: 1 });
+  game.receive(host, { type: "team", id: other.id, team: 1 });
+  game.receive(host, { type: "team", id: host.id, team: 3 });
+  game.receive(host, { type: "team", id: host.id, team: -1 });
+  assertEquals(teams(), [0, 0, 2]);
+  game.receive(host, { type: "team", id: bot.id, team: 1 });
+  assertEquals(teams(), [0, 0, 1]);
+
+  // Newcomers go where there are the fewest.
+  assertEquals(game.join()!.team, 2);
+  game.receive(host, { type: "start" });
+  game.receive(host, { type: "team", id: host.id, team: 1 });
+  assertEquals(host.team, 0);
+  game.receive(host, { type: "lobby" });
+  game.receive(host, { type: "teams", count: 0 });
+  assertEquals(teams(), [null, null, null, null]);
+});
+
+Deno.test("the last team with a car left wins, together", () => {
+  const { game, host, other } = lobby();
+  const [mate, rival] = [game.join()!, game.join()!];
+  game.receive(host, { type: "teams", count: 2 });
+  assertEquals([mate.team, rival.team], [host.team, other.team]);
+  game.receive(host, { type: "start" });
+  game.tick();
+  host.health = 0;
+  other.health = 0;
+  game.tick();
+  assertEquals(game.round.phase, "playing");
+  rival.health = 0;
+  game.tick();
+  assertEquals(game.round, {
+    phase: "over",
+    winner: null,
+    winningTeam: host.team!,
+  });
+  assertEquals(game.teams, [1, 0]);
+  assertEquals([host, other, mate, rival].map((p) => p.wins), [1, 0, 1, 0]);
+});
+
+Deno.test("there's no round with everyone on the same team", () => {
+  const { game, host, other } = lobby();
+  game.receive(host, { type: "teams", count: 2 });
+  game.receive(other, { type: "team", id: other.id, team: host.team! });
+  game.receive(host, { type: "start" });
+  game.tick();
+  assertEquals(game.round.phase, "waiting");
+  assertEquals(game.teams, [0, 0]);
+});
+
 Deno.test("bots make way for people", () => {
   const game = new Game();
   while (game.addBot());
@@ -388,6 +452,9 @@ Deno.test("bad client messages are rejected or made safe", () => {
       '{"type":"input","seq":1,"input":{"throttle":"1","steer":0}}',
       new Uint8Array(3),
       '{"type":"removeBot"}',
+      '{"type":"teams","count":1}',
+      '{"type":"teams","count":1e9}',
+      '{"type":"team","id":0}',
       '{"type":"join","name":"a"}',
     ]
   ) assertEquals(parseClientMessage(bad), null);
