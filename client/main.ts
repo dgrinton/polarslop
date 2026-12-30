@@ -26,6 +26,7 @@ import { updateParticles } from "./particles.ts";
 import { resetCamera, showAround, updateCamera } from "./camera.ts";
 import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readControls } from "./input.ts";
+import { updateLights } from "./lights.ts";
 import { enableLobby, updateLobby } from "./lobby.ts";
 import { updateNames } from "./names.ts";
 import { connect } from "./net.ts";
@@ -189,6 +190,7 @@ function frame(now: number) {
     // Once the camera has seen who jumped, forget it.
     game.teleported.clear();
   }
+  updateLights(game, alpha, dt);
   updateSnow(dt);
   updateNames(game, alpha, dt);
   updateSound(game, effects, alpha);

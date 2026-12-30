@@ -1,9 +1,8 @@
-/** What cars look like: a little rally car, facing +z. */
+/** What cars look like: a little rally car, facing +z. See also lights.ts. */
 // @ts-types="@types/three"
 import * as THREE from "three";
 // @ts-types="@types/three/addons/utils/BufferGeometryUtils.js"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { MAX_HEALTH } from "../shared/world.ts";
 
 /** Cars tumble around the middle of the body, not the wheels. */
 export const PIVOT = 0.6;
@@ -283,81 +282,20 @@ function wheelGeometry() {
   ]);
 }
 
-interface Lamp {
-  at: Position;
-  isFront: boolean;
-}
-const LAMPS: Lamp[] = [
-  { at: [-0.56, 0.68, 1.61], isFront: true },
-  { at: [0.56, 0.68, 1.61], isFront: true },
-  { at: [-0.5, 0.7, -1.72], isFront: false },
-  { at: [0.5, 0.7, -1.72], isFront: false },
-];
-const HEADLIGHT = new THREE.Color(0xfff6d8);
-const TAIL_LIGHT = new THREE.Color(0x7a0c0c);
-const BRAKE_LIGHT = new THREE.Color(0xff2a1a);
-const BROKEN = new THREE.Color(0x23262b);
-
-/** The part of full health where each lamp fails, in some order per car. */
-const FAILS_AT = [0.7, 0.5, 0.32, 0.15];
-/** They flicker for this much before that. */
-const FLICKERS_FOR = 0.13;
-/** How much of that time they're out, and how often that changes. */
-const FLICKER_OUT = 0.45;
-const FLICKERS_PER_SECOND = 14;
-
-const lampGeometry = (isFront: boolean) =>
-  isFront
-    ? new THREE.SphereGeometry(1, 14, 8).scale(0.2, 0.1, 0.12)
-    : new THREE.BoxGeometry(0.42, 0.1, 0.05);
-
 const shared = {
   paint: paintGeometry(),
   glass: glassGeometry(),
   trim: trimGeometry(),
   wheel: wheelGeometry(),
-  lamps: [true, false].map(lampGeometry),
-  beam: beamGeometry(),
 };
-
-/** A cone of light, brightest at the lamp. */
-function beamGeometry() {
-  const length = 5;
-  const g = new THREE.CylinderGeometry(0.12, 1, length, 18, 1, true)
-    .rotateX(-Math.PI / 2).translate(0, 0, length / 2);
-  const position = g.getAttribute("position");
-  const colors = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++) {
-    colors.fill(position.getZ(i) < length / 2 ? 1 : 0, i * 3, i * 3 + 3);
-  }
-  g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  // Down at the road a little.
-  return g.rotateX(0.09);
-}
-
-/** A round glow, fading out. */
-function glowTexture() {
-  const size = 32;
-  const data = new Uint8Array(size * size * 4);
-  for (let i = 0; i < size * size; i++) {
-    const x = (i % size + 0.5) / size * 2 - 1;
-    const y = (Math.floor(i / size) + 0.5) / size * 2 - 1;
-    const light = Math.max(0, 1 - Math.hypot(x, y)) ** 2 * 255;
-    data.set([light, light, light, 255], i * 4);
-  }
-  const texture = new THREE.DataTexture(data, size, size);
-  texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
-}
 
 /** A simple sky, horizon and ice, for shiny things to reflect. */
 function surroundings() {
   const height = 32;
   const width = 64;
-  const ice = new THREE.Color(0x9dbccb);
-  const horizon = new THREE.Color(0xffffff);
-  const sky = new THREE.Color(0x5d93bd);
+  const ice = new THREE.Color(0x7f9aa8);
+  const horizon = new THREE.Color(0xb9cbd6);
+  const sky = new THREE.Color(0x4f6f86);
   const data = new Uint8Array(width * height * 4);
   for (let row = 0; row < height; row++) {
     const up = (row + 0.5) / height * 2 - 1;
@@ -392,38 +330,18 @@ const glassMaterial = new THREE.MeshStandardMaterial({
   envMap,
   envMapIntensity: 0.9,
 });
-const glowing = {
-  blending: THREE.AdditiveBlending,
-  transparent: true,
-  depthWrite: false,
-  fog: false,
-};
-const beamMaterial = new THREE.MeshBasicMaterial({
-  ...glowing,
-  color: HEADLIGHT,
-  vertexColors: true,
-  opacity: 0.12,
-});
-const brakeGlowMaterial = new THREE.SpriteMaterial({
-  ...glowing,
-  color: BRAKE_LIGHT,
-  map: glowTexture(),
-});
-
 export interface CarState {
   color: number;
   isWrecked: boolean;
-  health: number;
   /** From -1 (right) to 1 (left). */
   steer: number;
-  isBraking: boolean;
   /** How far it rolled since last time, in metres. */
   rolled: number;
 }
 
 const WRECK_COLOR = 0x2b2826;
 
-export function createCarModel(id: number) {
+export function createCarModel() {
   const root = new THREE.Group();
   // Everything below is laid out from the ground up.
   const car = new THREE.Group();
@@ -458,22 +376,6 @@ export function createCarModel(id: number) {
     })
   );
 
-  const lamps = LAMPS.map(({ at, isFront }, i) => {
-    const material = new THREE.MeshBasicMaterial();
-    const lens = add(shared.lamps[isFront ? 0 : 1], material);
-    lens.position.set(...at);
-    lens.castShadow = false;
-    const light = isFront
-      ? new THREE.Mesh(shared.beam, beamMaterial)
-      : new THREE.Sprite(brakeGlowMaterial);
-    if (!isFront) light.scale.setScalar(0.95);
-    light.position.set(at[0], at[1], at[2] + (isFront ? 0.1 : -0.08));
-    car.add(light);
-    // A different one goes first on each car.
-    const failsAt = FAILS_AT[(i * 3 + id) % LAMPS.length] * MAX_HEALTH;
-    return { material, light, isFront, failsAt };
-  });
-
   let steer = 0;
   let angle = 0;
   return {
@@ -486,30 +388,9 @@ export function createCarModel(id: number) {
         if (isFront) mount.rotation.y = steer * STEER_ANGLE;
         spinner.rotation.x = angle;
       }
-      const moment = Math.floor(performance.now() / 1000 * FLICKERS_PER_SECOND);
-      lamps.forEach(({ material, light, isFront, failsAt }, i) => {
-        // Not really random, but it looks it.
-        const chance =
-          Math.abs(Math.sin(moment * 12.9898 + i * 78.233) * 43758) %
-          1;
-        const works = state.health > failsAt &&
-          (state.health > failsAt + FLICKERS_FOR * MAX_HEALTH ||
-            chance > FLICKER_OUT);
-        light.visible = works && (isFront || state.isBraking);
-        material.color.copy(
-          !works
-            ? BROKEN
-            : isFront
-            ? HEADLIGHT
-            : state.isBraking
-            ? BRAKE_LIGHT
-            : TAIL_LIGHT,
-        );
-      });
     },
     dispose() {
       paint.dispose();
-      for (const { material } of lamps) material.dispose();
     },
   };
 }

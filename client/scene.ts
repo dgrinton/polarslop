@@ -34,8 +34,17 @@ import {
 } from "../shared/track.ts";
 
 export const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9fc6dd);
-scene.fog = new THREE.Fog(0x9fc6dd, 130, 330);
+/** The sky, and what everything fades into between these distances. */
+const FOG_COLOR = 0x6d8a9e;
+const FOG_NEAR = 22;
+const FOG_FAR = 160;
+scene.background = new THREE.Color(FOG_COLOR);
+scene.fog = new THREE.Fog(FOG_COLOR, FOG_NEAR, FOG_FAR);
+/** For shaders of our own: how much gets through the fog, from 0 to 1. */
+export const THROUGH_FOG = `
+  float throughFog(float depth) {
+    return 1.0 - smoothstep(float(${FOG_NEAR}), float(${FOG_FAR}), depth);
+  }`;
 
 export const camera = new THREE.PerspectiveCamera(65, 1, 0.5, 600);
 /** For things that the ice doesn't reflect. */
@@ -58,8 +67,8 @@ export function render() {
   renderer.render(scene, camera);
 }
 
-scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a9a80, 1.6));
-const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a9a80, 1.1));
+const sun = new THREE.DirectionalLight(0xf6f1ea, 1.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.normalBias = 0.05;
@@ -422,13 +431,11 @@ export function placeStartLine(start: number) {
 placeStartLine(STARTS[0]);
 
 const ROOF = 1.3;
-/** Driving forwards any slower than this, brakes don't count. */
-const BRAKING_SPEED = 0.5;
 
 export type CarView = ReturnType<typeof createCarView>;
 
 export function createCarView(id: number) {
-  const model = createCarModel(id);
+  const model = createCarModel();
   const { root } = model;
   root.rotation.order = "YXZ";
   scene.add(root);
@@ -447,7 +454,7 @@ export function createCarView(id: number) {
 
   return {
     update(pose: Pose, racer: Racer, dt: number) {
-      const { car, input, health } = racer;
+      const { car, input } = racer;
       const isWrecked = !isAlive(racer);
       showWeapon(isWrecked ? null : racer.weapon);
       const speed = car.vx * Math.sin(car.heading) +
@@ -455,10 +462,7 @@ export function createCarView(id: number) {
       model.update({
         color: carColor(id),
         isWrecked,
-        health,
         steer: input.steer,
-        isBraking: input.handbrake ||
-          input.throttle < 0 && speed > BRAKING_SPEED,
         // The handbrake locks them.
         rolled: input.handbrake ? 0 : speed * dt,
       }, dt);
