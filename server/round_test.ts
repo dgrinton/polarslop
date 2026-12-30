@@ -1409,6 +1409,23 @@ Deno.test("a launch is called off if the target leaves the screen", () => {
   }
 });
 
+Deno.test("bots lose track of where they are off the screen", () => {
+  const steering = (gap: number) => {
+    const { game, players: [leader, bot] } = startedRound(1, 1);
+    let most = 0;
+    for (let i = 0; i < 60 * 10; i++) {
+      place(leader, 200);
+      place(bot, 200 - gap);
+      bot.weapon = "shotgun";
+      game.tick();
+      most = Math.max(most, Math.abs(bot.input.steer));
+      if (gap > MAX_IN_VIEW) assert(!bot.input.fire);
+    }
+    return most;
+  };
+  assert(steering(MAX_IN_VIEW + 5) > steering(MAX_IN_VIEW - 5) + 0.1);
+});
+
 Deno.test("bots get a boost in about 80% of starts", () => {
   const { game, players } = startedRound(1, 7);
   let good = 0;

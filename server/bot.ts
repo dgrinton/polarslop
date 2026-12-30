@@ -1,7 +1,8 @@
 /**
  * A simple driver for testing: laps the track, picks up a weapon when it has
  * none, and fires when an opponent is in the way of it. It doesn't steer for
- * other cars. Once it's knocked out, it fires missiles at opponents.
+ * other cars. Off the screen it has to guess where it is, as people do. Once
+ * it's knocked out, it fires missiles at opponents.
  */
 import { hasMissile, LOCK_TICKS } from "../shared/missiles.ts";
 import {
@@ -84,6 +85,16 @@ const PATIENCE_TICKS = 12 * 60;
 /** Only fire flashbangs with this much straight road left. */
 const FLASH_ROOM = 250;
 
+/**
+ * Off the screen, it misjudges where it is by up to this many metres across the
+ * track and along it, and changes its mind this often.
+ */
+const LOST_ACROSS = 6.5;
+const LOST_ALONG = 18;
+const GUESS_TICKS = 45;
+/** How fast its idea of where it is drifts to the next guess, per second. */
+const GUESS_SPEED = 2;
+
 /** Pause before aiming, after being knocked out and after each missile. */
 const MIN_REST_TICKS = 60;
 const MAX_REST_TICKS = 240;
@@ -138,6 +149,9 @@ export class Bot {
     | { rest: number; target: number | null; angle: number; far: number }
     | null = null;
 
+  /** How wrong it is about where it is, while off the screen. */
+  #lost = { x: 0, z: 0, nextX: 0, nextZ: 0, ticks: 0 };
+
   /** When in the countdown it will accelerate. */
   #startAt: number | null = null;
 
@@ -157,15 +171,18 @@ export class Bot {
     }
     this.#startAt = null;
     if (racer.blind > BLIND_FADE_TICKS) return { ...IDLE };
+    const isSeen = fromLeader(world, racer) <= MAX_IN_VIEW;
+    if (!isSeen) racer = this.#guess(racer);
+    else this.#lost = { x: 0, z: 0, nextX: 0, nextZ: 0, ticks: 0 };
     const { car } = racer;
     const speed = Math.hypot(car.vx, car.vz);
     const progress = progressAt(car.x, car.z);
     // Flashbangs blind whoever fires them too, which is no way to take a turn.
     const isTurnNear = !!this.#drift ||
       distanceToHairpin(progress) < FLASH_ROOM;
-    const fire = this.#trigger(racer, world) &&
+    const fire = isSeen && this.#trigger(racer, world) &&
       !(racer.weapon === "flashbang" && isTurnNear);
-    const target = this.#wantedPickup(racer, pickups, progress) ??
+    const target = (isSeen && this.#wantedPickup(racer, pickups, progress)) ||
       this.#lineAt(progress + 4 + speed * 0.4, speed);
     const error = wrap(
       Math.atan2(target.x - car.x, target.z - car.z) - car.heading,
@@ -215,6 +232,21 @@ export class Bot {
       fire,
       aim: null,
     };
+  }
+
+  /** The racer, but where it thinks it is when it can't see itself. */
+  #guess(racer: Racer): Racer {
+    const lost = this.#lost;
+    if (lost.ticks-- <= 0) {
+      lost.ticks = GUESS_TICKS;
+      lost.nextX = (this.random() * 2 - 1) * LOST_ACROSS;
+      lost.nextZ = (this.random() * 2 - 1) * LOST_ALONG;
+    }
+    const part = 1 - Math.exp(-GUESS_SPEED * DT);
+    lost.x += (lost.nextX - lost.x) * part;
+    lost.z += (lost.nextZ - lost.z) * part;
+    const { car } = racer;
+    return { ...racer, car: { ...car, x: car.x + lost.x, z: car.z + lost.z } };
   }
 
   /** Where to drive: down the middle, but going wide before a drift. */
