@@ -21,6 +21,8 @@ export type ClientMessage =
   | { type: "removeBot"; id: number }
   /** From the host, in the lobby: points needed to win, or 0 for no end. */
   | { type: "goal"; points: number }
+  /** From the host, in the lobby: swap left and right on the track, or not. */
+  | { type: "mirror"; on: boolean }
   /** From the host, in the lobby: play in this many teams, or 0 for none. */
   | { type: "teams"; count: number }
   /** In the lobby: join a team, or as the host, put a bot in one. */
@@ -61,6 +63,8 @@ export interface Snapshot {
   host: number;
   /** Points needed to win the game, by winning a round. 0 if it never ends. */
   goal: number;
+  /** Players see the track with left and right swapped. */
+  mirror: boolean;
   /** Points of each team. Empty when there are none. */
   teams: number[];
   /** Progress of the start line in use: one of STARTS. */
@@ -131,6 +135,9 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
     return Number.isInteger(m.points) && m.points >= 0 && m.points <= MAX_GOAL
       ? { type: "goal", points: m.points }
       : null;
+  }
+  if (m?.type === "mirror") {
+    return typeof m.on === "boolean" ? { type: "mirror", on: m.on } : null;
   }
   if (m?.type === "teams") {
     return TEAM_COUNTS.includes(m.count)

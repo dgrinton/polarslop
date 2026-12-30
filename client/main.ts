@@ -30,6 +30,7 @@ import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readControls } from "./input.ts";
 import { updateLights } from "./lights.ts";
 import { enableLobby, updateLobby } from "./lobby.ts";
+import { flip, setMirrored } from "./mirror.ts";
 import { updateNames } from "./names.ts";
 import { connect } from "./net.ts";
 import { countFrame, countUpdate } from "./performance.ts";
@@ -85,6 +86,7 @@ function receive(message: ServerMessage) {
 /** Everything in a snapshot besides the cars and what they fire. */
 function show(snapshot: Snapshot) {
   ({ round, pickups, host, teams, goal } = snapshot);
+  setMirrored(snapshot.mirror);
   placeStartLine(snapshot.start);
   showWalls(snapshot.world.walls);
   showBanks(snapshot.world.walls);
@@ -139,7 +141,7 @@ function currentInput(game: Prediction): Input {
   const controls = readControls();
   if (game.me && !isAlive(game.me)) return aimWith(controls, game, 1);
   const { throttle, right, handbrake, fire } = controls;
-  return { throttle, steer: -right, handbrake, fire, aim: null };
+  return { throttle, steer: -flip(right), handbrake, fire, aim: null };
 }
 
 function updateViews(alpha: number, dt: number) {

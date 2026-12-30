@@ -10,6 +10,9 @@
       overflow: hidden;
       background: #9fc6dd;
     }
+    .mirrored canvas {
+      transform: scaleX(-1);
+    }
     canvas {
       display: block;
       touch-action: none;
@@ -305,7 +308,7 @@
     .score-scale span:last-child {
       text-align: right;
     }
-    :is(#teams-row, #goal-row):not([hidden]) {
+    :is(#teams-row, #goal-row, #mirror-row):not([hidden]) {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -778,6 +781,8 @@
       <div id="teams-row">Teams <div id="teams"></div></div>
       <label id="goal-row">Points to win (0: no end)
         <input id="goal" type="number" min="0"></label>
+      <label
+        id="mirror-row">Mirror mode <input id="mirror" type="checkbox"></label>
       <div id="lobby-note"></div>
       <div id="lobby-buttons" class="buttons">
         <button id="leave" type="button">Leave</button>

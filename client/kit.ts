@@ -7,6 +7,7 @@ import * as THREE from "three";
 // @ts-types="@types/three/addons/utils/BufferGeometryUtils.js"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Position } from "./car_parts.ts";
+import { onMirror } from "./mirror.ts";
 import { scene } from "./scene.ts";
 
 const WIDTH = 1024;
@@ -79,13 +80,20 @@ function picture() {
     fill(`rgb(${shade},${shade},${shade})`, i * 32, 256, 32, 256);
     fill("#6d6d6d", i * 32, 256, 2, 256);
   }
-  fill("#24425f", 504, 256, 376, 98);
-  ctx.fillStyle = "#e8eef2";
   ctx.font = "900 62px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("POLAR SLOP", 692, 304, 340);
   const texture = new THREE.CanvasTexture(canvas);
+  onMirror((mirrored) => {
+    fill("#24425f", 504, 256, 376, 98);
+    ctx.fillStyle = "#e8eef2";
+    ctx.save();
+    ctx.translate(692, 304);
+    if (mirrored) ctx.scale(-1, 1);
+    ctx.fillText("POLAR SLOP", 0, 0, 340);
+    ctx.restore();
+    texture.needsUpdate = true;
+  });
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;

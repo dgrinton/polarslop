@@ -166,6 +166,24 @@ Deno.test("without a goal, the game goes on", () => {
   assertEquals(game.round.phase, "playing");
 });
 
+Deno.test("only the host turns on mirror mode, in the lobby", () => {
+  const game = new Game({ lobby: true, pickups: false });
+  const [host, other] = [game.join()!, game.join()!];
+  const shown = () => game.snapshots().map(([, s]) => s.mirror);
+  assertEquals(shown(), [false, false]);
+  game.receive(other, { type: "mirror", on: true });
+  assertEquals(shown(), [false, false]);
+  game.receive(host, { type: "mirror", on: true });
+  assertEquals(shown(), [true, true]);
+  game.receive(host, { type: "start" });
+  game.receive(host, { type: "mirror", on: false });
+  assertEquals(shown(), [true, true]);
+  for (const on of [undefined, 1, "yes"]) {
+    const message = JSON.stringify({ type: "mirror", on });
+    assertEquals(parseClientMessage(message), null);
+  }
+});
+
 Deno.test("only the host sets the goal, in the lobby", () => {
   const game = new Game({ lobby: true });
   const [host, other] = [game.join()!, game.join()!];
