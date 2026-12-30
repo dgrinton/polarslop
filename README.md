@@ -62,8 +62,9 @@ Press P to show the frame rate, what's being drawn, and how the connection is.
 - Accelerate just as the countdown reaches GO for a boost, but not too early.
 - Damage never knocks you out, but it makes your car wobbly and hard to steer.
 - Cars can end up on their roof, where you can't drive. If you're lucky, a hit
-  from a weapon flips you back over. If not, you still win if everyone else goes
-  out first, but off the screen, you're out.
+  from a weapon flips you back over, and so may firing a mortar into the ground.
+  If not, you still win if everyone else goes out first, but off the screen,
+  you're out.
 - Don't fall into the sea, or get too far from the leader, or you're out. You can turn
   back, as long as you keep level with them on the other straight.
 - Once you're out, hold your reticle over a car to lock on, then fire a missile.

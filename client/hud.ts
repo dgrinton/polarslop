@@ -31,6 +31,8 @@ const LEFT_BEHIND = "Too far from the leader!";
 const MISSILE = "Missile incoming!";
 const STRANDED =
   "Upside down! Hope that something hits you, or outlast the others";
+const STRANDED_MORTAR =
+  "Upside down! Fire the mortar, and it might flip you back over";
 /** The car revs by itself, so that needs some explaining. */
 const BOOST_HINT = "Hold Brake, and let go at GO for a boost";
 export const SUDDEN_DEATH = "Sudden death: nobody loses points";
@@ -150,7 +152,7 @@ export function updateHud(
     : aiming
     ? aimingHint(game, me)
     : stranded
-    ? STRANDED
+    ? me.weapon === "mortar" ? STRANDED_MORTAR : STRANDED
     : "";
   if (hintEl.textContent !== hint) hintEl.textContent = hint;
   padHelpEl.hidden = readPads().length === 0;

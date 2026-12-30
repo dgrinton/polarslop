@@ -9,6 +9,7 @@ import {
   cross,
   dot,
   footing,
+  GRAVITY,
   type Ground,
   normalized,
   plus,
@@ -98,6 +99,9 @@ const BLAST_RADIUS = 6;
 const BLAST_UP = 15;
 const BLAST_OUT = 14;
 const BLAST_SPIN = 5.5; // radians per second
+/** For a mortar that goes off under the car that fired it. */
+const BACKFIRE_UP = 13;
+const BACKFIRE_LUCK = 0.6; // the part by which it may roll too far, or not enough
 
 /** Fallen cars stop here, out of sight below the sea. */
 export const SUNK_Y = SEA_LEVEL - 8;
@@ -431,6 +435,18 @@ export function applyExplosion(car: Car, x: number, y: number, z: number) {
 
   topple(car, ax, az, BLAST_SPIN * strength);
   return strength;
+}
+
+/**
+ * Throw a car that isn't on its wheels into the air, rolling back over. How far
+ * it rolls depends on luck, from -1 to 1: neither too little nor too much.
+ */
+export function backfire(car: Car, luck: number) {
+  car.vy = BACKFIRE_UP;
+  const seconds = 2 * BACKFIRE_UP / GRAVITY;
+  const roll = Math.atan2(Math.sin(car.roll), Math.cos(car.roll));
+  car.pitchRate = 0;
+  car.rollRate = -roll / seconds * (1 + BACKFIRE_LUCK * luck);
 }
 
 /** Set a car tumbling over in some direction, at this many radians a second. */

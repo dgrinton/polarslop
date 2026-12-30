@@ -9,6 +9,7 @@ import {
   DT,
   IDLE,
   type Input,
+  isStranded,
   spawnCar,
   stepCar,
 } from "../shared/sim.ts";
@@ -326,7 +327,10 @@ export class Bot {
       return false;
     }
     this.#holding++;
-    const shot = judgeShot(world, racer);
+    // On its roof, a mortar might get it back on its wheels.
+    const shot = racer.weapon === "mortar" && isStranded(racer.car)
+      ? "good"
+      : judgeShot(world, racer);
     if (shot === "bad") this.#firing = 0;
     else if (shot === "good" || this.#holding > PATIENCE_TICKS) {
       if (this.#firing > 0 || this.random() < NOTICE_CHANCE) {

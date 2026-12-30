@@ -13,6 +13,7 @@ import {
   DT,
   IDLE,
   type Input,
+  isFlipped,
   isOut,
   spawnCar,
   TOP_SPEED,
@@ -140,6 +141,37 @@ Deno.test("no number of hits knocks a car out, and it can still shoot", () => {
   press(game, target, fire);
   game.tick();
   assertEquals(game.world.shells.length, 1);
+});
+
+Deno.test("a mortar fired upside down goes off under the car", () => {
+  let righted = 0;
+  const shots = 22;
+  for (let i = 0; i < shots; i++) {
+    const { game, shooter, target } = duel();
+    // Close by, so that it's thrown too.
+    Object.assign(target.car, { x: -TURN_RADIUS + 3, z: -30 });
+    flip(shooter);
+    run(game, 30);
+    // As if it had fired before, as it depends on that.
+    shooter.shots = i;
+    press(game, shooter, fire);
+    game.tick();
+    press(game, shooter, IDLE);
+    assertEquals(game.world.shells.length, 0);
+    const { effects } = game.snapshots()[0][1];
+    assertEquals(effects.map((e) => e.kind), ["boom"]);
+    assertEquals(shooter.weapon, null);
+    assert(shooter.car.vy > 5, "launched");
+    assert(target.health < MAX_HEALTH);
+    for (let t = 0; t < 240; t++) {
+      // Or else it would be put back on the grid.
+      shooter.deadTicks = 0;
+      game.tick();
+    }
+    assert(!isOut(shooter.car));
+    if (!isFlipped(shooter.car)) righted++;
+  }
+  assert(righted > shots / 3 && righted < shots, `${righted} of ${shots}`);
 });
 
 Deno.test("holding fire shoots at the reload rate", () => {

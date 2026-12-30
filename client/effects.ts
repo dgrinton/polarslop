@@ -4,7 +4,7 @@ import * as THREE from "three";
 // @ts-types="@types/three/addons/utils/BufferGeometryUtils.js"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { spotOn } from "../shared/body.ts";
-import { isAirborne } from "../shared/sim.ts";
+import { isAirborne, isStranded } from "../shared/sim.ts";
 import { isOverRoad, MAX_PLAYERS } from "../shared/track.ts";
 import {
   aimGun,
@@ -282,7 +282,7 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
       const to = { x: hit.x, y: y + MUZZLE_HEIGHT, z: hit.z };
       lasers.push({ id, ...from, ...towards(from, to) });
     }
-    if (weapon === "mortar" && isAlive(racer)) {
+    if (weapon === "mortar" && isAlive(racer) && !isStranded(car)) {
       const target = aimMortar(game!.world, racer);
       const at = target ? game!.pose(target.id, alpha) : {
         x: x + Math.sin(heading) * MORTAR_DISTANCE,

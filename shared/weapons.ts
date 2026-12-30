@@ -1,6 +1,7 @@
 /** What each weapon does. Tune them here. */
 import {
   applyExplosion,
+  backfire,
   BUMPER_OFFSET,
   BUMPER_RADIUS,
   type Car,
@@ -9,6 +10,7 @@ import {
   GRAVITY,
   hasFallen,
   isAirborne,
+  isStranded,
   stepCar,
   topple,
 } from "./sim.ts";
@@ -135,7 +137,7 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
   if (!weapon) return;
   // These need ground to lie on.
   if ((weapon === "oil" || weapon === "mine") && !canDrop(world, car)) return;
-  if (weapon === "mortar") fireMortar(world, racer);
+  if (weapon === "mortar") fireMortar(world, racer, effects);
   else if (weapon === "machinegun") fireBullet(world, racer, effects);
   else if (weapon === "flamethrower") burn(world, racer);
   else if (weapon === "oil") racer.spilling = SLICK_SPOTS * SLICK_DELAY;
@@ -517,9 +519,20 @@ function shellVelocity(
   return { vx: fx * speed, vz: fz * speed };
 }
 
-function fireMortar(world: World, racer: Racer) {
+function fireMortar(world: World, racer: Racer, effects: Effect[]) {
   const { car } = racer;
   const { x, y, z } = spotOn(car, MOUTHS.mortar);
+  if (isStranded(car)) {
+    // The ground is in the way. It goes off right there, under the car.
+    const id = nextShotId(racer);
+    const { vx, vz, pitchRate, rollRate } = car;
+    effects.push(explode(world, { id, x, y: Math.max(y, car.y), z }));
+    // Unlike other blasts, it throws the car that fired it mostly upwards.
+    Object.assign(car, { vx, vz, pitchRate, rollRate });
+    // Varied, but the same way on client and server.
+    backfire(car, (racer.shots * 7) % 11 / 5 - 1);
+    return;
+  }
   world.shells.push({
     id: nextShotId(racer),
     owner: racer.id,
