@@ -54,8 +54,8 @@ const ROUND_OVER_TICKS = 240;
 export const DRAW_TICKS = 60;
 /** While waiting for a round, fallen and flipped cars come back after this. */
 const RESPAWN_TICKS = 90;
-/** With everyone left upside down for this long, the last of them goes out. */
-const STALEMATE_TICKS = 5 * 60;
+/** With everyone left upside down for this long, nobody wins. */
+export const STALEMATE_TICKS = 5 * 60;
 
 /** Mines and oil this close to a car's starting place are removed. */
 const CLEAR_AROUND_START = 5;
@@ -409,7 +409,8 @@ export class Game {
       const alive = this.players.filter(isAlive);
       const enough = this.#testing ? 1 : 2;
       const sides = countSides(alive);
-      if (sides >= enough && this.#hasAudience) return;
+      const isStalemate = sides > 1 && this.#stalemate >= STALEMATE_TICKS;
+      if (sides >= enough && this.#hasAudience && !isStalemate) return;
       if (sides === 1 && this.#hasAudience) {
         // On their way down to the sea, they haven't made it yet.
         const isFalling = alive.every((p) => hasFallen(p.car));
@@ -430,22 +431,17 @@ export class Game {
   /**
    * Blow up any car that is too far from the leader. On its roof
    * there's no catching up, so then it's as soon as it's off the screen.
+   * But when that's all of them, nobody should win by being the last to go.
    */
   #dropStragglers() {
-    const stragglers = this.players.filter((p) =>
-      isAlive(p) &&
-      fromLeader(this.world, p) >
-        (isStranded(p.car) ? MAX_IN_VIEW : MAX_BEHIND)
-    );
     const alive = this.players.filter(isAlive);
     const stuck = alive.length > 1 && alive.every((p) => isStranded(p.car));
     this.#stalemate = stuck ? this.#stalemate + 1 : 0;
-    if (this.#stalemate > STALEMATE_TICKS && stragglers.length === 0) {
-      this.#stalemate = 0;
-      stragglers.push(
-        alive.reduce((a, b) => b.distance < a.distance ? b : a),
-      );
-    }
+    if (stuck) return;
+    const stragglers = alive.filter((p) =>
+      fromLeader(this.world, p) >
+        (isStranded(p.car) ? MAX_IN_VIEW : MAX_BEHIND)
+    );
     for (const p of stragglers) {
       const { x, z } = p.car;
       this.#effects.push(

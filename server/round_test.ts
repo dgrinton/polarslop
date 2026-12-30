@@ -51,7 +51,7 @@ import {
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
 } from "../shared/track.ts";
-import { DRAW_TICKS, Game, type Player } from "./game.ts";
+import { DRAW_TICKS, Game, type Player, STALEMATE_TICKS } from "./game.ts";
 
 /** The first start line. */
 const START_Z = centreline(STARTS[0]).z;
@@ -852,15 +852,33 @@ Deno.test("a lap behind is fine while beside the leader, but not away", () => {
   assert(!isAlive(b));
 });
 
-Deno.test("with everyone upside down, whoever is in front wins", () => {
+Deno.test("with everyone upside down for a while, nobody wins", () => {
+  // Even if one of them is off the screen.
+  for (const gap of [MAX_IN_VIEW - 15, MAX_IN_VIEW + 5]) {
+    const { game, players: [a, b] } = startedRound();
+    place(a, 100);
+    place(b, 100 + gap);
+    flip(a);
+    flip(b);
+    run(game, STALEMATE_TICKS - 10);
+    assertEquals(game.round.phase, "playing");
+    until(game, () => game.round.phase === "over", 20);
+    assertEquals(game.round, { phase: "over", winner: null });
+    assert(isAlive(a) && isAlive(b));
+    assertEquals([a.points, b.points], [0, 0]);
+  }
+});
+
+Deno.test("a car that's flipped back over in time can still win", () => {
   const { game, players: [a, b] } = startedRound();
   place(a, 100);
-  place(b, 120);
+  place(b, 100 + MAX_IN_VIEW + 5);
   flip(a);
   flip(b);
-  run(game, 60);
-  assertEquals(game.round.phase, "playing");
+  run(game, STALEMATE_TICKS - 10);
+  Object.assign(b.car, { y: 0, roll: 0, pitch: 0 });
   until(game, () => game.round.phase === "over");
+  assert(!isAlive(a));
   assertEquals(game.round.winner, b.id);
 });
 
