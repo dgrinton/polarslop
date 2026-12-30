@@ -8,14 +8,25 @@ import {
   parseClientMessage,
   type Snapshot,
 } from "../shared/protocol.ts";
-import { type Car, IDLE, type Input, isOut, TOP_SPEED } from "../shared/sim.ts";
 import {
+  type Car,
+  CAR_RADIUS,
+  IDLE,
+  type Input,
+  isOut,
+  TOP_SPEED,
+} from "../shared/sim.ts";
+import {
+  ALL_WALLS,
   centreline,
   isOverRoad,
+  isStanding,
   LAP_LENGTH,
   MAX_PLAYERS,
+  nearestOn,
   progressAt,
   STRAIGHT_HALF,
+  WALL_BOXES,
 } from "../shared/track.ts";
 import { explode, WEAPON_NAMES } from "../shared/weapons.ts";
 import { DRAW_TICKS, Game } from "./game.ts";
@@ -254,12 +265,18 @@ Deno.test("progress and centreline are inverses all the way round", () => {
 });
 
 /** Runs the game, returning metres driven forwards by a player. */
-function distanceDriven(game: Game, p: { car: Car }, ticks: number) {
+function distanceDriven(
+  game: Game,
+  p: { car: Car },
+  ticks: number,
+  check = () => {},
+) {
   let total = 0;
   let last = progressAt(p.car.x, p.car.z);
   for (let i = 0; i < ticks; i++) {
     game.tick();
     assert(!isOut(p.car), `fell off at tick ${i}`);
+    check();
     const now = progressAt(p.car.x, p.car.z);
     const step = now - last;
     total += step - Math.round(step / LAP_LENGTH) * LAP_LENGTH;
@@ -287,6 +304,28 @@ Deno.test("a bot goes flat out on the straights", () => {
     fastest = Math.max(fastest, Math.hypot(car.vx, car.vz));
   }
   assert(fastest > TOP_SPEED * 0.85, `${fastest} of ${TOP_SPEED} m/s`);
+});
+
+Deno.test("a bot drifts round the hairpin, without touching the walls", () => {
+  for (const walls of [ALL_WALLS, 0]) {
+    const game = sandbox();
+    game.world.walls = walls;
+    const { car } = game.addBot()!;
+    let sideways = 0;
+    const driven = distanceDriven(game, { car }, 60 * 60, () => {
+      const slide = car.vx * Math.cos(car.heading) -
+        car.vz * Math.sin(car.heading);
+      sideways = Math.max(sideways, Math.abs(slide));
+      const hit = WALL_BOXES.some((box, i) => {
+        const { x, z } = nearestOn(box, car.x, car.z);
+        return isStanding(walls, i) &&
+          Math.hypot(x - car.x, z - car.z) < CAR_RADIUS + 1e-3;
+      });
+      assert(!hit, `hit a wall at ${car.x}, ${car.z}`);
+    });
+    assert(driven > 2 * LAP_LENGTH, `${driven} m`);
+    assert(sideways > 10, `only slid at ${sideways} m/s`);
+  }
 });
 
 Deno.test("armed bots pick up and use every weapon", () => {

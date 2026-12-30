@@ -423,9 +423,13 @@ Deno.test("every grid has room for all, away from pickups, and works", () => {
     nextRound(game);
     assertEquals(game.start, start);
     until(game, () => game.world.locked === 0);
-    const before = players[1].distance;
+    const bots = players.slice(1);
+    const before = bots.map((p) => p.distance);
     run(game, 90);
-    assert(players[1].distance > before + 10, `from ${start}`);
+    // Some of them get in each other's way.
+    const driven = bots.map((p, i) => p.distance - before[i])
+      .sort((a, b) => a - b);
+    assert(driven[Math.floor(bots.length / 2)] > 10, `from ${start}`);
   }
 });
 
