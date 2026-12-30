@@ -9,7 +9,8 @@ import {
   MOUTHS,
   SLICK_RADIUS,
 } from "../shared/weapons.ts";
-import { fire, Pacer, smoke, spread } from "./particles.ts";
+import { spotOn } from "../shared/body.ts";
+import { fire, jet, JET_SECONDS, Pacer, smoke, spread } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
 
 /** Spots set alight per second, by each flamethrower. */
@@ -30,6 +31,12 @@ const FARTHEST = FLAME_RANGE - MOUTHS.flamethrower.z;
 const YELLOW = new THREE.Color(0xffc830);
 const RED = new THREE.Color(0xff4208);
 const SOOT = new THREE.Color(0x3a3634);
+
+/** Puffs of fire per second out of each flamethrower. */
+const JET_RATE = 170;
+/** They point down a little: this is how high the far end is. */
+const JET_END_HEIGHT = 0.4;
+const jets = new Pacer();
 
 interface Spot {
   x: number;
@@ -69,8 +76,31 @@ export function emitBurning(
   dt: number,
 ) {
   for (const r of game?.racers ?? []) {
-    if (!isFlaming(game!.world, r) || isAirborne(r.car)) continue;
+    if (!isFlaming(game!.world, r)) continue;
     const pose = game!.pose(r.id, alpha);
+    const from = spotOn(pose, MOUTHS.flamethrower);
+    const to = spotOn(pose, {
+      y: JET_END_HEIGHT,
+      z: MOUTHS.flamethrower.z - FLAME_RANGE,
+    });
+    for (let due = jets.due(r.id, JET_RATE * dt); due > 0; due--) {
+      const v = {
+        vx: r.car.vx + (to.x - from.x) / JET_SECONDS + spread(3),
+        vy: (to.y - from.y) / JET_SECONDS + spread(1.5),
+        vz: r.car.vz + (to.z - from.z) / JET_SECONDS + spread(3),
+      };
+      // Some left earlier in this frame, or they'd come out in clumps.
+      const since = Math.random() * dt;
+      jet.add({
+        x: from.x + (v.vx - r.car.vx) * since,
+        y: from.y + v.vy * since,
+        z: from.z + (v.vz - r.car.vz) * since,
+        ...v,
+        size: 0.8 + Math.random() * 0.4,
+        color: YELLOW.clone().lerp(RED, Math.random()),
+      });
+    }
+    if (isAirborne(r.car)) continue;
     for (let due = pacer.due(r.id, SPOT_RATE * dt); due > 0; due--) {
       const behind = NEAREST + Math.random() * (FARTHEST - NEAREST);
       const x = pose.x - Math.sin(pose.heading) * behind + spread(behind / 4);

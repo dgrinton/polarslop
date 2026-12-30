@@ -1,70 +1,36 @@
 /** Drawing for weapons, pickups and explosions. */
 // @ts-types="@types/three"
 import * as THREE from "three";
+// @ts-types="@types/three/addons/utils/BufferGeometryUtils.js"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { spotOn } from "../shared/body.ts";
 import { isAirborne } from "../shared/sim.ts";
-import { MAX_PLAYERS, ROAD } from "../shared/track.ts";
+import { isOverRoad, MAX_PLAYERS } from "../shared/track.ts";
 import {
   aimGun,
   aimMortar,
   barrelsOf,
   castRay,
-  FLAME_RANGE,
-  isFlaming,
+  GUN_RANGE,
   MORTAR_DISTANCE,
-  MOUTHS,
   SHOTGUN_RANGE,
-  SLICK_RADIUS,
 } from "../shared/weapons.ts";
-import {
-  type Effect,
-  isAlive,
-  type Mine,
-  type Missile,
-  type Shell,
-  type Slick,
-} from "../shared/world.ts";
+import { type Effect, isAlive, type Mine } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
 import { carColor } from "./colors.ts";
 import { EXHAUSTS } from "./car_parts.ts";
+import { scorch } from "./marks.ts";
+import { objectPerItem } from "./objects.ts";
+import { fire, NOISE, smoke } from "./particles.ts";
 import { NOT_REFLECTED, scene } from "./scene.ts";
+import { addSpark, burst } from "./sparks.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 
 const MUZZLE_HEIGHT = 0.7;
-/** Flamethrowers point down a little: this is where the far end gets to. */
-const FLAME_END_HEIGHT = 0.2;
 /** How steeply shotguns fire down at the cars around them, in radians. */
 const SHOTGUN_DIP = 0.16;
 /** Length of the flame from each exhaust of a car that's getting a boost. */
 const BOOST_FLAME = 0.7;
-
-/**
- * Keeps one object in the scene per item: creates, updates, and removes them.
- * Geometry and materials are expected to be shared, so aren't disposed of.
- */
-function objectPerItem<T extends { id: number }>(
-  create: () => THREE.Object3D,
-  update: (object: THREE.Object3D, item: T) => void,
-) {
-  const objects = new Map<number, THREE.Object3D>();
-  return (items: T[]) => {
-    const ids = new Set(items.map((i) => i.id));
-    for (const [id, object] of objects) {
-      if (ids.has(id)) continue;
-      scene.remove(object);
-      objects.delete(id);
-    }
-    for (const item of items) {
-      let object = objects.get(item.id);
-      if (!object) {
-        object = create();
-        objects.set(item.id, object);
-        scene.add(object);
-      }
-      update(object, item);
-    }
-  };
-}
 
 export const glow = (color: number, opacity = 1) =>
   new THREE.MeshBasicMaterial({
@@ -75,99 +41,79 @@ export const glow = (color: number, opacity = 1) =>
     side: THREE.DoubleSide,
   });
 
-// Mortar shells
+/** White in the middle, fading out to nothing. */
+function softDisc() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, "rgba(255,255,255,1)");
+  gradient.addColorStop(0.2, "rgba(255,255,255,0.75)");
+  gradient.addColorStop(0.5, "rgba(255,255,255,0.22)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(canvas);
+}
+const disc = softDisc();
 
-const shellGeometry = new THREE.SphereGeometry(0.35, 14, 10);
-const shellMaterial = new THREE.MeshStandardMaterial({
-  color: 0x24262c,
-  emissive: 0xff5a10,
-  emissiveIntensity: 0.5,
+/** Light around something bright. Always faces the camera. */
+export const halo = (color: number, opacity = 1) =>
+  new THREE.SpriteMaterial({
+    map: disc,
+    color,
+    opacity,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    // Or it would add the fog's own colour, right out to its corners.
+    fog: false,
+  });
+
+/** Fire out of a nozzle: the tip is at the origin, and it narrows towards -z. */
+export const plumeGeometry = new THREE.CylinderGeometry(
+  0.5,
+  0.08,
+  1,
+  16,
+  6,
+  true,
+)
+  .rotateX(Math.PI / 2).translate(0, 0, -0.5);
+export const plumeMaterial = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  uniforms: { time: { value: 0 } },
+  vertexShader: `
+    varying float vAlong;
+    varying float vAround;
+    varying float vFacing;
+    void main() {
+      vAlong = -position.z;
+      vAround = atan(position.x, position.y);
+      vec4 seen = modelViewMatrix * vec4(position, 1.0);
+      vFacing = abs(dot(normalize(normalMatrix * normal), normalize(seen.xyz)));
+      gl_Position = projectionMatrix * seen;
+    }`,
+  fragmentShader: `
+    uniform float time;
+    varying float vAlong;
+    varying float vAround;
+    varying float vFacing;
+    ${NOISE}
+    void main() {
+      float lick = noise(vec2(sin(vAround) * 2.0 + cos(vAround),
+        vAlong * 4.0 - time * 22.0));
+      float strength = (1.0 - vAlong) * (0.45 + 0.9 * lick) *
+        smoothstep(0.0, 0.7, vFacing);
+      vec3 color = mix(vec3(1.0, 0.25, 0.02), vec3(1.0, 0.72, 0.2),
+        smoothstep(0.15, 0.5, strength));
+      color = mix(color, vec3(0.8, 0.92, 1.0),
+        smoothstep(0.55, 0.9, strength + 0.35 * (1.0 - vAlong) - 0.2));
+      gl_FragColor = vec4(color, min(1.0, strength * 1.5));
+      #include <colorspace_fragment>
+    }`,
 });
-
-export const updateShells = objectPerItem<Shell>(() => {
-  const shell = new THREE.Mesh(shellGeometry, shellMaterial);
-  shell.castShadow = true;
-  return shell;
-}, (object, { x, y, z }) => object.position.set(x, y, z));
-
-// Missiles
-
-const missileBody = new THREE.CylinderGeometry(0.3, 0.3, 2.2, 12)
-  .rotateX(Math.PI / 2);
-const missileNose = new THREE.ConeGeometry(0.3, 0.8, 12)
-  .rotateX(Math.PI / 2).translate(0, 0, 1.5);
-const missileFin = new THREE.BoxGeometry(1.3, 0.08, 0.6).translate(0, 0, -0.9);
-const missileTail = new THREE.BoxGeometry(0.08, 1.3, 0.6)
-  .translate(0, 0, -0.9);
-const missileExhaust = new THREE.ConeGeometry(0.35, 2.6, 12)
-  .rotateX(-Math.PI / 2).translate(0, 0, -2.4);
-const missileWhite = new THREE.MeshStandardMaterial({ color: 0xf0f2f4 });
-const missileRed = new THREE.MeshStandardMaterial({
-  color: 0xe02020,
-  emissive: 0x801010,
-});
-const missileFlame = glow(0xffa030, 0.9);
-
-export const updateMissiles = objectPerItem<Missile>(() => {
-  const missile = new THREE.Group().add(
-    new THREE.Mesh(missileBody, missileWhite),
-    new THREE.Mesh(missileNose, missileRed),
-    new THREE.Mesh(missileFin, missileRed),
-    new THREE.Mesh(missileTail, missileRed),
-    new THREE.Mesh(missileExhaust, missileFlame),
-  );
-  missile.children.forEach((m, i) => m.castShadow = i < 4);
-  return missile;
-}, (object, { x, y, z, heading }) => {
-  object.position.set(x, y + 0.2, z);
-  // Nose down, until it levels off beside its target.
-  const dive = Math.min(1, Math.max(0, y - MUZZLE_HEIGHT)) * 0.29;
-  object.rotation.set(dive, heading, 0, "YXZ");
-  object.children[4].scale.z = 0.8 + Math.random() * 0.4;
-});
-
-// Oil slicks
-
-const slickGeometry = new THREE.CircleGeometry(SLICK_RADIUS, 24)
-  .rotateX(-Math.PI / 2);
-const slickMaterial = new THREE.MeshStandardMaterial({
-  color: 0x14101c,
-  roughness: 0.15,
-  metalness: 0.4,
-});
-/** For the shader: whether a place is on any of the road's rectangles. */
-const ON_ROAD = ROAD.map(({ x1, z1, x2, z2 }) => {
-  const corner = (pick: (a: number, b: number) => number) =>
-    `vec2(${pick(x1, x2).toFixed(3)}, ${pick(z1, z2).toFixed(3)})`;
-  return `(all(greaterThanEqual(vRoad, ${corner(Math.min)})) &&
-    all(lessThanEqual(vRoad, ${corner(Math.max)})))`;
-}).join(" || ");
-// Don't let them stick out over the edge.
-slickMaterial.onBeforeCompile = (shader) => {
-  shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vRoad;")
-    .replace(
-      "#include <begin_vertex>",
-      `#include <begin_vertex>
-      vRoad = (modelMatrix * vec4(position, 1.0)).xz;`,
-    );
-  shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vRoad;")
-    .replace(
-      "#include <clipping_planes_fragment>",
-      `#include <clipping_planes_fragment>
-      if (!(${ON_ROAD})) discard;`,
-    );
-};
-
-export const updateSlicks = objectPerItem<Slick>(
-  () => new THREE.Mesh(slickGeometry, slickMaterial),
-  (object, { x, z, ticks }) => {
-    object.position.set(x, 0.03, z);
-    // Dries up over its last second.
-    object.scale.setScalar(Math.min(1, ticks / 60));
-  },
-);
 
 // Mines
 
@@ -240,28 +186,51 @@ function towards(from: THREE.Vector3Like, to: THREE.Vector3Like) {
   };
 }
 
-const laserGeometry = new THREE.BoxGeometry(0.05, 0.05, 1)
-  .translate(0, 0, 0.5);
-const laserMaterial = glow(0xff2020, 0.6);
-const dotGeometry = new THREE.SphereGeometry(0.16, 10, 8);
-const dotMaterial = glow(0xff2020);
+const laserGeometry = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true)
+  .rotateX(Math.PI / 2).translate(0, 0, 0.5);
+const laserCore = glow(0xff5048, 0.85);
+const laserGlow = new THREE.MeshBasicMaterial({
+  color: 0xff1010,
+  opacity: 0.3,
+  transparent: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  fog: false,
+});
+const dotGeometry = new THREE.SphereGeometry(0.07, 10, 8);
+const dotMaterial = glow(0xffc0b0);
+const dotHalo = halo(0xff2020);
 
 const updateLasers = objectPerItem<Beam>(
   () =>
     new THREE.Group().add(
-      new THREE.Mesh(laserGeometry, laserMaterial),
+      new THREE.Mesh(laserGeometry, laserCore),
+      new THREE.Mesh(laserGeometry, laserGlow),
       new THREE.Mesh(dotGeometry, dotMaterial),
+      new THREE.Sprite(dotHalo),
     ),
   (object, { x, y, z, heading, length, pitch = 0 }) => {
     object.position.set(x, y, z);
     object.rotation.set(pitch, heading, 0, "YXZ");
-    object.children[0].scale.z = length;
-    object.children[1].position.z = length;
+    const [core, around, dot, light] = object.children;
+    core.scale.set(0.012, 0.012, length);
+    around.scale.set(0.05, 0.05, length);
+    dot.position.z = light.position.z = length;
+    light.scale.setScalar(0.8 + Math.random() * 0.25);
   },
 );
 
 /** Round a mortar's target, in the colour of the car that's aiming. */
-const aimGeometry = new THREE.RingGeometry(2.3, 2.8, 32).rotateX(-Math.PI / 2);
+const aimGeometry = mergeGeometries([
+  new THREE.RingGeometry(2.3, 2.42, 48),
+  // Four thick pieces outside it, and pointers inwards.
+  ...[0, 1, 2, 3].flatMap((i) => [
+    new THREE.RingGeometry(2.55, 2.85, 12, 1, i * Math.PI / 2 - 0.4, 0.8),
+    new THREE.PlaneGeometry(0.8, 0.12).translate(1.75, 0, 0)
+      .rotateZ((i + 0.5) * Math.PI / 2),
+  ]),
+  new THREE.CircleGeometry(0.14, 12),
+]).rotateX(-Math.PI / 2);
 const aimMaterials = Array.from(
   { length: MAX_PLAYERS },
   () => glow(0xffffff, 0.85),
@@ -275,36 +244,23 @@ const updateMortarAims = objectPerItem<
     aimMaterials[id].color.set(carColor(id));
     (object as THREE.Mesh).material = aimMaterials[id];
     object.position.set(x, y + 0.08, z);
+    object.rotation.y = performance.now() / 1000;
   },
 );
 
-// The tip is at the origin, widening towards -z.
-const flameGeometry = new THREE.ConeGeometry(0.32, 1, 14, 1, true)
-  .rotateX(Math.PI / 2).translate(0, 0, -0.5);
-const flameMaterials = [glow(0xff5a10, 0.45), glow(0xffd040, 0.65)];
-
-/** One set for flamethrowers, and one for exhausts during a starting boost. */
-const [updateFlames, updateBoosts] = [1, 2].map(() =>
-  objectPerItem<Beam>(
-    () =>
-      new THREE.Group().add(
-        ...flameMaterials.map((m) => new THREE.Mesh(flameGeometry, m)),
-      ),
-    (object, { x, y, z, heading, length, pitch = 0, roll = 0 }) => {
-      object.position.set(x, y, z);
-      object.rotation.set(pitch, heading, roll, "YXZ");
-      object.children.forEach((flame, i) => {
-        const size = length * (i === 0 ? 1 : 0.65);
-        const flicker = 0.85 + Math.random() * 0.15;
-        flame.scale.set(size * flicker, size * flicker * 0.6, size * flicker);
-      });
-    },
-  )
+/** From exhausts, during a starting boost. */
+const updateBoosts = objectPerItem<Beam>(
+  () => new THREE.Mesh(plumeGeometry, plumeMaterial),
+  (object, { x, y, z, heading, length, pitch = 0, roll = 0 }) => {
+    object.position.set(x, y, z);
+    object.rotation.set(pitch, heading, roll, "YXZ");
+    const flicker = length * (0.85 + Math.random() * 0.3);
+    object.scale.set(length * 0.4, length * 0.4, flicker);
+  },
 );
 
 export function updateWeapons(game: Prediction | null, alpha: number) {
   const lasers: Beam[] = [];
-  const flames: Beam[] = [];
   const boosts: Beam[] = [];
   const mortarAims: { id: number; x: number; y: number; z: number }[] = [];
   for (const racer of game?.racers ?? []) {
@@ -330,15 +286,6 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
       };
       mortarAims.push({ id, x: at.x, y: Math.max(0, at.y), z: at.z });
     }
-    if (isFlaming(game!.world, racer)) {
-      const from = spotOn(pose, MOUTHS.flamethrower);
-      const to = spotOn(pose, {
-        y: FLAME_END_HEIGHT,
-        z: MOUTHS.flamethrower.z - FLAME_RANGE,
-      });
-      // Flames are drawn backwards.
-      flames.push({ id, ...towards(to, from), ...from });
-    }
     if (racer.boost > 0) {
       EXHAUSTS.forEach((end, side) =>
         boosts.push({
@@ -352,7 +299,7 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
   }
   updateLasers(lasers);
   updateMortarAims(mortarAims);
-  updateFlames(flames);
+  plumeMaterial.uniforms.time.value = performance.now() / 1000 % 100;
   updateBoosts(boosts);
 }
 
@@ -380,7 +327,7 @@ export function updateMarker(game: Prediction | null, alpha: number) {
 
 interface Playing {
   object: THREE.Object3D;
-  material: THREE.MeshBasicMaterial;
+  material: THREE.Material;
   age: number;
   seconds: number;
   animate: (t: number) => void;
@@ -390,7 +337,7 @@ let playing: Playing[] = [];
 /** Show something for a while. Only its material is disposed of after. */
 export function play(
   object: THREE.Object3D,
-  material: THREE.MeshBasicMaterial,
+  material: THREE.Material,
   seconds: number,
   animate: (t: number) => void,
 ) {
@@ -399,49 +346,167 @@ export function play(
   animate(0);
 }
 
-const ballGeometry = new THREE.SphereGeometry(1, 20, 14);
-const tracerGeometry = new THREE.BoxGeometry(0.12, 0.12, 1)
-  .translate(0, 0, 0.5);
-/** A slice of a circle, lying flat and pointing towards +z. */
-const spreadGeometry = new THREE.CircleGeometry(SHOTGUN_RANGE, 8, -0.4, 0.8)
-  .rotateX(-Math.PI / 2).rotateY(-Math.PI / 2);
+/** A flash of light. */
+export function flash(
+  at: THREE.Vector3Like,
+  size: number,
+  color: number,
+  seconds: number,
+) {
+  const material = halo(color);
+  // Or the road would cut it off in a straight line.
+  material.depthTest = false;
+  const light = new THREE.Sprite(material);
+  light.position.copy(at);
+  play(light, material, seconds, (t) => {
+    light.scale.setScalar(size * (0.7 + 0.3 * t));
+    material.opacity = (1 - t) ** 2;
+  });
+}
 
-export function showEffect(effect: Effect) {
-  const { x, y, z } = effect;
-  if (effect.kind === "boom") {
-    const material = glow(0xffa030, 0.9);
-    const ball = new THREE.Mesh(ballGeometry, material);
-    ball.position.set(x, y, z);
-    play(ball, material, 0.45, (t) => {
-      ball.scale.setScalar(0.5 + 5 * (1 - (1 - t) ** 3));
-      material.opacity = 0.9 * (1 - t);
-    });
-  } else if (effect.kind === "bullet") {
-    const { heading, pitch, length } = towards(
-      effect,
-      { x: effect.toX, y: effect.toY, z: effect.toZ },
-    );
-    const material = glow(0xffe890, 0.9);
-    const tracer = new THREE.Mesh(tracerGeometry, material);
-    tracer.position.set(x, y, z);
-    tracer.rotation.set(pitch, heading, 0, "YXZ");
-    tracer.scale.z = length;
-    play(tracer, material, 0.08, (t) => material.opacity = 0.9 * (1 - t));
-  } else {
-    const material = glow(0xffc860, 0.8);
-    const blast = new THREE.Group();
-    for (let quarter = 0; quarter < 4; quarter++) {
-      const spread = new THREE.Mesh(spreadGeometry, material);
-      spread.rotation.set(SHOTGUN_DIP, quarter * Math.PI / 2, 0, "YXZ");
-      blast.add(spread);
-    }
-    blast.position.set(x, y, z);
-    blast.rotation.set(effect.pitch, effect.heading, effect.roll, "YXZ");
-    play(blast, material, 0.25, (t) => {
-      blast.scale.setScalar(0.4 + 0.6 * Math.min(1, t * 3));
-      material.opacity = 0.8 * (1 - t);
+const EMBER = new THREE.Color(0xff5a0c);
+const FLAME = new THREE.Color(0xffa524);
+const SOOT = new THREE.Color(0x2c2b2d);
+const GREY = new THREE.Color(0x9aa0a6);
+const between = (a: THREE.Color, b: THREE.Color) =>
+  a.clone().lerp(b, Math.random());
+
+/** The wave that explosions send out along the road. */
+const waveGeometry = new THREE.RingGeometry(0.5, 1, 64, 2)
+  .rotateX(-Math.PI / 2);
+{
+  // Only its middle shows, so both of its edges are soft.
+  const at = waveGeometry.getAttribute("position");
+  const colors = Array.from({ length: at.count }, (_, i) => {
+    const out = Math.hypot(at.getX(i), at.getZ(i));
+    return [1, 1, 1, out > 0.6 && out < 0.9 ? 1 : 0];
+  });
+  waveGeometry.setAttribute(
+    "color",
+    new THREE.Float32BufferAttribute(colors.flat(), 4),
+  );
+}
+
+function explode({ x, y, z }: THREE.Vector3Like) {
+  flash({ x, y: y + 0.6, z }, 15, 0xffc070, 0.22);
+  const throwOut = (speed: number) => {
+    const way = new THREE.Vector3().randomDirection()
+      .multiplyScalar(speed * (0.3 + 0.7 * Math.random()));
+    return { vx: way.x, vy: Math.abs(way.y), vz: way.z };
+  };
+  for (let i = 0; i < 34; i++) {
+    const v = throwOut(11);
+    fire.add({
+      x: x + v.vx * 0.06,
+      y: y + 0.4 + v.vy * 0.06,
+      z: z + v.vz * 0.06,
+      ...v,
+      size: 1.8 + Math.random() * 2,
+      color: between(EMBER, FLAME),
     });
   }
+  for (let i = 0; i < 20; i++) {
+    const v = throwOut(6);
+    smoke.add({
+      x: x + v.vx * 0.15,
+      y: y + 0.6 + v.vy * 0.15,
+      z: z + v.vz * 0.15,
+      ...v,
+      size: 1.4 + Math.random() * 1.6,
+      color: between(SOOT, GREY).lerp(SOOT, 0.5),
+    });
+  }
+  burst({ x, y: y + 0.3, z }, 45, 20);
+  // In the air, or in the sea, there's no road to mark.
+  if (y > 2 || y < -1 || !isOverRoad(x, z)) return;
+  scorch(x, z);
+  const material = glow(0xffe6c0, 0.6);
+  material.vertexColors = true;
+  const wave = new THREE.Mesh(waveGeometry, material);
+  wave.position.set(x, 0.12, z);
+  play(wave, material, 0.4, (t) => {
+    wave.scale.setScalar(1 + 6 * (1 - (1 - t) ** 2));
+    material.opacity = 0.6 * (1 - t) ** 2;
+  });
+}
+
+const tracerCore = new THREE.CylinderGeometry(0.03, 0.03, 1, 6)
+  .rotateX(Math.PI / 2).translate(0, 0, 0.5);
+const tracerGlow = new THREE.CylinderGeometry(0.1, 0.02, 1, 8, 1, true)
+  .rotateX(Math.PI / 2).translate(0, 0, 0.5);
+/** The part of a bullet's path that's lit up at once. */
+const TRACER = 0.4;
+
+function shoot(
+  from: THREE.Vector3Like,
+  to: THREE.Vector3Like,
+) {
+  const { heading, pitch, length } = towards(from, to);
+  const material = glow(0xffa020, 0.5);
+  const tracer = new THREE.Group().add(
+    new THREE.Mesh(tracerCore, WHITE_HOT),
+    new THREE.Mesh(tracerGlow, material),
+  );
+  tracer.rotation.set(pitch, heading, 0, "YXZ");
+  const way = new THREE.Vector3().copy(to).sub(from);
+  play(tracer, material, 0.09, (t) => {
+    tracer.position.copy(from).addScaledVector(way, t * (1 - TRACER));
+    tracer.scale.z = length * TRACER;
+    material.opacity = 0.5 * (1 - t * 0.5);
+  });
+  flash(from, 1.5 + Math.random() * 0.7, 0xffb040, 0.05);
+  // Unless it got to the end of its range without hitting anything.
+  if (length < GUN_RANGE - 3) {
+    burst(to, 5, 8);
+    flash(to, 0.9, 0xffb040, 0.07);
+  }
+}
+const WHITE_HOT = glow(0xfff6d0);
+
+const PELLETS = 20;
+const PELLET_SECONDS = 0.13;
+
+function fireShotgun(effect: Extract<Effect, { kind: "shotgun" }>) {
+  const { x, y, z, heading, pitch, roll } = effect;
+  const middle = new THREE.Vector3(x, y, z);
+  const turned = new THREE.Euler(pitch, heading, roll, "YXZ");
+  for (let quarter = 0; quarter < 4; quarter++) {
+    const way = (aside: number, up: number) =>
+      new THREE.Vector3(0, 0, 1).applyEuler(
+        new THREE.Euler(
+          SHOTGUN_DIP + up,
+          quarter * Math.PI / 2 + aside,
+          0,
+          "YXZ",
+        ),
+      ).applyEuler(turned);
+    const muzzle = way(0, 0).add(middle);
+    flash(muzzle, 2.4, 0xffb850, 0.09);
+    for (let i = 0; i < PELLETS; i++) {
+      const speed = way((Math.random() - 0.5) * 0.75, (Math.random() - 0.5) / 8)
+        .multiplyScalar(SHOTGUN_RANGE / PELLET_SECONDS);
+      addSpark(muzzle, speed, PELLET_SECONDS * (0.7 + Math.random() * 0.3));
+    }
+    for (let i = 0; i < 5; i++) {
+      const v = way((Math.random() - 0.5) * 0.5, 0)
+        .multiplyScalar(2 + Math.random() * 6);
+      smoke.add({
+        ...{ x: muzzle.x, y: muzzle.y, z: muzzle.z },
+        vx: v.x,
+        vy: v.y - 1.5,
+        vz: v.z,
+        size: 0.6 + Math.random() * 0.4,
+        color: GREY,
+      });
+    }
+  }
+}
+
+export function showEffect(effect: Effect) {
+  if (effect.kind === "boom") explode(effect);
+  else if (effect.kind === "bullet") {
+    shoot(effect, { x: effect.toX, y: effect.toY, z: effect.toZ });
+  } else fireShotgun(effect);
 }
 
 export function updateEffects(dt: number) {

@@ -11,10 +11,7 @@ import {
   updateEffects,
   updateMarker,
   updateMines,
-  updateMissiles,
   updatePickups,
-  updateShells,
-  updateSlicks,
   updateWeapons,
 } from "./effects.ts";
 import { updateColors } from "./colors.ts";
@@ -23,7 +20,10 @@ import "./ice.ts";
 import { updateSnow } from "./snow.ts";
 import { emitPowder, showBanks } from "./banks.ts";
 import { emitBurning } from "./burning.ts";
+import { updateScorches, updateSlicks } from "./marks.ts";
 import { updateParticles } from "./particles.ts";
+import { updateMissiles, updateShells } from "./projectiles.ts";
+import { updateSparks } from "./sparks.ts";
 import { resetCamera, showAround, updateCamera } from "./camera.ts";
 import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readControls } from "./input.ts";
@@ -173,6 +173,8 @@ function frame(now: number) {
   const effects = game?.takeEffects() ?? [];
   effects.forEach(showEffect);
   updateEffects(dt);
+  updateSparks(dt);
+  updateScorches(dt);
   updateDebris(game, dt);
   if (game) {
     emitDamageSmoke(game, alpha, dt);
