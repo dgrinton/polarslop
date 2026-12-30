@@ -114,6 +114,10 @@ function matchPoint({ racers }: Prediction, teams: number[], goal: number) {
   return names.length > 0 ? `Match point: ${names.join(", ")}` : "";
 }
 
+/** Whose speed to show: ours, or when watching, that of a car that's alone. */
+export const driverOf = ({ me, racers }: Prediction) =>
+  me ?? (racers.length === 1 ? racers[0] : null);
+
 /** Everything that changes from frame to frame. */
 export function updateHud(
   game: Prediction | null,
@@ -123,8 +127,7 @@ export function updateHud(
   goal: number,
 ) {
   const me = game?.me;
-  // When watching a car that's alone, show how fast it goes.
-  const driver = me ?? (game?.racers.length === 1 ? game.racers[0] : null);
+  const driver = game && driverOf(game);
   const text = game && round ? banner(game, round) : "";
   if (bannerEl.textContent !== text) bannerEl.textContent = text;
   bannerEl.classList.toggle("warning", WARNINGS.includes(text));

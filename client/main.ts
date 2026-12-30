@@ -19,6 +19,7 @@ import { Demo } from "./demo.ts";
 import { updateDebris } from "./debris.ts";
 import "./ice.ts";
 import { updateSnow } from "./snow.ts";
+import { updateSpeedLines } from "./speed_lines.ts";
 import { emitPowder, showBanks } from "./banks.ts";
 import { emitBurning } from "./burning.ts";
 import { emitGrinding } from "./grinding.ts";
@@ -221,6 +222,7 @@ function frame(now: number) {
   }
   updateLights(game, alpha, dt);
   updateSnow(dt);
+  updateSpeedLines(game, dt);
   updateNames(game, alpha, dt);
   updateSound(game, effects, alpha);
   updateHud(game, round, alpha, teams, goal);
