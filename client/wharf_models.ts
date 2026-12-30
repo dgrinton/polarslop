@@ -647,8 +647,17 @@ function drawShip(kit: Kit) {
     hull.map(([a, b]): [number, number] => [a * size, b * size]);
   kit.slab(part(0.985), SEA_LEVEL - 0.3, SEA_LEVEL + 1.4, 0x8a2f26, [x, 0, z]);
   kit.slab(hull, SEA_LEVEL + 1.4, SHIP.top, HULL, [x, 0, z]);
-  kit.slab(part(1.004), SHIP.top - 0.3, SHIP.top, WHITE, [x, 0, z]);
-  kit.slab(part(0.97), SHIP.top, SHIP.top + 0.06, 0x8b5a4c, [x, 0, z]);
+  // The rim rises above the hull and the deck: level with either, it flickers.
+  const deck = part(0.97);
+  kit.slab(
+    part(1.004),
+    SHIP.top - 0.3,
+    SHIP.top + 0.15,
+    WHITE,
+    [x, 0, z],
+    deck,
+  );
+  kit.slab(deck, SHIP.top, SHIP.top + 0.06, 0x8b5a4c, [x, 0, z]);
   // Read from the track.
   kit.add(
     new THREE.PlaneGeometry(16, 3.6).rotateY(-Math.PI / 2),
