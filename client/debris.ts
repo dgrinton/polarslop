@@ -39,7 +39,7 @@ const BOUNCE = 0.35;
 /** Landing slower than this, they don't bounce. */
 const MIN_BOUNCE_SPEED = 2;
 /** How quickly sliding and spinning slow down on the ice, per second. */
-const FRICTION = 0.3;
+const FRICTION = 8;
 const SPIN_FRICTION = 5;
 /**
  * Being thrown, kicked or bounced also sends pieces towards the nearest edge of
