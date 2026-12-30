@@ -36,9 +36,9 @@ export { GRAVITY } from "./body.ts";
 
 export const DT = 1 / 60;
 
-const ACCEL = 28; // forwards or in reverse
+const ACCEL = 15; // forwards or in reverse
 const BRAKE = 10; // weak: it's ice
-const DRAG = 0.6; // top speed = ACCEL / DRAG
+const DRAG = 0.1; // top speed = ACCEL / DRAG
 const GRIP = 1.5; // how fast sideways sliding dies out
 const TURN_RATE = 1.5;
 const TURN_RESPONSE = 5;
