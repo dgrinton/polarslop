@@ -9,7 +9,7 @@ import { type Car, isAirborne, isFlipped } from "../shared/sim.ts";
 import { isOverRoad, surfaceAt } from "../shared/track.ts";
 import { isAlive } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
-import { scene } from "./scene.ts";
+import { NOT_REFLECTED, scene } from "./scene.ts";
 
 /** From the middle of the car to its front and back wheels. */
 const AXLE = 1.1;
@@ -101,7 +101,11 @@ const material = new THREE.ShaderMaterial({
 });
 const mesh = new THREE.Mesh(geometry, material);
 mesh.frustumCulled = false;
+mesh.layers.set(NOT_REFLECTED);
 scene.add(mesh);
+/** The part of the buffers that has been used so far. */
+let used = 0;
+geometry.setDrawRange(0, 0);
 
 interface Point {
   x: number;
@@ -135,6 +139,8 @@ const color = new THREE.Color();
 
 function draw({ index, fromEdge, toEdge, oily, share }: Piece) {
   const first = index * CORNERS;
+  used = Math.max(used, index + 1);
+  geometry.setDrawRange(0, used * 6);
   color.copy(ICE).lerp(OIL, Math.min(1, oily * 2));
   const strength = share *
     (ICE_STRENGTH + (OIL_STRENGTH - ICE_STRENGTH) * oily);

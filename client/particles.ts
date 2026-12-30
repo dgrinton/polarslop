@@ -52,12 +52,63 @@ export const NOISE = `
     return 0.55 * noise(p) + 0.3 * noise(p * 2.3) + 0.15 * noise(p * 5.1);
   }`;
 
+/** How much of the noise is in the picture below, before it repeats. */
+const CLOUDS_PERIOD = 8;
+
+/**
+ * The same kind of noise as clouds() above, but worked out once. Puffs overlap
+ * a lot, so doing it for each of their pixels slows everything down.
+ */
+function cloudsPicture() {
+  const size = 256;
+  const detail = [{ scale: 1, share: 0.55 }, { scale: 2, share: 0.3 }, {
+    scale: 5,
+    share: 0.15,
+  }].map(({ scale, share }) => {
+    const cells = CLOUDS_PERIOD * scale;
+    const values = Float32Array.from({ length: cells ** 2 }, Math.random);
+    return { cells, share, values };
+  });
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  const at = (x: number, y: number) =>
+    detail.reduce((sum, { cells, share, values }) => {
+      const across = x / size * cells;
+      const down = y / size * cells;
+      const i = Math.floor(across);
+      const j = Math.floor(down);
+      // The far edges carry on from the near ones.
+      const value = (di: number, dj: number) =>
+        values[(i + di) % cells + (j + dj) % cells * cells];
+      const u = smooth(across - i);
+      const top = value(0, 0) + (value(1, 0) - value(0, 0)) * u;
+      const bottom = value(0, 1) + (value(1, 1) - value(0, 1)) * u;
+      return sum + share * (top + (bottom - top) * smooth(down - j));
+    }, 0);
+  const picture = new THREE.DataTexture(
+    Uint8Array.from(
+      { length: size ** 2 },
+      (_, i) => at(i % size, Math.floor(i / size)) * 255,
+    ),
+    size,
+    size,
+    THREE.RedFormat,
+  );
+  picture.wrapS = picture.wrapT = THREE.RepeatWrapping;
+  picture.magFilter = THREE.LinearFilter;
+  picture.minFilter = THREE.LinearMipmapLinearFilter;
+  picture.generateMipmaps = true;
+  picture.needsUpdate = true;
+  return picture;
+}
+const cloudy = { value: cloudsPicture() };
+
 /** Ragged puffs with soft edges, which fade out as they age. */
 function softMaterial(opacity: number, isHot: boolean) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    uniforms: { cloudy },
     vertexShader: `
       /** How far through its time, and a random number that it keeps. */
       attribute vec2 life;
@@ -83,13 +134,14 @@ function softMaterial(opacity: number, isHot: boolean) {
       varying vec2 vLife;
       varying vec3 vColor;
       varying float vClear;
-      ${NOISE}
+      uniform sampler2D cloudy;
       void main() {
         float away = length(vAt);
         if (away > 1.0) discard;
         float turn = vLife.y * 6.283 + (vLife.y - 0.5) * vLife.x * 2.0;
         vec2 at = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * vAt;
-        float rough = clouds(at * 1.9 + vLife.y * 40.0 + vLife.x * 0.6);
+        vec2 spot = at * 1.9 + vLife.y * 40.0 + vLife.x * 0.6;
+        float rough = texture2D(cloudy, spot / float(${CLOUDS_PERIOD})).r;
         float thick = smoothstep(0.0, 0.55,
           1.0 - away - (1.0 - rough) * mix(0.45, 0.8, vLife.x));
         ${
@@ -133,9 +185,9 @@ class Cloud {
         2,
       ).setUsage(THREE.DynamicDrawUsage);
       this.#mesh.geometry.setAttribute("life", this.#life);
-      // The shader needs it from the start.
-      this.#mesh.setColorAt(0, new THREE.Color());
     }
+    // The shader needs it from the start.
+    this.#mesh.setColorAt(0, new THREE.Color());
     this.#mesh.count = 0;
     // Its bounds would only be worked out once, but puffs come and go anywhere.
     this.#mesh.frustumCulled = false;

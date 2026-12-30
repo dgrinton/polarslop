@@ -47,6 +47,7 @@ import { emitSplashes } from "./splash.ts";
 import { updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
 import { updateTrails } from "./trails.ts";
+import { warmUp } from "./warm_up.ts";
 
 let game: Prediction | null = null;
 let round: Round | null = null;
@@ -168,6 +169,8 @@ function updateViews(alpha: number, dt: number) {
 
 setInterval(() => updateStatus(game, room, full, teams, goal), 250);
 updateStatus(game, room, full, teams, goal);
+
+warmUp(render);
 
 let last = performance.now();
 function frame(now: number) {

@@ -28,6 +28,8 @@ const mesh = new THREE.InstancedMesh(
   MOST,
 );
 mesh.count = 0;
+// The shader needs it from the start, or it would have to be compiled again.
+mesh.setColorAt(0, new THREE.Color());
 mesh.frustumCulled = false;
 scene.add(mesh);
 

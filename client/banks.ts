@@ -86,6 +86,11 @@ function createBank({ x1, z1, x2, z2 }: Segment, seed: number) {
   };
 }
 
+const material = new THREE.MeshStandardMaterial({
+  color: 0xf6faff,
+  roughness: 1,
+});
+
 function buildBank({ length, place, widthAt, depth }: Bank) {
   const rows = Math.ceil(length / STEP) + 1;
   const points: number[] = [];
@@ -110,10 +115,7 @@ function buildBank({ length, place, widthAt, depth }: Bank) {
     geometry.setIndex(faces.reverse());
     geometry.computeVertexNormals();
   }
-  const mesh = new THREE.Mesh(
-    geometry,
-    new THREE.MeshStandardMaterial({ color: 0xf6faff, roughness: 1 }),
-  );
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   scene.add(mesh);
   return mesh;

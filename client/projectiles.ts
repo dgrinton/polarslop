@@ -147,16 +147,18 @@ export const updateShells = objectPerItem<Shell>(
 
 const exhaustHalo = halo(0xff8a30, 0.8);
 
+export function createMissile() {
+  const body = new THREE.Mesh(missileGeometry, material);
+  body.castShadow = true;
+  const plume = new THREE.Mesh(plumeGeometry, plumeMaterial);
+  const light = new THREE.Sprite(exhaustHalo);
+  plume.position.z = light.position.z = -1.3;
+  light.scale.setScalar(2.2);
+  return new THREE.Group().add(body, plume, light);
+}
+
 export const updateMissiles = objectPerItem<Missile>(
-  () => {
-    const body = new THREE.Mesh(missileGeometry, material);
-    body.castShadow = true;
-    const plume = new THREE.Mesh(plumeGeometry, plumeMaterial);
-    const light = new THREE.Sprite(exhaustHalo);
-    plume.position.z = light.position.z = -1.3;
-    light.scale.setScalar(2.2);
-    return new THREE.Group().add(body, plume, light);
-  },
+  createMissile,
   (object, { x, y, z, heading }) => {
     object.position.set(x, y + 0.2, z);
     // Nose down, until it levels off beside its target.

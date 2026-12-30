@@ -201,14 +201,16 @@ const dotGeometry = new THREE.SphereGeometry(0.07, 10, 8);
 const dotMaterial = glow(0xffc0b0);
 const dotHalo = halo(0xff2020);
 
+const createLaser = () =>
+  new THREE.Group().add(
+    new THREE.Mesh(laserGeometry, laserCore),
+    new THREE.Mesh(laserGeometry, laserGlow),
+    new THREE.Mesh(dotGeometry, dotMaterial),
+    new THREE.Sprite(dotHalo),
+  );
+
 const updateLasers = objectPerItem<Beam>(
-  () =>
-    new THREE.Group().add(
-      new THREE.Mesh(laserGeometry, laserCore),
-      new THREE.Mesh(laserGeometry, laserGlow),
-      new THREE.Mesh(dotGeometry, dotMaterial),
-      new THREE.Sprite(dotHalo),
-    ),
+  createLaser,
   (object, { x, y, z, heading, length, pitch = 0 }) => {
     object.position.set(x, y, z);
     object.rotation.set(pitch, heading, 0, "YXZ");
@@ -387,6 +389,15 @@ const waveGeometry = new THREE.RingGeometry(0.5, 1, 64, 2)
   );
 }
 
+function createWave() {
+  const material = glow(0xffe6c0, 0.6);
+  material.vertexColors = true;
+  return { wave: new THREE.Mesh(waveGeometry, material), material };
+}
+
+/** One of each kind, for warm_up.ts. */
+export const createSamples = () => [createLaser(), createWave().wave];
+
 function explode({ x, y, z }: THREE.Vector3Like) {
   flash({ x, y: y + 0.6, z }, 15, 0xffc070, 0.22);
   const throwOut = (speed: number) => {
@@ -420,9 +431,7 @@ function explode({ x, y, z }: THREE.Vector3Like) {
   // In the air, or in the sea, there's no road to mark.
   if (y > 2 || y < -1 || !isOverRoad(x, z)) return;
   scorch(x, z);
-  const material = glow(0xffe6c0, 0.6);
-  material.vertexColors = true;
-  const wave = new THREE.Mesh(waveGeometry, material);
+  const { wave, material } = createWave();
   wave.position.set(x, 0.12, z);
   play(wave, material, 0.4, (t) => {
     wave.scale.setScalar(1 + 6 * (1 - (1 - t) ** 2));

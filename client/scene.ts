@@ -1,9 +1,11 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
+// @ts-types="@types/three/addons/utils/BufferGeometryUtils.js"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Weapon } from "../shared/weapons.ts";
 import { carColor } from "./colors.ts";
 import type { Pose } from "./prediction.ts";
-import { createCarModel, sootAt } from "./car_model.ts";
+import { createCarModel, sootAt, wheelMesh } from "./car_model.ts";
 import { PIVOT } from "./car_parts.ts";
 import { debris, throwOff } from "./debris.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
@@ -72,9 +74,9 @@ export const drawn = () => renderer.info.render;
 scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a9a80, 1.95));
 const sun = new THREE.DirectionalLight(0xf6f1ea, 0.6);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.normalBias = 0.05;
-sun.shadow.radius = 6; // blurs the edges
+sun.shadow.radius = 3; // blurs the edges
 Object.assign(sun.shadow.camera, {
   left: -75,
   right: 75,
@@ -94,18 +96,53 @@ export function moveSun(x: number, z: number) {
   sun.position.copy(sun.target.position).add(SUN);
 }
 
-function mesh(geo: THREE.BufferGeometry, color: number, shadow = true) {
-  const m = new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({
+const materials = new Map<string, THREE.MeshStandardMaterial>();
+/** One for each look, as it takes time to switch between them. */
+function solid(color: number, roughness: number, vertexColors = false) {
+  const key = `${color} ${roughness} ${vertexColors}`;
+  let material = materials.get(key);
+  if (!material) {
+    material = new THREE.MeshStandardMaterial({
       color,
-      roughness: 0.8,
+      roughness,
+      vertexColors,
       side: THREE.DoubleSide,
-    }),
-  );
-  m.castShadow = shadow;
+    });
+    materials.set(key, material);
+  }
+  return material;
+}
+
+/**
+ * Part of the road or the sea. These don't cast shadows, and they're too low
+ * for the ice to reflect.
+ */
+function mesh(geo: THREE.BufferGeometry, color: number, roughness = 0.8) {
+  const m = new THREE.Mesh(geo, solid(color, roughness));
   m.receiveShadow = true;
+  m.layers.set(NOT_REFLECTED);
   return m;
+}
+
+/** Put meshes into the scene as few objects, which are quicker to draw. */
+function addMerged(meshes: ReturnType<typeof mesh>[]) {
+  const alike = Map.groupBy(meshes, (m) => m.material.roughness);
+  for (const [roughness, group] of alike) {
+    const shapes = group.map((m) => {
+      m.updateMatrix();
+      const shape = m.geometry.clone().applyMatrix4(m.matrix);
+      const { count } = shape.getAttribute("position");
+      const { r, g, b } = m.material.color;
+      const colors = Array.from({ length: count }, () => [r, g, b]).flat();
+      return shape.setAttribute(
+        "color",
+        new THREE.Float32BufferAttribute(colors, 3),
+      );
+    });
+    const all = mesh(mergeGeometries(shapes), 0xffffff);
+    all.material = solid(0xffffff, roughness, true);
+    scene.add(all);
+  }
 }
 
 const SLAB_THICKNESS = 1.5;
@@ -118,11 +155,10 @@ function box(
   x: number,
   y: number,
   z: number,
-  shadow = true,
+  roughness?: number,
 ) {
-  const m = mesh(new THREE.BoxGeometry(...size), color, shadow);
+  const m = mesh(new THREE.BoxGeometry(...size), color, roughness);
   m.position.set(x, y, z);
-  scene.add(m);
   return m;
 }
 
@@ -135,7 +171,7 @@ export function buildEdgeLine(wall: number) {
   const x = (x1 + x2) / 2;
   const z = (z1 + z2) / 2;
   const side = isOverRoad(x + dz * 0.1, z - dx * 0.1) ? 1 : -1;
-  return box(
+  const line = box(
     [
       Math.abs(dx) * length + Math.abs(dz) * EDGE_LINE,
       0.02,
@@ -145,8 +181,9 @@ export function buildEdgeLine(wall: number) {
     x + dz * side * EDGE_LINE / 2,
     0.01,
     z - dx * side * EDGE_LINE / 2,
-    false,
   );
+  scene.add(line);
+  return line;
 }
 
 /** Between poles, at most: across the road and along it. */
@@ -244,6 +281,7 @@ function buildSeaShadow() {
   // It falls away from the sun.
   shadow.position.copy(SUN).multiplyScalar(SEA_LEVEL / SUN.y);
   shadow.position.y += 0.05;
+  shadow.layers.set(NOT_REFLECTED);
   scene.add(shadow);
 }
 
@@ -255,6 +293,7 @@ function drawTogether(
 ) {
   const all = new THREE.InstancedMesh(geometry, material, places.length);
   places.forEach((place, i) => all.setMatrixAt(i, place));
+  all.layers.set(NOT_REFLECTED);
   scene.add(all);
 }
 
@@ -265,29 +304,30 @@ const STRIPS = [[-LANE_HALF_LENGTH, LANE_HALF_LENGTH], [
 ]];
 
 function buildTrack() {
-  const sea = mesh(new THREE.PlaneGeometry(1200, 1200), 0x1d4e6b, false);
+  const sea = mesh(new THREE.PlaneGeometry(1200, 1200), 0x1d4e6b);
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = SEA_LEVEL;
   // Or those of cars and boxes would show, as the road doesn't stop them.
   sea.receiveShadow = false;
   scene.add(sea);
 
+  const parts: ReturnType<typeof mesh>[] = [];
+
   for (const { x1, z1, x2, z2 } of ROAD) {
-    const slab = box(
+    parts.push(box(
       [Math.abs(x2 - x1), SLAB_THICKNESS, Math.abs(z2 - z1)],
       0xc4e2ee,
       (x1 + x2) / 2,
       -SLAB_THICKNESS / 2,
       (z1 + z2) / 2,
-      false,
-    );
-    slab.material.roughness = 0.6;
+      0.6,
+    ));
   }
 
   const w = TRACK_HALF_WIDTH;
   // Painted edge lines: past these there is nothing.
   const edge = (x: number, z: number, wide: number, long: number) =>
-    box([wide, 0.02, long], 0xe0483e, x, 0.01, z, false);
+    parts.push(box([wide, 0.02, long], 0xe0483e, x, 0.01, z));
   const inset = EDGE_LINE / 2;
   for (const side of [-1, 1]) {
     const inner = side * (TURN_RADIUS - w + inset);
@@ -326,10 +366,10 @@ function buildTrack() {
     long: number,
     c: number,
   ) => {
-    const m = mesh(new THREE.PlaneGeometry(wide, long), c, false);
+    const m = mesh(new THREE.PlaneGeometry(wide, long), c);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, 0.01, z);
-    scene.add(m);
+    parts.push(m);
   };
   for (const side of [-1, 1]) {
     const x = side * TURN_RADIUS;
@@ -348,6 +388,7 @@ function buildTrack() {
       paint(x, -side * (STRAIGHT_HALF - before), w * 1.6, 0.5, 0xf0a030);
     }
   }
+  addMerged(parts);
 }
 buildTrack();
 buildSupports();
@@ -356,7 +397,6 @@ buildSeaShadow();
 const startLine = mesh(
   new THREE.PlaneGeometry(TRACK_HALF_WIDTH * 2 - 0.8, 1).rotateX(-Math.PI / 2),
   0x20242c,
-  false,
 );
 scene.add(startLine);
 
@@ -367,7 +407,7 @@ export function placeStartLine(start: number) {
 }
 placeStartLine(STARTS[0]);
 
-scene.add(debris);
+scene.add(debris, wheelMesh);
 
 export type CarView = ReturnType<typeof createCarView>;
 
@@ -406,6 +446,7 @@ export function createCarView(id: number) {
         // The handbrake locks them.
         rolled: input.handbrake ? 0 : speed * dt,
       }, dt);
+      model.placeWheels();
       for (const panel of lost) {
         throwOff(panel, root, car, color, sootAt(racer.health), PIVOT);
       }

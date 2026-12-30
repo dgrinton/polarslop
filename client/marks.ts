@@ -6,7 +6,7 @@ import { SLICK_RADIUS } from "../shared/weapons.ts";
 import type { Slick } from "../shared/world.ts";
 import { objectPerItem } from "./objects.ts";
 import { NOISE } from "./particles.ts";
-import { scene, THROUGH_FOG } from "./scene.ts";
+import { NOT_REFLECTED, scene, THROUGH_FOG } from "./scene.ts";
 
 /** For the shader: whether a place is on any of the road's rectangles. */
 const ON_ROAD = ROAD.map(({ x1, z1, x2, z2 }) => {
@@ -64,8 +64,14 @@ slickMaterial.onBeforeCompile = (shader) => {
     );
 };
 
+export function createSlick() {
+  const slick = new THREE.Mesh(slickGeometry, slickMaterial);
+  slick.layers.set(NOT_REFLECTED);
+  return slick;
+}
+
 export const updateSlicks = objectPerItem<Slick>(
-  () => new THREE.Mesh(slickGeometry, slickMaterial),
+  createSlick,
   (object, { x, z, ticks }) => {
     object.position.set(x, 0.03, z);
     // Dries up over its last second.
@@ -129,6 +135,7 @@ scorchMesh.frustumCulled = false;
 scorchMesh.count = 0;
 // Under the reflections, along with the trails.
 scorchMesh.renderOrder = -2;
+scorchMesh.layers.set(NOT_REFLECTED);
 scene.add(scorchMesh);
 
 export function scorch(x: number, z: number) {

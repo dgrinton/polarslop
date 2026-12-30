@@ -1,6 +1,7 @@
 /** What cars look like, and how they fall apart. See also lights.ts. */
 // @ts-types="@types/three"
 import * as THREE from "three";
+import { MAX_PLAYERS } from "../shared/track.ts";
 import { MAX_HEALTH } from "../shared/world.ts";
 import {
   createBody,
@@ -235,6 +236,20 @@ const createBodies = () => ({
 /** Kept for whoever has that id next, as they share too much to dispose of. */
 const bodies = new Map<number, ReturnType<typeof createBodies>>();
 
+const WHEELS_EACH = 4;
+/** The wheels of all the cars, which are quicker to draw together. */
+export const wheelMesh = new THREE.InstancedMesh(
+  WHEEL,
+  trimMaterial,
+  MAX_PLAYERS * WHEELS_EACH,
+);
+wheelMesh.castShadow = wheelMesh.receiveShadow = true;
+// Its bounds would only be worked out once, but cars go anywhere.
+wheelMesh.frustumCulled = false;
+/** So small that they don't show. */
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
+for (let i = 0; i < wheelMesh.count; i++) wheelMesh.setMatrixAt(i, NOWHERE);
+
 export function createCarModel(id: number) {
   const root = new THREE.Group();
   // Everything below is laid out from the ground up.
@@ -259,10 +274,10 @@ export function createCarModel(id: number) {
       const mount = new THREE.Group();
       mount.position.set(side * WHEEL_X, WHEEL_RADIUS, end * WHEEL_Z);
       const spinner = new THREE.Group();
-      const wheel = add(WHEEL, trimMaterial);
+      const wheel = new THREE.Object3D();
       if (side < 0) wheel.rotation.y = Math.PI;
       car.add(mount.add(spinner.add(wheel)));
-      return { mount, spinner, side, isFront: end > 0 };
+      return { mount, spinner, wheel, side, isFront: end > 0 };
     })
   );
 
@@ -313,7 +328,19 @@ export function createCarModel(id: number) {
       if (next.length > 0) show(new Set([...lost, ...next]));
       return next;
     },
+    /** Call once the car is where it should be, to bring its wheels along. */
+    placeWheels() {
+      root.updateMatrixWorld();
+      wheels.forEach(({ wheel }, i) =>
+        wheelMesh.setMatrixAt(id * WHEELS_EACH + i, wheel.matrixWorld)
+      );
+      wheelMesh.instanceMatrix.needsUpdate = true;
+    },
     dispose() {
+      wheels.forEach((_, i) =>
+        wheelMesh.setMatrixAt(id * WHEELS_EACH + i, NOWHERE)
+      );
+      wheelMesh.instanceMatrix.needsUpdate = true;
       coat.paint.dispose();
       coat.trim.dispose();
     },
