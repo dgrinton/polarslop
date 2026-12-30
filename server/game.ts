@@ -78,6 +78,8 @@ interface Options {
   /** Wait for the host to start the game, instead of starting by itself. */
   lobby?: boolean;
   goal?: number;
+  /** Play on without any people, for a demo. */
+  botsOnly?: boolean;
   /** Rounds need this many cars, at least one of them driven by a person. */
   minPlayers?: number;
   pickups?: boolean;
@@ -120,6 +122,7 @@ export class Game {
   #tick = 0;
   #effects: Effect[] = [];
   readonly debug: boolean;
+  readonly #botsOnly: boolean;
   readonly #minPlayers: number;
   readonly #changeWalls: boolean;
   readonly #random: () => number;
@@ -129,6 +132,7 @@ export class Game {
     {
       lobby = false,
       goal = 0,
+      botsOnly = false,
       minPlayers = 2,
       pickups = true,
       changeWalls = true,
@@ -139,6 +143,7 @@ export class Game {
     this.round = { phase: lobby ? "lobby" : "waiting", winner: null };
     this.goal = goal;
     this.debug = debug;
+    this.#botsOnly = botsOnly;
     this.#minPlayers = minPlayers;
     this.#changeWalls = changeWalls;
     this.#random = random;
@@ -276,7 +281,7 @@ export class Game {
     } else if (message.type === "lobby") {
       if (player === this.host) this.#openLobby();
     } else if (message.type === "start") {
-      if (player === this.host && this.#isStopped) this.#reset();
+      if (player === this.host) this.play();
     } else if (!this.debug || this.#isStopped) return;
     else if (message.type === "reset") this.#wantsReset = true;
     else if (message.type === "kill") player.wantsKill = true;
@@ -287,6 +292,11 @@ export class Game {
         player.launching = 1;
       }
     } else player.wantsBoom = true;
+  }
+
+  /** Start the game, or another one after it's finished. */
+  play() {
+    if (this.#isStopped) this.#reset();
   }
 
   /** Before and after the game, nobody can drive. */
@@ -386,7 +396,7 @@ export class Game {
       this.#noteOuts();
       const alive = this.players.filter(isAlive);
       const enough = this.#testing ? 1 : 2;
-      if (countSides(alive) >= enough && this.players.some((p) => !p.bot)) {
+      if (countSides(alive) >= enough && this.#hasAudience) {
         return;
       }
       this.#finishRound(countSides(alive) === 1 ? alive[0] : null);
@@ -473,7 +483,12 @@ export class Game {
   #canStart() {
     return this.players.length >= this.#minPlayers &&
       (this.teams.length === 0 || countSides(this.players) > 1) &&
-      this.players.some((p) => !p.bot);
+      this.#hasAudience;
+  }
+
+  /** Bots don't play for nobody, unless they've been told to. */
+  get #hasAudience() {
+    return this.#botsOnly || this.players.some((p) => !p.bot);
   }
 
   #startRound() {

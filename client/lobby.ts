@@ -195,7 +195,7 @@ export function updateLobby(
   lobbyEl.hidden = !game || !(isLobby || hasResults || isOpen);
   if (!game || lobbyEl.hidden) return;
 
-  const isHost = host === game.id;
+  const isHost = !!game.me && host === game.id;
   const players = game.racers.map((r) => ({
     id: r.id,
     name: r.name,

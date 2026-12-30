@@ -86,6 +86,13 @@ export class Prediction {
   }
 
   #step(input: Input) {
+    this.#rememberPlaces();
+    this.me!.input = input;
+    this.#addEffects(stepWorld(this.world));
+  }
+
+  /** Call before a tick, to draw what's in between. */
+  #rememberPlaces() {
     this.#previous = new Map(this.racers.map((r) => [r.id, { ...r.car }]));
     this.#previousShots = new Map(
       [...this.world.shells, ...this.world.missiles].map((s) => [
@@ -93,8 +100,6 @@ export class Prediction {
         { ...s },
       ]),
     );
-    this.me!.input = input;
-    this.#addEffects(stepWorld(this.world));
   }
 
   /**
@@ -154,6 +159,25 @@ export class Prediction {
         this.#errors.set(id, error);
       } else this.teleported.add(id);
     }
+  }
+
+  /**
+   * Show a game that runs right here, instead of predicting one. Takes a
+   * function that moves it on by a tick.
+   */
+  watch(advance: () => Snapshot) {
+    this.#rememberPlaces();
+    const spawned = new Map(this.racers.map((r) => [r.id, r.spawned]));
+    const snapshot = advance();
+    this.world = snapshot.world;
+    this.#addEffects(snapshot.effects);
+    for (const r of this.racers) {
+      if (r.spawned === spawned.get(r.id)) continue;
+      // Don't slide them to their new places.
+      this.#previous.delete(r.id);
+      this.teleported.add(r.id);
+    }
+    return snapshot;
   }
 
   /** Fade out corrections. Call once per displayed frame. */

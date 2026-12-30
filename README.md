@@ -25,6 +25,10 @@ the second last and 2 from the last. Teams add up their players' points. To win
 the game, win a round and have 10 points after it, or however many the host
 chose. Nobody goes further below 0 than that.
 
+To see how it's done, press "Watch the bots", or open
+<http://localhost:8000/?demo>. They play by themselves in your browser, so it
+doesn't take up a room.
+
 |           | Keyboard          | Controller         |
 | --------- | ----------------- | ------------------ |
 | Drive     | WASD or arrows    | Stick and triggers |
