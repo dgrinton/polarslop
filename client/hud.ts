@@ -190,6 +190,7 @@ export function updateStatus(
       : "Connecting…";
     return;
   }
+  const isDemo = !game.me;
   const delay = Math.round(game.pending.length * DT * 1000);
   const target = goal > 0 ? `first to ${goal}` : "endless";
   const rowOf = (r: Racer) => {
@@ -215,7 +216,9 @@ export function updateStatus(
       return [heading, ...members.map(rowOf)];
     });
   statusEl.replaceChildren(
-    `Room: ${room} · ${target} · ${delay} ms delay`,
+    isDemo
+      ? `Demo · ${target}`
+      : `Room: ${room} · ${target} · ${delay} ms delay`,
     ...rows,
   );
 }

@@ -18,6 +18,7 @@ import {
   updateWeapons,
 } from "./effects.ts";
 import { updateColors } from "./colors.ts";
+import { Demo } from "./demo.ts";
 import { updateDebris } from "./debris.ts";
 import "./ice.ts";
 import { updateSnow } from "./snow.ts";
@@ -40,7 +41,7 @@ import {
   render,
   showWalls,
 } from "./scene.ts";
-import { showRoom, start } from "./start.ts";
+import { leaveDemo, showRoom, start } from "./start.ts";
 import { emitSplashes } from "./splash.ts";
 import { updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
@@ -74,13 +75,16 @@ function receive(message: ServerMessage) {
     resetCamera();
   } else if (game) {
     game.receive(message, accumulator / DT);
-    round = message.round;
-    pickups = message.pickups;
-    ({ host, teams, goal } = message);
-    placeStartLine(message.start);
-    showWalls(message.world.walls);
-    showBanks(message.world.walls);
+    show(message);
   }
+}
+
+/** Everything in a snapshot besides the cars and what they fire. */
+function show(snapshot: Snapshot) {
+  ({ round, pickups, host, teams, goal } = snapshot);
+  placeStartLine(snapshot.start);
+  showWalls(snapshot.world.walls);
+  showBanks(snapshot.world.walls);
 }
 
 function disconnected() {
@@ -90,6 +94,7 @@ function disconnected() {
 }
 
 let started = false;
+let demo: Demo | null = null;
 start((choices) => {
   started = true;
   room = choices.room;
@@ -97,6 +102,13 @@ start((choices) => {
   const hello = () => ({ type: "join" as const, name: choices.name, room });
   send = connect(hello, receive, disconnected);
   enableLobby(send);
+}, () => {
+  started = true;
+  demo = new Demo();
+  game = demo.view;
+  document.body.classList.add("demo");
+  onPress("Escape", leaveDemo);
+  document.getElementById("leave-demo")!.addEventListener("click", leaveDemo);
 });
 
 /** A debug action, with both a key and a button on the screen. */
@@ -162,8 +174,11 @@ function frame(now: number) {
   last = now;
   accumulator += dt;
   while (accumulator >= DT) {
-    const sent = game?.tick(currentInput(game));
-    if (sent) send({ type: "input", ...sent });
+    if (demo) show(demo.tick());
+    else {
+      const sent = game?.tick(currentInput(game));
+      if (sent) send({ type: "input", ...sent });
+    }
     accumulator -= DT;
   }
 

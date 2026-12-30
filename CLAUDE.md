@@ -8,7 +8,9 @@
   deterministic: no `Math.random`, clocks or DOM, and all its state goes in
   `World`, which must survive JSON. Otherwise cars jitter.
 - `server/` is the authority. It alone runs pickups, bots, rounds, and anything
-  random. `client/` draws, plays sounds and reads controls.
+  random. `client/` draws, plays sounds and reads controls. The one exception is
+  the demo (`client/demo.ts`), which runs `Game` in the browser: so keep
+  `server/game.ts` and what it imports free of Deno's own APIs.
 - Don't trust messages from clients: check them in `shared/protocol.ts`.
 - Tuning values are constants at the top of each file, and get changed often.
   Tests shouldn't depend on their exact values: import or derive them.

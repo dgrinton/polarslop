@@ -67,7 +67,7 @@ export function updateSound(
   alpha: number,
 ) {
   // What's already there when we join makes no sound.
-  const joined = current !== game && !!current?.me;
+  const joined = current !== game && !!current?.racers.length;
   if (joined || !current) game = current;
   const playing = ctx?.state === "running" ? synth : null;
   helpEl.hidden = !!playing;

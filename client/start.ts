@@ -36,8 +36,40 @@ export function showRoom(room: string) {
   history.replaceState(null, "", url);
 }
 
-/** Ask for a name and a room, then hide the start screen and carry on. */
-export function start(onPlay: (choices: Choices) => void) {
+function hide() {
+  (document.activeElement as HTMLElement | null)?.blur();
+  screenEl.hidden = true;
+  document.body.classList.remove("starting");
+}
+
+/** Like the room, the demo is in the address. */
+function setDemo(on: boolean) {
+  const url = new URL(location.href);
+  if (on) url.searchParams.set("demo", "");
+  else url.searchParams.delete("demo");
+  history.replaceState(null, "", url);
+}
+
+/** Back to the start screen. */
+export function leaveDemo() {
+  setDemo(false);
+  location.reload();
+}
+
+/**
+ * Ask for a name and a room, then hide the start screen and carry on. Or watch
+ * the demo instead.
+ */
+export function start(
+  onPlay: (choices: Choices) => void,
+  onWatch: () => void,
+) {
+  const watch = () => {
+    setDemo(true);
+    hide();
+    onWatch();
+  };
+  document.getElementById("watch")!.addEventListener("click", watch);
   nameEl.maxLength = MAX_NAME_LENGTH;
   nameEl.value = remembered();
   nameEl.select();
@@ -48,9 +80,8 @@ export function start(onPlay: (choices: Choices) => void) {
     if (screenEl.hidden) return;
     const name = nameEl.value.trim();
     remember(name);
-    (document.activeElement as HTMLElement | null)?.blur();
-    screenEl.hidden = true;
-    document.body.classList.remove("starting");
+    hide();
     onPlay({ name, room: roomEl.value });
   });
+  if (new URLSearchParams(location.search).has("demo")) watch();
 }
