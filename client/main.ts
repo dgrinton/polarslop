@@ -19,6 +19,7 @@ import {
 } from "./effects.ts";
 import "./ice.ts";
 import { updateSnow } from "./snow.ts";
+import { emitPowder, showBanks } from "./banks.ts";
 import { emitBurning } from "./burning.ts";
 import { updateParticles } from "./particles.ts";
 import { resetCamera, showAround, updateCamera } from "./camera.ts";
@@ -66,6 +67,7 @@ function receive(message: ServerMessage) {
     pickups = message.pickups;
     placeStartLine(message.start);
     showWalls(message.world.walls);
+    showBanks(message.world.walls);
   }
 }
 
@@ -149,7 +151,10 @@ function frame(now: number) {
   const effects = game?.takeEffects() ?? [];
   effects.forEach(showEffect);
   updateEffects(dt);
-  if (game) emitDamageSmoke(game, alpha, dt);
+  if (game) {
+    emitDamageSmoke(game, alpha, dt);
+    emitPowder(game, alpha, dt);
+  }
   emitBurning(game, alpha, dt);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
