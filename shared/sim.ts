@@ -53,10 +53,11 @@ const TURN_RESPONSE = 5;
 const HANDBRAKE_TURN_RATE = 1.5;
 const HANDBRAKE_SCRUB = 0.6;
 // On oil the wheels hardly grip. The nose still turns, though late, but the car
-// keeps sliding the way it was going. The engine and brakes do little, and the
-// handbrake nothing.
+// keeps sliding the way it was going. The engine loses some of its power, the
+// brakes most of theirs, and the handbrake does nothing.
 const OILED_GRIP = 0.7; // below DRAG, steering would push it the wrong way
-const OILED_DRIVE = 0.3;
+const OILED_ENGINE = 0.7; // the part of its power that's left
+const OILED_BRAKE = 0.3; // the same
 const OILED_TURN_RESPONSE = 1.5;
 // A damaged car turns as much as any other, but answers the wheel late: this
 // part of its response is lost at worst.
@@ -71,7 +72,7 @@ const WOBBLE_RATE = 7;
  * in every corner.
  */
 const LEAN = 0.3;
-const WALL_BOUNCE = 0.4;
+const WALL_BOUNCE = 0.2;
 export const CAR_RADIUS = 1.4;
 // Cars hit each other as two circles, one over each axle.
 export const BUMPER_OFFSET = 0.85;
@@ -313,14 +314,14 @@ function drive(
   let [forward, side] = before;
   const time = DT * traction;
 
-  const { steer } = input;
-  const throttle = input.throttle * (oiled ? OILED_DRIVE : 1);
+  const { steer, throttle } = input;
   const handbrake = input.handbrake && !oiled;
   const braking = throttle < 0 && forward > 0;
   forward += throttle *
     (braking
-      ? BRAKE * traction
-      : enginePower(forward * Math.sign(throttle), boost) * rear) *
+      ? BRAKE * traction * (oiled ? OILED_BRAKE : 1)
+      : enginePower(forward * Math.sign(throttle), boost) * rear *
+        (oiled ? OILED_ENGINE : 1)) *
     DT;
   const scrub = handbrake ? HANDBRAKE_SCRUB : 0;
   forward *= Math.exp(-(DRAG + scrub) * time);
