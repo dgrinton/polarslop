@@ -8,6 +8,7 @@ import {
   type Panel,
   PANELS,
   PIVOT,
+  SPOKES,
   WHEEL,
   WHEEL_RADIUS,
   WHEEL_WIDTH,
@@ -18,6 +19,11 @@ import {
 /** How far the front wheels turn, in radians, and how quickly they get there. */
 const STEER_ANGLE = 0.45;
 const STEER_SPEED = 14;
+/**
+ * Wheels turn at most this far per frame, in radians. If they turned by about a
+ * whole gap between spokes, they'd seem to stand still, as if they had locked.
+ */
+const MAX_ROLL = 0.4 * 2 * Math.PI / SPOKES;
 
 /** The part of full health at which each panel comes off. */
 const COMES_OFF_AT: Record<Panel, number> = {
@@ -296,7 +302,11 @@ export function createCarModel(id: number) {
     update({ health, color, steer: turn, rolled }: CarState, dt: number) {
       coat.set(health > 0 ? color : WRECK_COLOR, sootAt(health));
       steer += (turn - steer) * (1 - Math.exp(-STEER_SPEED * dt));
-      angle = (angle + rolled / WHEEL_RADIUS) % (2 * Math.PI);
+      const roll = Math.max(
+        -MAX_ROLL,
+        Math.min(MAX_ROLL, rolled / WHEEL_RADIUS),
+      );
+      angle = (angle + roll) % (2 * Math.PI);
       const most = MAX_WOBBLE_RATE * dt;
       const turned = Math.max(-most, Math.min(most, rolled / WHEEL_RADIUS));
       wobble = (wobble + turned) % (2 * Math.PI);

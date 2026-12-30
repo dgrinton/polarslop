@@ -32,8 +32,8 @@ export const MIN_HEALTH = 1;
 export const COUNT_TICKS = 30;
 export const COUNTDOWN_TICKS = 3 * COUNT_TICKS;
 /**
- * Accelerate just as the 2 appears, and hold on until the start, for extra
- * engine power. This is how far off you can be, and what you get.
+ * Accelerate just as the countdown reaches GO for extra engine power. This is
+ * how far off you can be, before or after, and what you get.
  */
 export const BOOST_WINDOW_TICKS = 10;
 export const BOOST_TICKS = 60;
@@ -77,7 +77,10 @@ export interface Racer {
   lock: number;
   /** Ticks until their missile launches, once fired. Held at 1 for turns. */
   launching: number;
-  /** World.locked when they began accelerating in the countdown, or 0. */
+  /**
+   * World.locked when they began accelerating in the countdown. If they hadn't
+   * by the start, minus the ticks they have left to do it for a boost. Or 0.
+   */
   revving: number;
   /** Ticks left of the boost for a well-timed start. */
   boost: number;
@@ -208,19 +211,24 @@ function forgiveLaps(world: World) {
   }
 }
 
-/** Whether accelerating at this point of the countdown earns a boost. */
-export const isBoostStart = (locked: number) =>
-  Math.abs(locked - 2 * COUNT_TICKS) <= BOOST_WINDOW_TICKS;
-
 function countDown(world: World) {
   world.locked--;
   for (const r of world.racers) {
-    if (world.locked === 0) {
-      r.boost = isBoostStart(r.revving) ? BOOST_TICKS : 0;
-      r.revving = 0;
-    } else if (r.input.throttle < 0.5) r.revving = 0;
+    const isOn = r.input.throttle >= 0.5;
+    if (!isOn) r.revving = 0;
     else if (r.revving === 0) r.revving = world.locked;
+    if (world.locked > 0) continue;
+    r.boost = isOn && r.revving <= BOOST_WINDOW_TICKS ? BOOST_TICKS : 0;
+    r.revving = isOn ? 0 : -BOOST_WINDOW_TICKS;
   }
+}
+
+/** Just after the start, it's not too late for a boost. */
+function startLate(r: Racer) {
+  if (r.input.throttle >= 0.5) {
+    r.boost = BOOST_TICKS;
+    r.revving = 0;
+  } else r.revving++;
 }
 
 /** Advance everything by one tick, in place. Returns new effects. */
@@ -228,6 +236,7 @@ export function stepWorld(world: World): Effect[] {
   const { racers } = world;
   const effects: Effect[] = [];
   if (world.locked > 0) countDown(world);
+  else for (const r of racers) if (r.revving < 0) startLate(r);
   const behind = racers.map((r) => fromLeader(world, r));
   for (const [i, r] of racers.entries()) {
     if (r.oiled > 0) r.oiled--;

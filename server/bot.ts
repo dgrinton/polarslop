@@ -269,9 +269,9 @@ export class Bot {
   #start(locked: number): Input {
     if (this.#startAt === null) {
       const good = this.random() < GOOD_START_CHANCE;
-      // Comfortably inside the window, or well after it.
-      const off = (this.random() * 2 - 1) * (BOOST_WINDOW_TICKS - 3);
-      this.#startAt = (good ? 2 : 1) * COUNT_TICKS + off;
+      // Comfortably inside the window, or well before it.
+      const early = 1 + this.random() * (BOOST_WINDOW_TICKS - 3);
+      this.#startAt = (good ? 0 : COUNT_TICKS) + early;
     }
     return { ...IDLE, throttle: locked <= this.#startAt ? 1 : 0 };
   }
