@@ -1,25 +1,18 @@
 /** Decides what should be heard, and from where. */
-import { isAirborne, TOP_SPEED } from "../shared/sim.ts";
+import { hasFallen, isAirborne, isFlipped, TOP_SPEED } from "../shared/sim.ts";
 import { isFlaming } from "../shared/weapons.ts";
-import {
-  COUNT_TICKS,
-  type Effect,
-  isAlive,
-  type Racer,
-} from "../shared/world.ts";
+import { COUNT_TICKS, type Effect, isAlive } from "../shared/world.ts";
 import { heardFrom } from "./camera.ts";
+import { Gearbox } from "./engine.ts";
 import type { Prediction } from "./prediction.ts";
-import { type Place, Synth, type Voice } from "./synth.ts";
+import { type EngineVoice, type Place, Synth, type Voice } from "./synth.ts";
 
-const ENGINE_VOLUME = 0.07;
+const ENGINE_VOLUME = 0.36;
 /** Our own engine stands out. */
-const OWN_ENGINE = 1.8;
+const OWN_ENGINE = 2.1;
 const MISSILE_VOLUME = 0.6;
 const FLAME_VOLUME = 0.6;
 const BOOST_VOLUME = 0.4;
-/** The speed each gear is good for, as a fraction of the top speed. */
-const GEARS = [0.25, 0.5, 0.75, 1.1];
-
 let ctx: AudioContext | null = null;
 let synth: Synth | null = null;
 
@@ -28,7 +21,10 @@ let synth: Synth | null = null;
 function unlock() {
   if (ctx?.state === "running") return;
   ctx ??= new AudioContext();
-  synth ??= new Synth(ctx);
+  if (!synth) {
+    synth = new Synth(ctx);
+    synth.setVolume(loudness());
+  }
   ctx.resume();
 }
 addEventListener("pointerdown", unlock);
@@ -38,6 +34,39 @@ addEventListener("keydown", unlock);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) ctx?.suspend();
   else ctx?.resume();
+});
+
+const VOLUME_KEY = "polarslop.volume";
+const volumeEl = document.getElementById("volume") as HTMLInputElement;
+try {
+  volumeEl.value = localStorage.getItem(VOLUME_KEY) ?? volumeEl.value;
+} catch {
+  // Browsers can refuse to store anything. Never mind.
+}
+
+/** Ears hear small changes better when it's quiet, so it isn't linear. */
+function loudness() {
+  return (volumeEl.valueAsNumber / 100) ** 2;
+}
+
+volumeEl.addEventListener("input", () => {
+  unlock();
+  synth?.setVolume(loudness());
+  try {
+    localStorage.setItem(VOLUME_KEY, volumeEl.value);
+  } catch {
+    // Never mind.
+  }
+});
+// Don't also fire.
+volumeEl.addEventListener("pointerdown", (e) => {
+  e.stopPropagation();
+  unlock();
+});
+// Or else the driving keys would do nothing, as if typing.
+volumeEl.addEventListener("pointerup", () => volumeEl.blur());
+volumeEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === "Escape") volumeEl.blur();
 });
 
 const helpEl = document.getElementById("sound-help")!;
@@ -57,6 +86,13 @@ function isNew(kind: string, id: number) {
 }
 
 const voices = new Map<string, Voice>();
+/** What we know of each car's sound. */
+interface Machine {
+  gearbox: Gearbox;
+  voice: EngineVoice;
+}
+const machines = new Map<number, Machine>();
+let last = 0;
 let game: Prediction | null = null;
 let count = 0;
 let blind = 0;
@@ -69,13 +105,27 @@ export function updateSound(
   // What's already there when we join makes no sound.
   const joined = current !== game && !!current?.racers.length;
   if (joined || !current) game = current;
+  const now = performance.now() / 1000;
+  const dt = Math.min(0.1, now - last);
+  last = now;
   const playing = ctx?.state === "running" ? synth : null;
   helpEl.hidden = !!playing;
+  synth?.prepare();
 
   const active = new Set<string>();
   if (game) {
     playOneShots(game, effects, joined ? null : playing);
-    if (playing) playVoices(game, playing, active, alpha);
+    if (playing) {
+      playVoices(game, playing, active, alpha);
+      playEngines(game, playing, alpha, dt);
+    }
+  }
+  for (const [id, { voice }] of machines) {
+    if (playing && game?.racers.some((r) => r.id === id && isAlive(r))) {
+      continue;
+    }
+    voice.stop();
+    machines.delete(id);
   }
   for (const [key, voice] of voices) {
     if (active.has(key)) continue;
@@ -119,6 +169,42 @@ function playOneShots(
   }
 }
 
+function playEngines(
+  game: Prediction,
+  synth: Synth,
+  alpha: number,
+  dt: number,
+) {
+  for (const r of game.racers) {
+    if (!isAlive(r)) continue;
+    const { id, car, input } = r;
+    let machine = machines.get(id);
+    if (!machine) {
+      // Slightly different engines are easier to tell apart.
+      const voice = synth.engine(id, 0.95 + (id * 3 % 8) * 0.014);
+      machine = { gearbox: new Gearbox(), voice };
+      machines.set(id, machine);
+    }
+    const { gearbox, voice } = machine;
+    const ahead = car.vx * Math.sin(car.heading) +
+      car.vz * Math.cos(car.heading);
+    gearbox.update({
+      speed: ahead / TOP_SPEED,
+      throttle: input.throttle,
+      isFree: game.world.locked > 0 || isAirborne(car) || isFlipped(car) ||
+        hasFallen(car),
+    }, dt);
+
+    const { pan, volume } = heardFrom(game.pose(id, alpha));
+    const isOwn = id === game.id;
+    const place = {
+      pan,
+      volume: volume * ENGINE_VOLUME * (isOwn ? OWN_ENGINE : 1),
+    };
+    voice.update(place, gearbox.revs, gearbox.load);
+  }
+}
+
 function playVoices(
   game: Prediction,
   synth: Synth,
@@ -130,33 +216,20 @@ function playVoices(
     create: () => Voice,
     { pan, volume }: Place,
     loudness: number,
-    level?: number,
   ) => {
     active.add(key);
     if (!voices.has(key)) voices.set(key, create());
-    voices.get(key)!.update({ pan, volume: volume * loudness }, level);
+    voices.get(key)!.update({ pan, volume: volume * loudness });
   };
 
   for (const r of game.racers) {
     if (!isAlive(r)) continue;
     const place = heardFrom(game.pose(r.id, alpha));
-    const driving = game.world.locked === 0 && r.input.throttle !== 0;
-    const loudness = ENGINE_VOLUME * (r.id === game.id ? OWN_ENGINE : 1) *
-      (driving ? 1 : 0.6);
-    // Slightly different engines are easier to tell apart.
-    const detune = 0.92 + (r.id * 3 % 8) * 0.025;
-    sustain(
-      `engine${r.id}`,
-      () => synth.engine(detune),
-      place,
-      loudness,
-      engineSpeed(r, driving),
-    );
     if (isFlaming(game.world, r)) {
       sustain(`flame${r.id}`, () => synth.flame(), place, FLAME_VOLUME);
     }
     if (r.boost > 0) {
-      sustain(`boost${r.id}`, () => synth.flame(), place, BOOST_VOLUME);
+      sustain(`boost${r.id}`, () => synth.boost(), place, BOOST_VOLUME);
     }
   }
   for (const m of game.inFlight(game.world.missiles, alpha)) {
@@ -167,17 +240,4 @@ function playVoices(
       MISSILE_VOLUME,
     );
   }
-}
-
-/** From 0 to 1, rising through each gear. */
-function engineSpeed({ car }: Racer, driving: boolean) {
-  // Wheels spin freely in the air.
-  if (isAirborne(car)) return driving ? 1 : 0.3;
-  const speed = Math.hypot(car.vx, car.vz) / TOP_SPEED;
-  const gear = GEARS.findIndex((top) => speed < top);
-  if (gear < 0) return 1;
-  const from = gear === 0 ? 0 : 0.45;
-  const slowest = gear === 0 ? 0 : GEARS[gear - 1];
-  const within = (speed - slowest) / (GEARS[gear] - slowest);
-  return from + (1 - from) * within;
 }

@@ -43,9 +43,26 @@
       opacity: 0.45;
       text-decoration: line-through;
     }
-    #performance {
+    #volume-row {
+      position: fixed;
       right: 20px;
       bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #fff;
+      font: 14px/1.5 system-ui, sans-serif;
+      text-shadow: 0 1px 3px #000a;
+    }
+    #volume {
+      width: 110px;
+      margin: 0;
+      accent-color: #d9f1fb;
+      cursor: pointer;
+    }
+    #performance {
+      right: 20px;
+      bottom: 48px;
       left: auto;
       font-variant-numeric: tabular-nums;
       text-align: right;
@@ -595,6 +612,8 @@
         <button id="start-game" type="button">Start</button>
       </div>
     </div>
+    <label id="volume-row">Volume
+      <input id="volume" type="range" min="0" max="100" value="100"></label>
     <div id="names"></div>
     <div id="reticles"></div>
     <div id="flash"></div>

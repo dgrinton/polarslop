@@ -1,4 +1,5 @@
 /** Makes every sound from scratch, with Web Audio. Knows nothing of the game. */
+import { ENGINE_TYPES, LOOP_RPMS, RATE, recordLoop, rpmAt } from "./engine.ts";
 
 /** How something sounds from where we are. */
 export interface Place {
@@ -8,9 +9,16 @@ export interface Place {
   volume: number;
 }
 
+/** An engine. Call update for as long as it runs. */
+export interface EngineVoice {
+  /** revs and load are from 0 to 1. */
+  update(place: Place, revs: number, load: number): void;
+  stop(): void;
+}
+
 /** A continuous sound. Call update for as long as it lasts. */
 export interface Voice {
-  update(place: Place, level?: number): void;
+  update(place: Place): void;
   stop(): void;
 }
 
@@ -21,12 +29,34 @@ const MASTER_VOLUME = 0.8;
 /** Sums louder than this are cut off. */
 const MOST_INPUT = 6;
 
+/** How much echoes from the harbour, and for how long. */
+const ECHO = 0.22;
+const ENGINE_ECHO = 0.05;
+const ECHO_SECONDS = 1.8;
+/** Explosions drown out the engines for a moment. */
+const DUCKED = 0.35;
+const DUCK_SECONDS = 0.5;
+
 type Fall = [from: number, to: number];
+/** Up to 1 each way, to have no two sounds the same. */
+const either = () => Math.random() * 2 - 1;
+const vary = (by: number) => 1 + either() * by;
+
+interface Timing {
+  delay?: number;
+  /** Seconds to get to full volume. */
+  attack?: number;
+}
 
 export class Synth {
   readonly #ctx: BaseAudioContext;
   readonly #out: AudioNode;
+  readonly #master: GainNode;
   readonly #noise: AudioBuffer;
+  readonly #echo: GainNode;
+  readonly #engines: GainNode;
+  /** By type, for each of LOOP_RPMS: pulling, and not. */
+  readonly #loops = new Map<number, AudioBuffer[][]>();
 
   constructor(ctx: BaseAudioContext) {
     this.#ctx = ctx;
@@ -39,7 +69,8 @@ export class Synth {
       { length: 2049 },
       (_, i) => MASTER_VOLUME * Math.tanh((i / 1024 - 1) * MOST_INPUT),
     );
-    reduce.connect(soften).connect(ctx.destination);
+    this.#master = ctx.createGain();
+    reduce.connect(soften).connect(this.#master).connect(ctx.destination);
     this.#out = reduce;
 
     this.#noise = ctx.createBuffer(
@@ -51,14 +82,53 @@ export class Synth {
     for (let i = 0; i < samples.length; i++) {
       samples[i] = Math.random() * 2 - 1;
     }
+
+    this.#echo = ctx.createGain();
+    this.#echo.gain.value = ECHO;
+    const harbour = ctx.createConvolver();
+    harbour.buffer = this.#echoes();
+    this.#echo.connect(harbour).connect(this.#out);
+    this.#engines = ctx.createGain();
+    this.#engines.connect(this.#out);
+    const engineEcho = ctx.createGain();
+    engineEcho.gain.value = ENGINE_ECHO / ECHO;
+    this.#engines.connect(engineEcho).connect(this.#echo);
   }
 
-  #output({ pan, volume }: Place) {
+  /** Of everything, from 0 to 1. */
+  setVolume(volume: number) {
+    this.#master.gain.setTargetAtTime(volume, this.#ctx.currentTime, 0.02);
+  }
+
+  /** What a click would sound like, between the ships and the warehouses. */
+  #echoes() {
+    const rate = this.#ctx.sampleRate;
+    const buffer = this.#ctx.createBuffer(2, rate * ECHO_SECONDS, rate);
+    for (const channel of [0, 1]) {
+      const samples = buffer.getChannelData(channel);
+      let dull = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const t = i / samples.length;
+        // Higher sounds die away sooner.
+        dull += (either() - dull) * (0.5 * (1 - t) ** 2 + 0.03);
+        samples[i] = i < rate * 0.02 ? 0 : dull * (1 - t) ** 3;
+      }
+      for (let i = 0; i < 5; i++) {
+        const at = Math.floor(rate * (0.05 + 0.07 * i + Math.random() * 0.05));
+        samples[at] += either() * 0.8 / (i + 1);
+      }
+    }
+    return buffer;
+  }
+
+  #output({ pan, volume }: Place, isEngine = false) {
     const panner = this.#ctx.createStereoPanner();
     panner.pan.value = pan;
     const gain = this.#ctx.createGain();
     gain.gain.value = volume;
-    gain.connect(panner).connect(this.#out);
+    panner.connect(isEngine ? this.#engines : this.#out);
+    if (!isEngine) panner.connect(this.#echo);
+    gain.connect(panner);
     return { gain, panner };
   }
 
@@ -84,21 +154,26 @@ export class Synth {
     seconds: number,
     type: BiquadFilterType,
     [from, to]: Fall,
+    { delay = 0, attack = 0, q = 0.7 }: Timing & { q?: number } = {},
   ) {
-    const now = this.#ctx.currentTime;
+    const start = this.#ctx.currentTime + delay;
     const source = this.#noiseSource(false);
-    const filter = this.#filter(type, from);
-    filter.frequency.setValueAtTime(from, now);
-    filter.frequency.exponentialRampToValueAtTime(to, now + seconds);
-    const envelope = this.#envelope(level, seconds, now);
+    const filter = this.#filter(type, from, q);
+    filter.frequency.setValueAtTime(from, start);
+    filter.frequency.exponentialRampToValueAtTime(to, start + seconds);
+    const envelope = this.#envelope(level, seconds, start, attack);
     source.connect(filter).connect(envelope).connect(this.#output(place).gain);
-    source.start(now, Math.random() * (NOISE_SECONDS - seconds), seconds);
+    source.start(start, Math.random() * (NOISE_SECONDS - seconds), seconds);
   }
 
-  /** Starts at some level and dies away. */
-  #envelope(level: number, seconds: number, start: number) {
+  /** Dies away, from some level. */
+  #envelope(level: number, seconds: number, start: number, attack = 0) {
     const node = this.#ctx.createGain();
-    node.gain.setValueAtTime(level, start);
+    node.gain.value = 0;
+    if (attack > 0) {
+      node.gain.setValueAtTime(0.001, start);
+      node.gain.exponentialRampToValueAtTime(level, start + attack);
+    } else node.gain.setValueAtTime(level, start);
     node.gain.exponentialRampToValueAtTime(0.001, start + seconds);
     return node;
   }
@@ -110,114 +185,279 @@ export class Synth {
     seconds: number,
     type: OscillatorType,
     [from, to]: Fall,
-    delay = 0,
+    { delay = 0, attack = 0 }: Timing = {},
   ) {
     const start = this.#ctx.currentTime + delay;
     const source = this.#ctx.createOscillator();
     source.type = type;
     source.frequency.setValueAtTime(from, start);
     source.frequency.exponentialRampToValueAtTime(to, start + seconds);
-    const envelope = this.#envelope(level, seconds, start);
+    const envelope = this.#envelope(level, seconds, start, attack);
     source.connect(envelope).connect(this.#output(place).gain);
     source.start(start);
     source.stop(start + seconds);
   }
 
+  /** Metal being hit: notes that don't fit together. */
+  #clang(
+    place: Place,
+    level: number,
+    seconds: number,
+    pitch: number,
+    delay = 0,
+  ) {
+    [1, 1.51, 2.27, 3.13, 4.41].forEach((ratio, i) => {
+      const note = pitch * ratio * vary(0.03);
+      this.#tone(
+        place,
+        level / (1 + i * 0.6),
+        seconds / (1 + i * 0.5),
+        "sine",
+        [note, note * 0.985],
+        { delay },
+      );
+    });
+  }
+
   beep(last: boolean) {
     const pitch = last ? 880 : 440;
     const middle = { pan: 0, volume: 1 };
-    this.#tone(middle, 0.5, last ? 1 : 0.35, "square", [pitch, pitch]);
+    const seconds = last ? 0.9 : 0.35;
+    this.#tone(middle, 0.5, seconds, "triangle", [pitch, pitch], {
+      attack: 0.008,
+    });
+    this.#tone(middle, 0.12, seconds, "square", [pitch, pitch], {
+      attack: 0.008,
+    });
   }
 
   explosion(place: Place) {
-    this.#hiss(place, 1.8, 2, "lowpass", [1800, 60]);
-    this.#tone(place, 1.2, 1, "sine", [120, 32]);
+    // The crack, the blast, the thump in your chest, and the rumble after it.
+    this.#hiss(place, 2.4, 0.07, "highpass", [1200, 700]);
+    this.#hiss(place, 2.6, 0.9, "lowpass", [3800 * vary(0.2), 130]);
+    this.#tone(place, 2, 0.9, "sine", [115 * vary(0.1), 27]);
+    this.#hiss(place, 1.7, 2.6, "lowpass", [320, 55], { attack: 0.12 });
+    // Bits raining down.
+    for (let i = 0; i < 9; i++) {
+      const delay = 0.35 + Math.random() * 1.3;
+      const pitch = 900 + Math.random() * 2600;
+      this.#hiss(place, 0.3 * Math.random(), 0.06, "bandpass", [
+        pitch,
+        pitch * 0.6,
+      ], { delay, q: 3 });
+    }
+    const now = this.#ctx.currentTime;
+    const { gain } = this.#engines;
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(1 - (1 - DUCKED) * place.volume, now, 0.015);
+    gain.setTargetAtTime(1, now + 0.2, DUCK_SECONDS);
   }
 
   bullet(place: Place) {
-    this.#hiss(place, 0.6, 0.09, "bandpass", [2600, 700]);
-    this.#tone(place, 0.3, 0.06, "square", [240, 70]);
+    const pitch = vary(0.1);
+    this.#hiss(place, 0.75, 0.03, "highpass", [2600, 1500]);
+    this.#hiss(place, 0.95, 0.1, "bandpass", [1900 * pitch, 420]);
+    this.#tone(place, 0.65, 0.08, "triangle", [210 * pitch, 58]);
   }
 
   shotgun(place: Place) {
-    this.#hiss(place, 1.3, 0.4, "lowpass", [5000, 250]);
-    this.#tone(place, 0.7, 0.2, "triangle", [170, 45]);
+    this.#hiss(place, 1.7, 0.05, "highpass", [1800, 900]);
+    this.#hiss(place, 2, 0.5, "lowpass", [5200, 180]);
+    this.#tone(place, 1.3, 0.3, "sine", [150, 38]);
+    // Reloading.
+    for (const [delay, pitch] of [[0.42, 1500], [0.56, 1050]]) {
+      this.#hiss(place, 0.5, 0.05, "bandpass", [pitch, pitch * 0.7], {
+        delay,
+        q: 4,
+      });
+      this.#clang(place, 0.07, 0.09, pitch * 0.8, delay);
+    }
   }
 
   mortar(place: Place) {
-    this.#tone(place, 1, 0.3, "sine", [260, 55]);
-    this.#hiss(place, 0.5, 0.15, "lowpass", [1500, 200]);
+    // Hollow, like the tube that it is.
+    this.#tone(place, 1.5, 0.34, "sine", [240 * vary(0.05), 62]);
+    this.#hiss(place, 2.2, 0.28, "bandpass", [330, 170], { q: 5 });
+    this.#hiss(place, 0.7, 0.05, "highpass", [1300, 900]);
+    this.#hiss(place, 0.3, 0.7, "bandpass", [1500, 500], { attack: 0.05 });
   }
 
   oil(place: Place) {
-    this.#hiss(place, 0.9, 0.35, "lowpass", [900, 150]);
-    this.#tone(place, 0.5, 0.12, "sine", [180, 420]);
-    this.#tone(place, 0.5, 0.18, "sine", [140, 330], 0.13);
+    this.#hiss(place, 0.8, 0.5, "lowpass", [800, 140], { attack: 0.03 });
+    for (let i = 0; i < 4; i++) {
+      const pitch = 150 * vary(0.25);
+      this.#tone(place, 0.5, 0.13, "sine", [pitch, pitch * 2.3], {
+        delay: i * 0.1,
+        attack: 0.02,
+      });
+    }
   }
 
   mine(place: Place) {
-    this.#tone(place, 0.6, 0.08, "triangle", [420, 160]);
-    this.#tone(place, 0.25, 0.07, "square", [1500, 1500], 0.14);
-    this.#tone(place, 0.25, 0.07, "square", [1500, 1500], 0.28);
+    this.#tone(place, 0.8, 0.1, "triangle", [190, 80]);
+    this.#clang(place, 0.3, 0.22, 520);
+    for (const delay of [0.2, 0.34]) {
+      this.#tone(place, 0.2, 0.07, "square", [1500, 1500], { delay });
+    }
   }
 
   /** Hits everyone alike, so it comes from nowhere in particular. */
   flashbang() {
     const middle = { pan: 0, volume: 1 };
-    this.#hiss(middle, 1.2, 0.35, "highpass", [500, 2500]);
-    this.#tone(middle, 0.12, 2.5, "sine", [3400, 3300]);
+    this.#hiss(middle, 2, 0.06, "highpass", [900, 1500]);
+    this.#hiss(middle, 1.4, 0.4, "highpass", [500, 2500]);
+    this.#tone(middle, 1, 0.3, "sine", [130, 45]);
+    this.#tone(middle, 0.12, 2.8, "sine", [3400, 3300]);
   }
 
-  /** level: engine speed, from 0 when idling to 1. */
-  engine(detune: number): Voice {
-    const ctx = this.#ctx;
-    const main = ctx.createOscillator();
-    main.type = "sawtooth";
-    const low = ctx.createOscillator();
-    low.type = "square";
-    const filter = this.#filter("lowpass", 300, 2);
-    main.connect(filter);
-    low.connect(filter);
-    return this.#voice([main, low], filter, (level, now) => {
-      const pitch = (55 + 105 * level) * detune;
-      main.frequency.setTargetAtTime(pitch, now, FOLLOW);
-      low.frequency.setTargetAtTime(pitch / 2, now, FOLLOW);
-      filter.frequency.setTargetAtTime(250 + 900 * level, now, FOLLOW);
+  /** Of a type of engine: as pairs, pulling and not. */
+  #loop(type: number, i: number) {
+    const loops = this.#loops.get(type) ?? [];
+    this.#loops.set(type, loops);
+    return loops[i] ??= [true, false].map((pulls) => {
+      const samples = recordLoop(ENGINE_TYPES[type], LOOP_RPMS[i], pulls);
+      const buffer = this.#ctx.createBuffer(1, samples.length, RATE);
+      buffer.copyToChannel(samples, 0);
+      return buffer;
     });
+  }
+
+  /**
+   * Record a little of what engines need. Call it every frame, or the first
+   * engines make the game stop for a moment.
+   */
+  prepare() {
+    for (const type of ENGINE_TYPES.keys()) {
+      for (const i of LOOP_RPMS.keys()) {
+        if (this.#loops.get(type)?.[i]) continue;
+        this.#loop(type, i);
+        return;
+      }
+    }
+  }
+
+  /** There are a few types. Engines of the same type can be detuned. */
+  engine(type: number, detune: number): EngineVoice {
+    const ctx = this.#ctx;
+    const mix = ctx.createGain();
+    // Engines further away sound duller.
+    const filter = this.#filter("lowpass", 2000, 0.5);
+    const { gain, panner } = this.#output({ pan: 0, volume: 0 }, true);
+    mix.connect(filter).connect(gain);
+    const now = ctx.currentTime;
+    const loops = LOOP_RPMS.map((_, i) =>
+      this.#loop(type % ENGINE_TYPES.length, i).map((buffer) => {
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        const level = ctx.createGain();
+        level.gain.value = 0;
+        source.connect(level).connect(mix);
+        source.start(now, Math.random() * buffer.duration);
+        return { source, level };
+      })
+    );
+    const whistle = ctx.createOscillator();
+    const whistling = ctx.createGain();
+    whistling.gain.value = 0;
+    whistle.connect(whistling).connect(mix);
+    whistle.start();
+
+    return {
+      update: ({ pan, volume }, revs, load) => {
+        const now = ctx.currentTime;
+        const follow = (param: AudioParam, value: number, time = 0.02) =>
+          param.setTargetAtTime(value, now, time);
+        follow(gain.gain, volume * (0.5 + 0.3 * load + 0.2 * revs));
+        follow(panner.pan, pan, FOLLOW);
+        follow(
+          filter.frequency,
+          (1500 + 11000 * Math.min(1, volume * 1.6)) *
+            (0.55 + 0.45 * load),
+        );
+        const rpm = rpmAt(revs) * detune;
+        LOOP_RPMS.forEach((own, i) => {
+          const share = blendAt(rpm, i);
+          for (const [j, { source, level }] of loops[i].entries()) {
+            follow(source.playbackRate, rpm / own);
+            const part = j === 0 ? load : 1 - load;
+            follow(level.gain, share * Math.sqrt(part) * (j === 0 ? 1 : 0.75));
+          }
+        });
+        follow(whistle.frequency, 2600 + 5200 * revs, FOLLOW);
+        follow(whistling.gain, 0.022 * load * revs ** 2, 0.12);
+      },
+      stop: () => {
+        const now = ctx.currentTime;
+        gain.gain.setTargetAtTime(0, now, FOLLOW);
+        const end = now + FOLLOW * 6;
+        for (const { source } of loops.flat()) source.stop(end);
+        whistle.stop(end);
+        whistle.onended = () => panner.disconnect();
+      },
+    };
+  }
+
+  /** Makes something waver, at random. */
+  #flutter(target: AudioParam, speed: number, depth: number) {
+    const source = this.#noiseSource(true);
+    source.playbackRate.value = speed;
+    const slow = this.#filter("lowpass", 14);
+    const amount = this.#ctx.createGain();
+    amount.gain.value = depth;
+    source.connect(slow).connect(amount).connect(target);
+    return source;
   }
 
   missile(): Voice {
     const roar = this.#noiseSource(true);
-    const filter = this.#filter("bandpass", 650, 0.6);
-    const whine = this.#ctx.createOscillator();
-    whine.type = "sawtooth";
-    whine.frequency.value = 95;
-    roar.connect(filter);
-    whine.connect(filter);
-    return this.#voice([roar, whine], filter);
+    const body = this.#filter("lowpass", 330, 0.8);
+    const hiss = this.#noiseSource(true);
+    const top = this.#filter("bandpass", 900);
+    const faint = this.#ctx.createGain();
+    faint.gain.value = 0.12;
+    const mix = this.#ctx.createGain();
+    mix.gain.value = 1.7;
+    roar.connect(body).connect(mix);
+    hiss.connect(top).connect(faint).connect(mix);
+    const flutter = this.#flutter(mix.gain, 1, 7);
+    return this.#voice([roar, hiss, flutter], mix);
   }
 
   flame(): Voice {
     const roar = this.#noiseSource(true);
-    const filter = this.#filter("lowpass", 1100);
-    roar.connect(filter);
-    return this.#voice([roar], filter);
+    const filter = this.#filter("lowpass", 900, 1);
+    const mix = this.#ctx.createGain();
+    mix.gain.value = 1.2;
+    roar.connect(filter).connect(mix);
+    const gusts = this.#flutter(filter.frequency, 1, 9000);
+    const flutter = this.#flutter(mix.gain, 0.8, 9);
+    return this.#voice([roar, gusts, flutter], mix);
+  }
+
+  /** A starting boost: low and steady, as hissing sounds like slipping tyres. */
+  boost(): Voice {
+    const roar = this.#noiseSource(true);
+    roar.playbackRate.value = 0.5;
+    const filter = this.#filter("lowpass", 260, 1);
+    const mix = this.#ctx.createGain();
+    mix.gain.value = 2;
+    roar.connect(filter).connect(mix);
+    return this.#voice([roar], mix);
   }
 
   #voice(
     sources: AudioScheduledSourceNode[],
     last: AudioNode,
-    set: (level: number, now: number) => void = () => {},
   ): Voice {
     const { gain, panner } = this.#output({ pan: 0, volume: 0 });
     last.connect(gain);
     for (const s of sources) s.start();
     return {
-      update: ({ pan, volume }, level = 0) => {
+      update: ({ pan, volume }) => {
         const now = this.#ctx.currentTime;
         gain.gain.setTargetAtTime(volume, now, FOLLOW);
         panner.pan.setTargetAtTime(pan, now, FOLLOW);
-        set(level, now);
       },
       stop: () => {
         const now = this.#ctx.currentTime;
@@ -226,4 +466,21 @@ export class Synth {
       },
     };
   }
+}
+
+/** How much of a loop to use. Two next to each other are as loud as one. */
+function blendAt(rpm: number, loop: number) {
+  const last = LOOP_RPMS.length - 1;
+  const [below, own, above] = [loop - 1, loop, loop + 1].map((i) =>
+    Math.log(LOOP_RPMS[i] ?? 1)
+  );
+  const at = Math.log(rpm);
+  if (at < own) {
+    if (loop === 0) return 1;
+    return at <= below
+      ? 0
+      : Math.sin(Math.PI / 2 * (at - below) / (own - below));
+  }
+  if (loop === last) return 1;
+  return at >= above ? 0 : Math.cos(Math.PI / 2 * (at - own) / (above - own));
 }
