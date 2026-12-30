@@ -65,9 +65,16 @@ function resize() {
 addEventListener("resize", resize);
 resize();
 
+// Add up everything in a frame, including what the ice reflects.
+renderer.info.autoReset = false;
+
 export function render() {
+  renderer.info.reset();
   renderer.render(scene, camera);
 }
+
+/** How much the last frame took to draw. */
+export const drawn = () => renderer.info.render;
 
 // It's snowing, so most of the light comes from the clouds. For darker shadows,
 // move some of it to the sun.

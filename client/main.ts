@@ -32,6 +32,7 @@ import { updateLights } from "./lights.ts";
 import { enableLobby, updateLobby } from "./lobby.ts";
 import { updateNames } from "./names.ts";
 import { connect } from "./net.ts";
+import { countFrame, countUpdate } from "./performance.ts";
 import { Prediction } from "./prediction.ts";
 import { aimWith, updateReticles } from "./reticle.ts";
 import {
@@ -74,6 +75,7 @@ function receive(message: ServerMessage) {
     game = new Prediction(message.id);
     resetCamera();
   } else if (game) {
+    countUpdate();
     game.receive(message, accumulator / DT);
     show(message);
   }
@@ -169,6 +171,7 @@ updateStatus(game, room, full, teams, goal);
 
 let last = performance.now();
 function frame(now: number) {
+  const began = performance.now();
   // Clamp so a backgrounded tab doesn't fast-forward when it returns.
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
@@ -215,6 +218,7 @@ function frame(now: number) {
   updateSound(game, effects, alpha);
   updateHud(game, round, alpha, teams, goal);
   render();
+  countFrame(now, began, game);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

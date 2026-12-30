@@ -43,6 +43,14 @@
       opacity: 0.45;
       text-decoration: line-through;
     }
+    #performance {
+      right: 20px;
+      bottom: 16px;
+      left: auto;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      white-space: pre;
+    }
     #flash {
       position: fixed;
       inset: 0;
@@ -598,6 +606,7 @@
       </div>
       <div
         class="demo-only"><button id="leave-demo" type="button">Leave demo (Esc)</button></div>
+      <div>P: frame rate</div>
       <span id="sound-help">Click for sound</span>
       <div id="debug" hidden>
         <div id="sandbox-help">E: explosion</div>
@@ -607,6 +616,7 @@
       </div>
     </div>
     <div id="status" class="hud"></div>
+    <div id="performance" class="hud" hidden></div>
     <div id="banner"></div>
     <div id="hint"></div>
     <svg id="pointer" viewBox="-10 -10 20 20" stroke="#fff" stroke-width="1.5">
