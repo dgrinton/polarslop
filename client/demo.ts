@@ -1,4 +1,7 @@
-/** A game between bots, to watch. It runs right here, without the server. */
+/**
+ * A game between bots, or one bot driving alone, to watch. It runs right here,
+ * without the server.
+ */
 import { Game } from "../server/game.ts";
 import { DEFAULT_GOAL } from "../shared/scoring.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
@@ -11,11 +14,16 @@ const NOBODY = -1;
 
 export class Demo {
   readonly view = new Prediction(NOBODY);
-  readonly #game = new Game({ botsOnly: true, goal: DEFAULT_GOAL });
+  readonly #game: Game;
   #finishedTicks = 0;
 
-  constructor() {
-    for (let i = 0; i < MAX_PLAYERS; i++) this.#game.addBot();
+  constructor(readonly isSolo = false) {
+    this.#game = isSolo
+      // There are never enough players for a round, so it just drives.
+      ? new Game({ minPlayers: Infinity, pickups: false })
+      : new Game({ botsOnly: true, goal: DEFAULT_GOAL });
+    const bots = isSolo ? 1 : MAX_PLAYERS;
+    for (let i = 0; i < bots; i++) this.#game.addBot();
   }
 
   tick() {

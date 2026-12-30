@@ -1,4 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
+import { Demo } from "../client/demo.ts";
+import { LAP_LENGTH } from "../shared/track.ts";
 import { Game } from "./game.ts";
 
 /** The same every time, unlike Math.random. */
@@ -30,4 +32,14 @@ Deno.test("otherwise, bots wait for someone to play with", () => {
   for (let i = 0; i < 4; i++) game.addBot();
   for (let i = 0; i < 60; i++) game.tick();
   assertEquals(game.round.phase, "waiting");
+});
+
+Deno.test("one bot can lap the track alone, for watching", () => {
+  const demo = new Demo(true);
+  for (let i = 0; i < 60 * 60; i++) {
+    const { round, pickups } = demo.tick();
+    assertEquals([round.phase, pickups.length], ["waiting", 0]);
+  }
+  assertEquals(demo.view.racers.length, 1);
+  assert(demo.view.racers[0].distance > LAP_LENGTH);
 });

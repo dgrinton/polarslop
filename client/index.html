@@ -402,7 +402,7 @@
       font-weight: 700;
       cursor: pointer;
     }
-    #start #watch {
+    #start :is(#watch, #watch-solo) {
       background: #0d3566cc;
     }
     #start :is(input, button):focus-visible {
@@ -767,6 +767,7 @@
       <label>Room <input id="room" spellcheck="false" placeholder="Leave empty for a new one"></label>
       <button>Join</button>
       <button id="watch" type="button">Watch the bots</button>
+      <button id="watch-solo" type="button">Watch one bot drive alone</button>
     </form>
     <div id="turn-phone">Turn your phone sideways</div>
     <div id="lobby" hidden>

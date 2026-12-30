@@ -105,9 +105,9 @@ start((choices) => {
   const hello = () => ({ type: "join" as const, name: choices.name, room });
   send = connect(hello, receive, disconnected);
   enableLobby(send);
-}, () => {
+}, (isSolo) => {
   started = true;
-  demo = new Demo();
+  demo = new Demo(isSolo);
   game = demo.view;
   document.body.classList.add("demo");
   onPress("Escape", leaveDemo);

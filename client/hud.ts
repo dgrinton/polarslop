@@ -124,10 +124,17 @@ export function updateHud(
   goal: number,
 ) {
   const me = game?.me;
+  // When watching a car that's alone, show how fast it goes.
+  const driver = me ?? (game?.racers.length === 1 ? game.racers[0] : null);
   const text = game && round ? banner(game, round) : "";
   if (bannerEl.textContent !== text) bannerEl.textContent = text;
   bannerEl.classList.toggle("warning", WARNINGS.includes(text));
-  barsEl.hidden = speedEl.hidden = !me || !isAlive(me);
+  barsEl.hidden = !me || !isAlive(me);
+  speedEl.hidden = !driver || !isAlive(driver);
+  if (driver) {
+    const { vx, vz } = driver.car;
+    speedEl.textContent = `${Math.round(Math.hypot(vx, vz) * 3.6)} km/h`;
+  }
   const aiming = game && me && !isAlive(me) && round?.phase === "playing" &&
     game.world.locked === 0;
   document.body.classList.toggle("aiming", !!me && !isAlive(me));
@@ -157,8 +164,6 @@ export function updateHud(
     pointerEl.style.transform = `rotate(${away.facing}rad)`;
     pointerEl.style.fill = cssColor(me.id);
   }
-  const { vx, vz } = me.car;
-  speedEl.textContent = `${Math.round(Math.hypot(vx, vz) * 3.6)} km/h`;
   healthEl.style.width = `${me.health / MAX_HEALTH * 100}%`;
   showWeapon(me);
 }
@@ -225,7 +230,7 @@ export function updateStatus(
     });
   statusEl.replaceChildren(
     isDemo
-      ? `Demo · ${target}`
+      ? game.racers.length === 1 ? "Demo · one bot" : `Demo · ${target}`
       : `Room: ${room} · ${target} · ${delay} ms delay`,
     ...rows,
   );

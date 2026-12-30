@@ -43,17 +43,20 @@ function hide() {
   document.body.classList.remove("starting");
 }
 
-/** Like the room, the demo is in the address. */
-function setDemo(on: boolean) {
+/** What ?demo= is for watching one bot alone. Otherwise it's a whole game. */
+const SOLO = "solo";
+
+/** Like the room, the demo is in the address. Null for none. */
+function setDemo(demo: string | null) {
   const url = new URL(location.href);
-  if (on) url.searchParams.set("demo", "");
+  if (demo !== null) url.searchParams.set("demo", demo);
   else url.searchParams.delete("demo");
   history.replaceState(null, "", url);
 }
 
 /** Back to the start screen. */
 export function leaveDemo() {
-  setDemo(false);
+  setDemo(null);
   location.reload();
 }
 
@@ -63,15 +66,17 @@ export function leaveDemo() {
  */
 export function start(
   onPlay: (choices: Choices) => void,
-  onWatch: () => void,
+  onWatch: (isSolo: boolean) => void,
 ) {
-  const watch = () => {
+  const watch = (demo: string) => {
     fillScreen();
-    setDemo(true);
+    setDemo(demo);
     hide();
-    onWatch();
+    onWatch(demo === SOLO);
   };
-  document.getElementById("watch")!.addEventListener("click", watch);
+  for (const [id, demo] of [["watch", ""], ["watch-solo", SOLO]]) {
+    document.getElementById(id)!.addEventListener("click", () => watch(demo));
+  }
   nameEl.maxLength = MAX_NAME_LENGTH;
   nameEl.value = remembered();
   nameEl.select();
@@ -86,5 +91,6 @@ export function start(
     fillScreen();
     onPlay({ name, room: roomEl.value });
   });
-  if (new URLSearchParams(location.search).has("demo")) watch();
+  const demo = new URLSearchParams(location.search).get("demo");
+  if (demo !== null) watch(demo);
 }
