@@ -1,4 +1,5 @@
 /** Messages between client and server, as JSON over a WebSocket. */
+import { MAX_GOAL } from "./scoring.ts";
 import type { Aim, Input } from "./sim.ts";
 import type { Effect, World } from "./world.ts";
 
@@ -18,6 +19,8 @@ export type ClientMessage =
   /** From the host too. */
   | { type: "addBot" }
   | { type: "removeBot"; id: number }
+  /** From the host, in the lobby: points needed to win, or 0 for no end. */
+  | { type: "goal"; points: number }
   /** From the host, in the lobby: play in this many teams, or 0 for none. */
   | { type: "teams"; count: number }
   /** In the lobby: join a team, or as the host, put a bot in one. */
@@ -37,12 +40,15 @@ export interface Round {
    * waiting: too few players, so drive freely and respawn.
    * playing: last car standing, starting with a countdown (World.locked).
    * over: a pause to show the winner.
+   * finished: someone won the whole game. The host decides what's next.
    */
-  phase: "lobby" | "waiting" | "playing" | "over";
+  phase: "lobby" | "waiting" | "playing" | "over" | "finished";
   /** Set when over, unless nobody won, or a team did. */
   winner: number | null;
   /** Set when over, if a team won. */
   winningTeam?: number;
+  /** Set if they won the whole game with it. */
+  isFinal?: boolean;
 }
 
 export interface Snapshot {
@@ -53,7 +59,9 @@ export interface Snapshot {
   round: Round;
   /** Whoever is in charge of the room, or -1. */
   host: number;
-  /** Rounds won by each team. Empty when there are none. */
+  /** Points needed to win the game, by winning a round. 0 if it never ends. */
+  goal: number;
+  /** Points of each team. Empty when there are none. */
   teams: number[];
   /** Progress of the start line in use: one of STARTS. */
   start: number;
@@ -119,6 +127,11 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
     return null;
   }
   if (SIMPLE_TYPES.includes(m?.type)) return { type: m.type };
+  if (m?.type === "goal") {
+    return Number.isInteger(m.points) && m.points >= 0 && m.points <= MAX_GOAL
+      ? { type: "goal", points: m.points }
+      : null;
+  }
   if (m?.type === "teams") {
     return TEAM_COUNTS.includes(m.count)
       ? { type: "teams", count: m.count }

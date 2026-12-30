@@ -1,6 +1,7 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Prediction } from "../client/prediction.ts";
 import { encode } from "../shared/protocol.ts";
+import { pointsFor } from "../shared/scoring.ts";
 import {
   LAUNCH_DELAY,
   LEVEL_DISTANCE,
@@ -534,12 +535,12 @@ Deno.test("falling off loses the round, then a new one starts", () => {
   a.car.x = -30;
   until(game, () => game.round.phase === "over");
   assertEquals(game.round.winner, b.id);
-  assertEquals([a.wins, b.wins], [0, 1]);
+  assertEquals([a.points, b.points], pointsFor(2).reverse());
   until(game, () => game.round.phase === "playing");
   game.tick();
   assert(game.world.locked > 0);
   assert(isAlive(a) && isAlive(b));
-  assertEquals(b.wins, 1);
+  assertEquals(b.points, pointsFor(2)[0]);
 });
 
 Deno.test("two cars going out together is a draw", () => {
@@ -642,12 +643,12 @@ Deno.test("the kill button knocks you out, and one car can carry on", () => {
 
 Deno.test("the reset button restarts the round and clears the scores", () => {
   const { game, players: [a, b] } = startedRound();
-  a.wins = 3;
+  a.points = 3;
   b.health = 0;
   game.world.mines.push({ id: 1, x: 0, z: 0, arming: 0 });
   game.receive(a, { type: "reset" });
   game.tick();
-  assertEquals([a.wins, game.world.mines.length], [0, 0]);
+  assertEquals([a.points, game.world.mines.length], [0, 0]);
   assert(isAlive(b) && game.world.locked > 0);
   assertEquals(game.round.phase, "playing");
 });
@@ -1050,12 +1051,12 @@ Deno.test("debug controls do nothing unless they're turned on", () => {
   const [a, b] = [game.join()!, game.join()!];
   game.tick();
   until(game, () => game.world.locked === 0);
-  a.wins = 2;
+  a.points = 2;
   for (const type of ["kill", "missile", "boom", "reset"] as const) {
     game.receive(a, { type });
     run(game, 5);
   }
-  assertEquals([a.wins, a.health, b.health], [2, MAX_HEALTH, MAX_HEALTH]);
+  assertEquals([a.points, a.health, b.health], [2, MAX_HEALTH, MAX_HEALTH]);
   assertEquals([a.launching, game.world.missiles.length], [0, 0]);
   assertEquals(game.world.locked, 0);
   // Driving still works.

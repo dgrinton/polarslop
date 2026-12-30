@@ -86,8 +86,10 @@ export interface Racer {
   boost: number;
   /** The server's tick when their car was last put on the grid. */
   spawned: number;
-  /** Rounds won. */
-  wins: number;
+  /** In this game, from all its rounds. Can be negative. */
+  points: number;
+  /** The part of those that came from the last round. */
+  gained: number;
 }
 
 /** Fired by a mortar. */

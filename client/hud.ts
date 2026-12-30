@@ -1,4 +1,5 @@
 import type { Round } from "../shared/protocol.ts";
+import { mostPoints } from "../shared/scoring.ts";
 import { DT, isStranded } from "../shared/sim.ts";
 import { hasMissile, LOCK_TICKS } from "../shared/missiles.ts";
 import { BLIND_FADE_TICKS, type Weapon, WEAPONS } from "../shared/weapons.ts";
@@ -47,20 +48,24 @@ const sandboxHelpEl = el("sandbox-help");
 
 let goUntil = 0;
 
+/** For the end of a round, or the game. */
+export function winnerText({ id, me, racers }: Prediction, round: Round) {
+  const what = round.isFinal ? "the game" : "the round";
+  if (round.winningTeam !== undefined) {
+    return round.winningTeam === me?.team
+      ? `Your team wins ${what}!`
+      : `${TEAM_NAMES[round.winningTeam]} wins ${what}`;
+  }
+  if (round.winner === null) return `Nobody wins ${what}`;
+  if (round.winner === id) return `You win ${what}!`;
+  const name = racers.find((r) => r.id === round.winner)?.name;
+  return `${name ?? "Someone who left"} wins ${what}`;
+}
+
 function banner(game: Prediction, round: Round) {
   const { me, world } = game;
-  if (round.phase === "lobby") return "";
-  if (round.phase === "over") {
-    if (round.winningTeam !== undefined) {
-      return round.winningTeam === me?.team
-        ? "Your team wins!"
-        : `${TEAM_NAMES[round.winningTeam]} wins`;
-    }
-    if (round.winner === null) return "Nobody wins";
-    if (round.winner === game.id) return "You win!";
-    const winner = game.racers.find((r) => r.id === round.winner);
-    return winner ? `${winner.name} wins` : "";
-  }
+  // The results say who won.
+  if (["lobby", "over", "finished"].includes(round.phase)) return "";
   if (round.phase === "waiting") return me && !isAlive(me) ? "Respawning" : "";
   if (world.locked > 0) {
     goUntil = performance.now() + GO_SECONDS * 1000;
@@ -88,11 +93,29 @@ function aimingHint({ world }: Prediction, me: Racer) {
   return "You're out. Hold the target over a car (mouse, driving keys or stick)";
 }
 
+/** Who could win the game by winning this round. */
+function matchPoint({ racers }: Prediction, teams: number[], goal: number) {
+  const sides = teams.length === 0
+    ? racers.map(({ name, points }) => ({ name, points, members: 1 }))
+    : teams.map((points, team) => ({
+      name: TEAM_NAMES[team],
+      points,
+      members: racers.filter((r) => r.team === team).length,
+    }));
+  const names = sides.filter(({ points, members }) =>
+    goal > 0 && points > 0 &&
+    points + mostPoints(members, racers.length) >= goal
+  ).map(({ name }) => name);
+  return names.length > 0 ? `Match point: ${names.join(", ")}` : "";
+}
+
 /** Everything that changes from frame to frame. */
 export function updateHud(
   game: Prediction | null,
   round: Round | null,
   alpha: number,
+  teams: number[],
+  goal: number,
 ) {
   const me = game?.me;
   const text = game && round ? banner(game, round) : "";
@@ -102,7 +125,14 @@ export function updateHud(
   const aiming = game && me && !isAlive(me) && round?.phase === "playing" &&
     game.world.locked === 0;
   const stranded = me && isAlive(me) && isStranded(me.car);
-  const hint = aiming ? aimingHint(game, me) : stranded ? STRANDED : "";
+  const counting = game && round?.phase === "playing" && game.world.locked > 0;
+  const hint = counting
+    ? matchPoint(game, teams, goal)
+    : aiming
+    ? aimingHint(game, me)
+    : stranded
+    ? STRANDED
+    : "";
   if (hintEl.textContent !== hint) hintEl.textContent = hint;
   padHelpEl.hidden = readPads().length === 0;
   sandboxHelpEl.hidden = round?.phase !== "waiting";
@@ -141,12 +171,18 @@ function ammoText(weapon: Weapon, ammo: number) {
     : String(ammo);
 }
 
+export function countPoints(points: number) {
+  const unit = Math.abs(points) === 1 ? "point" : "points";
+  return `${String(points).replace("-", "−")} ${unit}`;
+}
+
 /** Player list and connection. Cheap enough for a few times a second. */
 export function updateStatus(
   game: Prediction | null,
   room: string,
   full: "room" | "server" | null,
   teams: number[],
+  goal: number,
 ) {
   if (!game) {
     statusEl.textContent = full
@@ -155,30 +191,31 @@ export function updateStatus(
     return;
   }
   const delay = Math.round(game.pending.length * DT * 1000);
-  const countWins = (wins: number) => `${wins} ${wins === 1 ? "win" : "wins"}`;
+  const target = goal > 0 ? `first to ${goal}` : "endless";
   const rowOf = (r: Racer) => {
     const row = document.createElement("div");
     const dot = document.createElement("i");
     dot.style.background = cssColor(r.id);
     const you = r.id === game.id ? " (you)" : "";
-    // Teams win together, and have their own row.
-    const wins = r.team === null ? ` · ${countWins(r.wins)}` : "";
     row.append(
       dot,
-      `${r.name}${you} · ${Math.ceil(r.health)} hp${wins}`,
+      `${r.name}${you} · ${Math.ceil(r.health)} hp · ${countPoints(r.points)}`,
     );
     row.classList.toggle("out", !isAlive(r));
     return row;
   };
   const rows = teams.length === 0
     ? game.racers.map(rowOf)
-    : teams.flatMap((wins, team) => {
+    : teams.flatMap((points, team) => {
       const heading = document.createElement("div");
       heading.className = "team";
       heading.style.borderColor = teamColor(team);
-      heading.textContent = `${TEAM_NAMES[team]} · ${countWins(wins)}`;
+      heading.textContent = `${TEAM_NAMES[team]} · ${countPoints(points)}`;
       const members = game.racers.filter((r) => r.team === team);
       return [heading, ...members.map(rowOf)];
     });
-  statusEl.replaceChildren(`Room: ${room} · ${delay} ms delay`, ...rows);
+  statusEl.replaceChildren(
+    `Room: ${room} · ${target} · ${delay} ms delay`,
+    ...rows,
+  );
 }

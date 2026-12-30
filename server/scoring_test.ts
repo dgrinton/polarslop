@@ -1,0 +1,139 @@
+import { assert, assertEquals } from "@std/assert";
+import { parseClientMessage } from "../shared/protocol.ts";
+import { MAX_GOAL, mostPoints, pointsFor } from "../shared/scoring.ts";
+import { Game, type Player } from "./game.ts";
+
+/** A game under way, where the first person is the host. */
+function started(people: number, goal = 0, teams = 0) {
+  const game = new Game({ lobby: true, pickups: false, goal });
+  const players = Array.from({ length: people }, () => game.join()!);
+  if (teams > 0) game.receive(players[0], { type: "teams", count: teams });
+  game.receive(players[0], { type: "start" });
+  game.tick();
+  assertEquals(game.round.phase, "playing");
+  return { game, players };
+}
+
+/** Knock these out one by one, and wait for the round to end. */
+function knockOut(game: Game, ...players: Player[]) {
+  for (const p of players) {
+    p.health = 0;
+    game.tick();
+  }
+  assertEquals(game.round.phase, "over");
+}
+
+function nextPhase(game: Game) {
+  const { phase } = game.round;
+  for (let i = 0; i < 1000 && game.round.phase === phase; i++) game.tick();
+}
+
+Deno.test("points go to the first and from the last places", () => {
+  assertEquals(pointsFor(4), [2, 1, -1, -2]);
+  assertEquals(pointsFor(8), [2, 1, 0, 0, 0, 0, -1, -2]);
+  assertEquals(pointsFor(3), [2, 0, -2]);
+  assertEquals(pointsFor(2), [2, -2]);
+  assertEquals(pointsFor(1), [0]);
+  assertEquals(mostPoints(2, 4), 3);
+});
+
+Deno.test("places are the order of going out", () => {
+  const { game, players: [a, b, c, d] } = started(4);
+  knockOut(game, c, a, d);
+  assertEquals([b, d, a, c].map((p) => p.points), pointsFor(4));
+  nextPhase(game);
+  knockOut(game, c, a, d);
+  assertEquals([b, d, a, c].map((p) => p.points), [4, 2, -2, -4]);
+  assertEquals([b, d, a, c].map((p) => p.gained), pointsFor(4));
+});
+
+Deno.test("of cars that go out at once, those in front place higher", () => {
+  const { game, players: [a, b, c] } = started(3);
+  a.distance = b.distance + 10;
+  a.health = b.health = 0;
+  game.tick();
+  assertEquals([c, a, b].map((p) => p.points), pointsFor(3));
+});
+
+Deno.test("nobody gets the winner's points in a draw", () => {
+  const { game, players: [a, b] } = started(2);
+  a.distance = b.distance + 10;
+  a.health = b.health = 0;
+  game.tick();
+  assertEquals([a, b].map((p) => p.points), [0, pointsFor(2)[1]]);
+});
+
+Deno.test("those who join or leave during a round don't upset the places", () => {
+  const { game, players: [a, b, c, d] } = started(4);
+  const late = game.join()!;
+  game.leave(d);
+  game.tick();
+  knockOut(game, a, b);
+  assertEquals(late.points, 0);
+  assertEquals([c, b, a].map((p) => p.points), pointsFor(4).slice(0, 3));
+});
+
+Deno.test("teams add up their players' points", () => {
+  const { game, players: [a, b, a2, b2] } = started(4, 0, 2);
+  assertEquals([a.team, b.team, a2.team, b2.team], [0, 1, 0, 1]);
+  // First and last.
+  knockOut(game, a, b, b2);
+  assertEquals(game.round.winningTeam, 0);
+  assertEquals(game.teams, [0, 0]);
+  nextPhase(game);
+  // First and second: both are still driving at the end.
+  knockOut(game, b, b2);
+  assertEquals(game.teams, [3, -3]);
+});
+
+Deno.test("winning the game takes enough points and winning a round", () => {
+  const { game, players: [a, b, c, d] } = started(4, 10);
+  a.points = 9;
+  knockOut(game, d, c, a);
+  // Enough points, but only from second place.
+  assertEquals([a.points, game.round.isFinal], [10, undefined]);
+  nextPhase(game);
+  assertEquals(game.round.phase, "playing");
+  // Winning, but not with enough points.
+  knockOut(game, d, a, c);
+  assertEquals([b.points, game.round.isFinal], [4, undefined]);
+  nextPhase(game);
+  b.points = 20;
+  knockOut(game, d, c, b);
+  assertEquals(game.round, { phase: "over", winner: a.id, isFinal: true });
+  nextPhase(game);
+  assertEquals(game.round.phase, "finished");
+  // It stays that way until the host decides.
+  for (let i = 0; i < 1000; i++) game.tick();
+  game.receive(b, { type: "start" });
+  assertEquals(game.round.phase, "finished");
+  game.receive(a, { type: "start" });
+  assertEquals(game.round.phase, "playing");
+  assertEquals(game.players.map((p) => p.points), [0, 0, 0, 0]);
+});
+
+Deno.test("without a goal, the game goes on", () => {
+  const { game, players: [a, b] } = started(2);
+  a.points = 1000;
+  knockOut(game, b);
+  nextPhase(game);
+  assertEquals(game.round.phase, "playing");
+});
+
+Deno.test("only the host sets the goal, in the lobby", () => {
+  const game = new Game({ lobby: true });
+  const [host, other] = [game.join()!, game.join()!];
+  game.receive(other, { type: "goal", points: 3 });
+  assertEquals(game.goal, 0);
+  game.receive(host, { type: "goal", points: 7 });
+  assertEquals(game.goal, 7);
+  game.receive(host, { type: "start" });
+  game.receive(host, { type: "goal", points: 3 });
+  assertEquals(game.goal, 7);
+  const parse = (points: unknown) =>
+    parseClientMessage(JSON.stringify({ type: "goal", points }));
+  assert(parse(0) && parse(MAX_GOAL));
+  for (const bad of [-1, 1.5, MAX_GOAL + 1, "5", null]) {
+    assertEquals(parse(bad), null);
+  }
+});

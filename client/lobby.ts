@@ -1,6 +1,7 @@
 /**
  * Who's in the room. It fills the screen before a game, where the host adds
- * bots and starts it. During the game it opens as a menu.
+ * bots and starts it. During the game it opens as a menu, and it shows the
+ * scores after each round.
  */
 import {
   type ClientMessage,
@@ -8,26 +9,39 @@ import {
   TEAM_COUNTS,
 } from "../shared/protocol.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
+import { MAX_GOAL } from "../shared/scoring.ts";
+import { countPoints, winnerText } from "./hud.ts";
 import { onPress } from "./input.ts";
 import type { Prediction } from "./prediction.ts";
 import { cssColor, TEAM_NAMES, teamColor } from "./colors.ts";
 
 const el = (id: string) => document.getElementById(id)!;
 const lobbyEl = el("lobby");
+const scoresEl = el("scores");
+const buttonsEl = el("lobby-buttons");
 const listEl = el("players");
 const noteEl = el("lobby-note");
 const openEl = el("open-lobby");
 const addEl = el("add-bot") as HTMLButtonElement;
 const startEl = el("start-game");
 const closeEl = el("close-lobby");
+const goalEl = el("goal") as HTMLInputElement;
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
 
 let send: (message: ClientMessage) => void = () => {};
 let isLobby = false;
+/** Someone won the game, and the host decides what's next. */
+let isFinished = false;
 let isOpen = false;
 /** What the list shows, to only change it when needed. */
 let shown = "";
+/** The scores have slid to where they are since the round ended. */
+let hasSlid = false;
+
+const SLIDE_MS = 1000;
+/** To see the old scores first. */
+const SLIDE_DELAY_MS = 500;
 
 function toggle(open = !isOpen) {
   isOpen = open;
@@ -53,6 +67,16 @@ addEl.addEventListener("click", () => {
 });
 // The start screen comes back, with the same room filled in.
 el("leave").addEventListener("click", () => location.reload());
+
+goalEl.max = String(MAX_GOAL);
+goalEl.addEventListener("change", () => {
+  const points = Math.round(goalEl.valueAsNumber);
+  if (points >= 0 && points <= MAX_GOAL) send({ type: "goal", points });
+  shown = ""; // put back what it was, if that's not allowed
+});
+goalEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") goalEl.blur();
+});
 
 const countButtons = TEAM_COUNTS.map((count) => {
   const button = document.createElement("button");
@@ -82,7 +106,73 @@ function teamPicker(id: number, name: string, current: number, count: number) {
 
 export function enableLobby(sendMessage: typeof send) {
   send = sendMessage;
-  onPress("Escape", () => !isLobby && toggle());
+  onPress("Escape", () => !isLobby && !isFinished && toggle());
+}
+
+const goalText = (goal: number) =>
+  goal > 0 ? `First to ${goal} points.` : "No end.";
+
+interface Score {
+  name: string;
+  color: string;
+  points: number;
+  /** The part of those from the last round. */
+  gained: number;
+}
+
+/** Where a bar goes for these points, when the ends are at -end and end. */
+function barStyle(points: number, end: number) {
+  const size = Math.abs(points) / end * 50;
+  return { left: `${points < 0 ? 50 - size : 50}%`, width: `${size}%` };
+}
+
+/** Slide a bar to its new points, by way of 0 if it changes sides. */
+function slide(fill: HTMLElement, from: number, to: number, end: number) {
+  const frames: Keyframe[] = [barStyle(from, end), barStyle(to, end)];
+  if (from * to < 0) {
+    const offset = from / (from - to);
+    frames.splice(1, 0, { ...barStyle(0, end), offset });
+  }
+  fill.animate(frames, {
+    duration: SLIDE_MS,
+    delay: SLIDE_DELAY_MS,
+    fill: "backwards",
+  });
+}
+
+/**
+ * A bar for each, best first. They all grow from 0 in the middle, to the left
+ * if negative. The ends are the points needed to win, or further if anyone is.
+ */
+function scoreBars(scores: Score[], goal: number, slides: boolean) {
+  const end = Math.max(goal, 1, ...scores.map((s) => Math.abs(s.points)));
+  const rows = [...scores].sort((a, b) => b.points - a.points).map(
+    ({ name, color, points, gained }) => {
+      const row = document.createElement("div");
+      const label = document.createElement("div");
+      label.className = "score-label";
+      const nameEl = document.createElement("span");
+      nameEl.textContent = name;
+      label.append(nameEl, countPoints(points));
+      const bar = document.createElement("div");
+      bar.className = "score-bar";
+      const fill = document.createElement("i");
+      fill.style.background = color;
+      Object.assign(fill.style, barStyle(points, end));
+      if (slides && gained !== 0) slide(fill, points - gained, points, end);
+      bar.append(fill);
+      row.append(label, bar);
+      return row;
+    },
+  );
+  const scale = document.createElement("div");
+  scale.className = "score-scale";
+  scale.append(...[`−${end}`, "0", `${end}`].map((text) => {
+    const mark = document.createElement("span");
+    mark.textContent = text;
+    return mark;
+  }));
+  return [...rows, scale];
 }
 
 export function updateLobby(
@@ -90,35 +180,70 @@ export function updateLobby(
   round: Round | null,
   room: string,
   host: number,
-  teamCount: number,
+  teams: number[],
+  goal: number,
 ) {
+  const teamCount = teams.length;
   const wasLobby = isLobby;
   isLobby = round?.phase === "lobby";
-  if (wasLobby !== isLobby) isOpen = false;
+  isFinished = round?.phase === "finished";
+  if (wasLobby !== isLobby || isFinished) isOpen = false;
   document.body.classList.toggle("in-lobby", isLobby);
-  lobbyEl.hidden = !game || !(isLobby || isOpen);
+  const isOver = round?.phase === "over";
+  if (!isOver) hasSlid = false;
+  const hasResults = isFinished || isOver && !isOpen;
+  lobbyEl.hidden = !game || !(isLobby || hasResults || isOpen);
   if (!game || lobbyEl.hidden) return;
 
   const isHost = host === game.id;
-  const players = game.racers.map(({ id, name, isBot, team }) => ({
-    id,
-    name,
-    isBot,
-    team,
+  const players = game.racers.map((r) => ({
+    id: r.id,
+    name: r.name,
+    isBot: r.isBot,
+    team: r.team,
+    points: r.points,
+    gained: r.gained,
   }));
+  if (hasResults) players.sort((a, b) => b.points - a.points);
   const now = JSON.stringify([
     players,
     room,
     host,
     isLobby,
+    hasResults,
     game.id,
-    teamCount,
+    teams,
+    goal,
+    round,
   ]);
   if (now === shown) return;
   shown = now;
 
-  el("lobby-title").textContent = `Room: ${room}`;
-  listEl.replaceChildren(...players.map(({ id, name, isBot, team }) => {
+  el("lobby-title").textContent = hasResults
+    ? winnerText(game, round!)
+    : `Room: ${room}`;
+  scoresEl.hidden = !hasResults;
+  // Without teams, everyone has a bar instead of a place in the list.
+  listEl.hidden = hasResults && teamCount === 0;
+  if (hasResults) {
+    const scores = teamCount > 0
+      ? teams.map((points, team) => ({
+        name: TEAM_NAMES[team],
+        color: teamColor(team),
+        points,
+        gained: players.filter((p) => p.team === team)
+          .reduce((sum, p) => sum + p.gained, 0),
+      }))
+      : players.map(({ id, name, points, gained }) => ({
+        name: id === game.id ? `${name} (you)` : name,
+        color: cssColor(id),
+        points,
+        gained,
+      }));
+    scoresEl.replaceChildren(...scoreBars(scores, goal, isOver && !hasSlid));
+    hasSlid = true;
+  }
+  listEl.replaceChildren(...players.map(({ id, name, isBot, team, points }) => {
     const row = document.createElement("li");
     const dot = document.createElement("i");
     dot.style.background = cssColor(id);
@@ -130,7 +255,8 @@ export function updateLobby(
     if (isLobby && team !== null && (id === game.id || isBot && isHost)) {
       row.append(teamPicker(id, name, team, teamCount));
     }
-    if (isBot && isHost) {
+    if (!isLobby) row.append(countPoints(points));
+    if (isBot && isHost && !hasResults) {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = "Remove";
@@ -143,22 +269,31 @@ export function updateLobby(
     }
     return row;
   }));
-  addEl.hidden = !isHost;
+  addEl.hidden = !isHost || hasResults;
+  el("goal-row").hidden = !isHost || !isLobby;
+  if (document.activeElement !== goalEl) goalEl.value = String(goal);
   el("teams-row").hidden = !isHost || !isLobby;
   countButtons.forEach((button, i) => {
     button.ariaPressed = String(TEAM_COUNTS[i] === teamCount);
   });
   addEl.disabled = players.length >= MAX_PLAYERS;
-  startEl.hidden = !isHost || !isLobby;
+  startEl.hidden = !isHost || !(isLobby || isFinished);
+  startEl.textContent = isFinished ? "Play again" : "Start";
   backEl.hidden = !isHost || isLobby;
-  closeEl.hidden = isLobby;
+  closeEl.hidden = isLobby || isFinished;
+  // The next round starts by itself.
+  buttonsEl.hidden = hasResults && !isFinished;
   const hostName = players.find((p) => p.id === host)?.name ?? "the host";
-  noteEl.textContent = !isLobby
+  noteEl.textContent = hasResults && !isFinished
+    ? ""
+    : isFinished
+    ? isHost ? "" : `Waiting for ${hostName} to play again.`
+    : !isLobby
     ? isHost
-      ? "New bots join in from the next round. To change teams, go back to the lobby."
+      ? "New bots join in from the next round. To change anything else, go back to the lobby."
       : ""
     : !isHost
-    ? `Waiting for ${hostName} to start the game.`
+    ? `${goalText(goal)} Waiting for ${hostName} to start the game.`
     : players.length < 2
     ? "On your own, you can only practise."
     : teamCount > 0 && new Set(players.map((p) => p.team)).size < 2

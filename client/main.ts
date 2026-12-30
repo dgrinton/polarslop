@@ -50,6 +50,7 @@ let full: "room" | "server" | null = null;
 let room = "";
 let host = -1;
 let teams: number[] = [];
+let goal = 0;
 let debug = false;
 const debugEl = document.getElementById("debug")!;
 let accumulator = 0;
@@ -72,7 +73,7 @@ function receive(message: ServerMessage) {
     game.receive(message, accumulator / DT);
     round = message.round;
     pickups = message.pickups;
-    ({ host, teams } = message);
+    ({ host, teams, goal } = message);
     placeStartLine(message.start);
     showWalls(message.world.walls);
     showBanks(message.world.walls);
@@ -114,7 +115,9 @@ debugAction("KeyM", "missile", "missile");
 onPress("KeyE", () => debug && send({ type: "boom" }));
 
 function currentInput(game: Prediction): Input {
-  if (round?.phase === "lobby") return { ...IDLE };
+  if (round?.phase === "lobby" || round?.phase === "finished") {
+    return { ...IDLE };
+  }
   const controls = readControls();
   if (game.me && !isAlive(game.me)) return aimWith(controls, game, 1);
   const { throttle, right, handbrake, fire } = controls;
@@ -141,11 +144,12 @@ function updateViews(alpha: number) {
   updatePickups(pickups);
   updateWeapons(game, alpha);
   updateMarker(game, alpha);
-  updateReticles(game, alpha);
+  const hasResults = round?.phase === "over" || round?.phase === "finished";
+  updateReticles(hasResults ? null : game, alpha);
 }
 
-setInterval(() => updateStatus(game, room, full, teams), 250);
-updateStatus(game, room, full, teams);
+setInterval(() => updateStatus(game, room, full, teams, goal), 250);
+updateStatus(game, room, full, teams, goal);
 
 let last = performance.now();
 function frame(now: number) {
@@ -172,7 +176,7 @@ function frame(now: number) {
   emitBurning(game, alpha, dt);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
-  updateLobby(game, round, room, host, teams.length);
+  updateLobby(game, round, room, host, teams, goal);
   if (!started || round?.phase === "lobby") {
     resetCamera();
     showAround(now / 1000);
@@ -185,7 +189,7 @@ function frame(now: number) {
   updateSnow(dt);
   updateNames(game, alpha, dt);
   updateSound(game, effects, alpha);
-  updateHud(game, round, alpha);
+  updateHud(game, round, alpha, teams, goal);
   render();
   requestAnimationFrame(frame);
 }

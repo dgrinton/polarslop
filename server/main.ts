@@ -9,6 +9,7 @@ import {
   parseClientMessage,
   type ServerMessage,
 } from "../shared/protocol.ts";
+import { DEFAULT_GOAL } from "../shared/scoring.ts";
 import { DT } from "../shared/sim.ts";
 import { Game, type Player } from "./game.ts";
 import { type Room, Rooms } from "./rooms.ts";
@@ -24,7 +25,11 @@ const FILES: Record<string, [path: string, type: string]> = {
 };
 
 const rooms = new Rooms(() => {
-  const game = new Game({ lobby: true, debug: Deno.args.includes("--debug") });
+  const game = new Game({
+    lobby: true,
+    goal: DEFAULT_GOAL,
+    debug: Deno.args.includes("--debug"),
+  });
   for (let i = 0; i < Number(option("bots", "0")); i++) game.addBot();
   return game;
 });

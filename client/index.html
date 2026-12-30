@@ -172,7 +172,7 @@
     #lobby-note:empty {
       display: none;
     }
-    #players {
+    #players:not([hidden]) {
       display: grid;
       gap: 6px;
       margin: 0;
@@ -218,7 +218,64 @@
       padding: 4px 10px;
       font-size: 14px;
     }
-    #teams-row:not([hidden]) {
+    #goal {
+      box-sizing: border-box;
+      width: 72px;
+      padding: 8px;
+      border: 0;
+      border-radius: 6px;
+      font: inherit;
+      text-align: center;
+    }
+    #scores:not([hidden]) {
+      display: grid;
+      gap: 10px;
+    }
+    .score-label,
+    .score-scale {
+      display: flex;
+      justify-content: space-between;
+    }
+    .score-label {
+      margin-bottom: 4px;
+      font-weight: 700;
+    }
+    .score-bar {
+      position: relative;
+      height: 18px;
+      border-radius: 4px;
+      background: #ffffff1f;
+      overflow: hidden;
+    }
+    .score-bar i {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+    }
+    .score-bar::after {
+      content: "";
+      position: absolute;
+      left: calc(50% - 1px);
+      width: 2px;
+      height: 100%;
+      background: #fff;
+    }
+    .score-scale {
+      margin-top: -6px;
+      font-size: 13px;
+      opacity: 0.8;
+    }
+    .score-scale span {
+      flex: 1;
+      text-align: center;
+    }
+    .score-scale span:first-child {
+      text-align: left;
+    }
+    .score-scale span:last-child {
+      text-align: right;
+    }
+    :is(#teams-row, #goal-row):not([hidden]) {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -248,7 +305,7 @@
       border-bottom: 2px solid;
       font-weight: 700;
     }
-    #lobby .buttons {
+    #lobby .buttons:not([hidden]) {
       display: flex;
       gap: 10px;
     }
@@ -508,11 +565,14 @@
     </form>
     <div id="lobby" hidden>
       <h2 id="lobby-title"></h2>
+      <div id="scores" hidden></div>
       <ul id="players"></ul>
       <button id="add-bot" type="button">Add a bot</button>
       <div id="teams-row">Teams <div id="teams"></div></div>
+      <label id="goal-row">Points to win (0: no end)
+        <input id="goal" type="number" min="0"></label>
       <div id="lobby-note"></div>
-      <div class="buttons">
+      <div id="lobby-buttons" class="buttons">
         <button id="leave" type="button">Leave</button>
         <button id="back-to-lobby" type="button">Back to lobby</button>
         <button id="close-lobby" type="button">Close</button>

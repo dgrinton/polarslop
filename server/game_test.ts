@@ -1,3 +1,4 @@
+import { pointsFor } from "../shared/scoring.ts";
 import { isAlive } from "../shared/world.ts";
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Prediction } from "../client/prediction.ts";
@@ -439,8 +440,11 @@ Deno.test("the last team with a car left wins, together", () => {
     winner: null,
     winningTeam: host.team!,
   });
-  assertEquals(game.teams, [1, 0]);
-  assertEquals([host, other, mate, rival].map((p) => p.wins), [1, 0, 1, 0]);
+  // The host went out first, unless the other was even further back.
+  const points = [host, other, mate, rival].map((p) => p.points);
+  assertEquals(points[2], pointsFor(4)[0]);
+  assertEquals(points[3], pointsFor(4)[1]);
+  assertEquals(game.teams, [points[0] + points[2], points[1] + points[3]]);
 });
 
 Deno.test("there's no round with everyone on the same team", () => {

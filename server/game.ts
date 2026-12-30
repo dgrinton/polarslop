@@ -7,6 +7,7 @@ import {
   spawnCar,
   SUNK_Y,
 } from "../shared/sim.ts";
+import { pointsFor } from "../shared/scoring.ts";
 import {
   ALL_WALLS,
   MAX_PLAYERS,
@@ -76,6 +77,7 @@ export interface Player extends Racer {
 interface Options {
   /** Wait for the host to start the game, instead of starting by itself. */
   lobby?: boolean;
+  goal?: number;
   /** Rounds need this many cars, at least one of them driven by a person. */
   minPlayers?: number;
   pickups?: boolean;
@@ -97,7 +99,13 @@ export class Game {
     locked: 0,
   };
   round: Round;
-  /** Rounds won by each team. Empty when there are none. */
+  /** Points needed to win the game, by winning a round. 0 if it never ends. */
+  goal: number;
+  /** Everyone who started the round. */
+  #field: Player[] = [];
+  /** Those of them who went out, in order. */
+  #outs: Player[] = [];
+  /** Points of each team. Empty when there are none. */
   teams: number[] = [];
   /** The start line in use. */
   start = STARTS[0];
@@ -120,6 +128,7 @@ export class Game {
   constructor(
     {
       lobby = false,
+      goal = 0,
       minPlayers = 2,
       pickups = true,
       changeWalls = true,
@@ -128,6 +137,7 @@ export class Game {
     }: Options = {},
   ) {
     this.round = { phase: lobby ? "lobby" : "waiting", winner: null };
+    this.goal = goal;
     this.debug = debug;
     this.#minPlayers = minPlayers;
     this.#changeWalls = changeWalls;
@@ -185,7 +195,8 @@ export class Game {
       boost: 0,
       distance: 0,
       spawned: this.#tick,
-      wins: 0,
+      points: 0,
+      gained: 0,
       queue: [],
       received: 0,
       ack: 0,
@@ -196,7 +207,7 @@ export class Game {
       wantsBoom: false,
     };
     player.distance = progressAt(player.car.x, player.car.z);
-    if (["playing", "over"].includes(this.round.phase)) {
+    if (["playing", "over", "finished"].includes(this.round.phase)) {
       // Watch until the next round.
       player.health = 0;
       player.car.y = SUNK_Y;
@@ -246,6 +257,10 @@ export class Game {
     } else if (message.type === "removeBot") {
       const bot = this.players.find((p) => p.isBot && p.id === message.id);
       if (bot && player === this.host) this.leave(bot);
+    } else if (message.type === "goal") {
+      if (player === this.host && this.round.phase === "lobby") {
+        this.goal = message.points;
+      }
     } else if (message.type === "teams") {
       if (player === this.host && this.round.phase === "lobby") {
         this.#setTeams(message.count);
@@ -261,8 +276,8 @@ export class Game {
     } else if (message.type === "lobby") {
       if (player === this.host) this.#openLobby();
     } else if (message.type === "start") {
-      if (player === this.host && this.round.phase === "lobby") this.#reset();
-    } else if (!this.debug || this.round.phase === "lobby") return;
+      if (player === this.host && this.#isStopped) this.#reset();
+    } else if (!this.debug || this.#isStopped) return;
     else if (message.type === "reset") this.#wantsReset = true;
     else if (message.type === "kill") player.wantsKill = true;
     else if (message.type === "missile") {
@@ -274,12 +289,17 @@ export class Game {
     } else player.wantsBoom = true;
   }
 
+  /** Before and after the game, nobody can drive. */
+  get #isStopped() {
+    return this.round.phase === "lobby" || this.round.phase === "finished";
+  }
+
   tick() {
     this.#tick++;
     if (this.#wantsReset) this.#reset();
     this.#updateRound();
     for (const p of this.players) {
-      if (this.round.phase === "lobby") {
+      if (this.#isStopped) {
         this.#takeInput(p);
         p.input = { ...IDLE };
       } else if (p.bot) p.input = p.bot.drive(p, this.pickups, this.world);
@@ -314,7 +334,7 @@ export class Game {
   /** Start again from the beginning. */
   #reset() {
     this.#clear();
-    for (const p of this.players) p.wins = 0;
+    for (const p of this.players) p.points = p.gained = 0;
     this.teams.fill(0);
     if (this.#canStart()) this.#startRound();
     else {
@@ -351,7 +371,7 @@ export class Game {
   }
 
   #updateRound() {
-    if (this.round.phase === "lobby") return;
+    if (this.#isStopped) return;
     if (this.round.phase === "waiting") {
       if (this.#canStart()) this.#startRound();
       else this.#runSandbox();
@@ -363,6 +383,7 @@ export class Game {
         }
         p.wantsKill = p.wantsBoom = false;
       }
+      this.#noteOuts();
       const alive = this.players.filter(isAlive);
       const enough = this.#testing ? 1 : 2;
       if (countSides(alive) >= enough && this.players.some((p) => !p.bot)) {
@@ -371,7 +392,8 @@ export class Game {
       this.#finishRound(countSides(alive) === 1 ? alive[0] : null);
       this.#overTicks = ROUND_OVER_TICKS;
     } else if (--this.#overTicks <= 0) {
-      if (this.#canStart()) this.#startRound();
+      if (this.round.isFinal) this.round = { ...this.round, phase: "finished" };
+      else if (this.#canStart()) this.#startRound();
       else {
         this.round = { phase: "waiting", winner: null };
         this.#lineUp();
@@ -413,17 +435,39 @@ export class Game {
   /** Given one of the survivors, if they're all on the same side. */
   #finishRound(winner: Player | null) {
     this.round = { phase: "over", winner: null };
+    this.#givePoints(winner !== null);
     if (!winner) return;
     const { team } = winner;
     if (team === null) {
       this.round.winner = winner.id;
-      winner.wins++;
-      return;
-    }
-    // Those who went out share in the win.
-    this.round.winningTeam = team;
-    this.teams[team]++;
-    for (const p of this.players) if (p.team === team) p.wins++;
+    } else this.round.winningTeam = team;
+    // Having enough points isn't enough: it takes winning a round.
+    const points = team === null ? winner.points : this.teams[team];
+    if (this.goal > 0 && points >= this.goal) this.round.isFinal = true;
+  }
+
+  /** Remember who went out. If it was at once, those behind went first. */
+  #noteOuts() {
+    const outs = this.#field.filter((p) =>
+      !this.#outs.includes(p) && !(isAlive(p) && this.players.includes(p))
+    );
+    this.#outs.push(...outs.sort((a, b) => a.distance - b.distance));
+  }
+
+  /** For everyone's place in the round, and to their team as well. */
+  #givePoints(isWon: boolean) {
+    for (const p of this.players) p.gained = 0;
+    const left = this.#field.filter((p) => !this.#outs.includes(p))
+      .sort((a, b) => a.distance - b.distance);
+    const places = [...this.#outs, ...left].reverse();
+    pointsFor(places.length).forEach((points, place) => {
+      // There's no first place in a draw.
+      if (place === 0 && !isWon) return;
+      const p = places[place];
+      p.gained = points;
+      p.points += points;
+      if (p.team !== null) this.teams[p.team] += points;
+    });
   }
 
   #canStart() {
@@ -434,6 +478,8 @@ export class Game {
 
   #startRound() {
     this.round = { phase: "playing", winner: null };
+    this.#field = [...this.players];
+    this.#outs = [];
     this.#lineUp();
     if (this.#changeWalls) this.world.walls = randomWalls(this.#random);
     this.world.locked = COUNTDOWN_TICKS;
@@ -514,7 +560,7 @@ export class Game {
     };
     const effects = this.#effects;
     this.#effects = [];
-    const { round, teams, start, pickups } = this;
+    const { round, goal, teams, start, pickups } = this;
     const host = this.host?.id ?? -1;
     return this.players.map((p) => [
       p,
@@ -524,6 +570,7 @@ export class Game {
         world,
         round,
         host,
+        goal,
         teams,
         start,
         pickups,
@@ -544,7 +591,8 @@ function disarm(p: Player) {
 
 /** Leaves out the server's own data about a player. */
 function publicState(p: Player): Racer {
-  const { id, name, isBot, team, car, input, health, distance, wins } = p;
+  const { id, name, isBot, team, car, input, health, distance } = p;
+  const { points, gained } = p;
   const { weapon, ammo, reload, shots, oiled, spilling, blind } = p;
   const { target, lock, launching, revving, boost, spawned } = p;
   return {
@@ -556,7 +604,8 @@ function publicState(p: Player): Racer {
     input,
     health,
     distance,
-    wins,
+    points,
+    gained,
     weapon,
     ammo,
     reload,
