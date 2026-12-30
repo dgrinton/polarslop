@@ -7,6 +7,8 @@ import {
   LAP_LENGTH,
   progressAt,
   STRAIGHT_HALF,
+  TRACK_HALF_WIDTH,
+  TURN_RADIUS,
   wallAlong,
 } from "./track.ts";
 import { explode, MUZZLE_HEIGHT, nextShotId, touchesCar } from "./weapons.ts";
@@ -58,6 +60,28 @@ const MIN_SPEED = 30;
 /** In metres. Far too wide to get round the turns, whatever the speed. */
 const TURNING_CIRCLE = 60;
 const LOOK_AHEAD = 20;
+/**
+ * Missiles fly in formation, so that they don't overlap. Nobody has two at once,
+ * so each player has their own place in it: how far sideways and up, times the
+ * spacing in metres.
+ */
+const FORMATION = [
+  [-1, 0],
+  [1, 0],
+  [0, 1],
+  [-2, 1],
+  [2, 1],
+  [-3, 0],
+  [3, 0],
+  [0, 2],
+];
+const SPACING = { sideways: 0.9, up: 1.1 };
+/** It closes up between these distances from the target, to this part. */
+const SPREAD_DISTANCE = 10;
+const CLOSED_DISTANCE = 3;
+const CLOSED = 0.3;
+/** How far to keep from the edge of the road, to clear the posts of arches. */
+const EDGE_MARGIN = 0.9;
 const FUSE_TICKS = 15 * 60;
 
 /** Players can't aim again until their missile is gone. */
@@ -125,12 +149,13 @@ function launch(world: World, racer: Racer, target: Racer) {
       Math.hypot(car.x - x, car.z - zAt(along)) < LAUNCH_CLEARANCE
     )
   ) along--;
+  const { sideways, up } = placeOf(racer.id);
   world.missiles.push({
     id: nextShotId(racer),
     owner: racer.id,
     target: target.id,
-    x,
-    y: heightAt(Math.abs(target.car.z - zAt(along))),
+    x: x + sideways,
+    y: heightAt(Math.abs(target.car.z - zAt(along))) + up,
     z: zAt(along),
     heading: flip > 0 ? 0 : Math.PI,
     fuse: FUSE_TICKS,
@@ -141,6 +166,47 @@ function launch(world: World, racer: Racer, target: Racer) {
 /** How high to fly at some distance from the target. */
 const heightAt = (gap: number) =>
   MUZZLE_HEIGHT + Math.max(0, gap - LEVEL_DISTANCE) * GLIDE_SLOPE;
+
+/** Someone's place in the formation, in metres. */
+function placeOf(owner: number) {
+  const [sideways, up] = FORMATION[owner % FORMATION.length];
+  return { sideways: sideways * SPACING.sideways, up: up * SPACING.up };
+}
+
+/** From the middle of the formation to its sides, in metres. */
+const HALF_WIDTH = Math.max(...FORMATION.map(([s]) => s)) * SPACING.sideways;
+
+/** How spread out the formation is, from 0 to 1. */
+function spreadOf(missile: Missile, car: Car) {
+  const gap = distanceTo(missile, car);
+  const spread = (gap - CLOSED_DISTANCE) / (SPREAD_DISTANCE - CLOSED_DISTANCE);
+  // When it's catching up fast, it needs room to turn towards the target.
+  const speed = speedOf(missile, car);
+  const run = gap * speed / (speed - paceOf(missile, car));
+  const room = run ** 2 / (4 * TURNING_CIRCLE * 2 * HALF_WIDTH);
+  return Math.max(0, Math.min(1, spread, room));
+}
+
+/** Where to fly to, for a missile to keep its place on the way to its target. */
+function aimFor(missile: Missile, car: Car) {
+  const gap = distanceTo(missile, car);
+  const spread = spreadOf(missile, car);
+  const part = CLOSED + (1 - CLOSED) * spread;
+  const { sideways, up } = placeOf(missile.owner);
+  const middle = Math.sign(car.x) * TURN_RADIUS;
+  const off = car.x - middle;
+  // Cars in a side lane are further out than the edge of the road.
+  const edge = Math.max(TRACK_HALF_WIDTH, Math.abs(off)) - EDGE_MARGIN;
+  const within = (x: number, most: number) =>
+    Math.max(-most, Math.min(most, x));
+  // Next to an edge, the whole formation moves over, until it closes up.
+  const over = within(off, edge - HALF_WIDTH * part) - off;
+  return {
+    x: middle + within(off + over * spread + sideways * part, edge),
+    y: heightAt(gap) + up * part,
+    z: car.z,
+  };
+}
 
 const distanceTo = ({ x, z }: Missile, car: Car) =>
   Math.hypot(car.x - x, car.z - z);
@@ -165,7 +231,7 @@ function stepMissile(missile: Missile, world: World) {
   if (along < 0) {
     // Not there yet. Come in over the wall and the yard.
     missile.z += Math.cos(missile.heading) * step;
-    if (car) sinkTo(missile, heightAt(distanceTo(missile, car)));
+    if (car) sinkTo(missile, aimFor(missile, car).y);
     return false;
   }
   // When blinded, fly straight on, and level.
@@ -183,8 +249,8 @@ function stepMissile(missile: Missile, world: World) {
 
 function steer(missile: Missile, step: number, car?: Car) {
   // Without a target in sight, follow the track, and come down to crash.
-  const seen = car && isInSight(missile, car) ? car : null;
-  sinkTo(missile, seen ? heightAt(distanceTo(missile, seen)) : MUZZLE_HEIGHT);
+  const seen = car && isInSight(missile, car) ? aimFor(missile, car) : null;
+  sinkTo(missile, seen ? seen.y : MUZZLE_HEIGHT);
   const aim = seen ??
     centreline(progressAt(missile.x, missile.z) + LOOK_AHEAD);
   const turn = Math.atan2(aim.x - missile.x, aim.z - missile.z) -
@@ -203,12 +269,15 @@ function sinkTo(missile: Missile, height: number) {
 
 function speedOf(missile: Missile, car?: Car) {
   if (!car) return TOP_SPEED;
-  const { heading } = missile;
   const gap = distanceTo(missile, car);
   const closing = CREEP_SPEED + Math.max(0, gap - CREEP_DISTANCE) * CATCH_UP;
-  const pace = car.vx * Math.sin(heading) + car.vz * Math.cos(heading);
+  const pace = paceOf(missile, car);
   return Math.max(MIN_SPEED, pace + Math.min(MAX_CLOSING_SPEED, closing));
 }
+
+/** How fast a car moves the way a missile is flying. */
+const paceOf = ({ heading }: Missile, { vx, vz }: Car) =>
+  vx * Math.sin(heading) + vz * Math.cos(heading);
 
 /** Whether there's road all the way. */
 function isInSight({ x, z }: Missile, car: Car) {

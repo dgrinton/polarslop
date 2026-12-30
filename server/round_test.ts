@@ -9,7 +9,14 @@ import {
   LOCK_RADIUS,
   LOCK_TICKS,
 } from "../shared/missiles.ts";
-import { IDLE, type Input, isOut, TOP_SPEED } from "../shared/sim.ts";
+import {
+  DT,
+  IDLE,
+  type Input,
+  isOut,
+  spawnCar,
+  TOP_SPEED,
+} from "../shared/sim.ts";
 import {
   aimGun,
   castRay,
@@ -932,6 +939,69 @@ Deno.test("a missile hits cars close behind its target, but clears others", () =
     const hurt = (isHit ? other : target).health;
     assert(hurt < MAX_HEALTH, `${gap} m behind`);
     if (gap > 5) assert(!beside, `${gap} m behind`);
+  }
+});
+
+/** Everyone but two launches at the first, who drives off the middle. */
+function salvo(off: number, speed: number) {
+  const { game, players } = startedRound(MAX_PLAYERS);
+  const [target, other, ...ghosts] = players;
+  let at = 60;
+  /** Whatever hits them, both drive on. */
+  const drive = () => {
+    at += speed * DT;
+    for (const [p, progress] of [[target, at], [other, at + 20]] as const) {
+      Object.assign(p.car, spawnCar());
+      place(p, progress);
+      p.car.vz = speed;
+    }
+    target.car.x += off;
+  };
+  drive();
+  for (const p of ghosts) {
+    p.health = 0;
+    p.car.y = -20;
+    p.target = target.id;
+    p.launching = 1;
+  }
+  game.tick();
+  assertEquals(game.world.missiles.length, ghosts.length);
+  return { game, target, drive };
+}
+const NEAR_EDGE = TRACK_HALF_WIDTH - 0.5;
+
+Deno.test("missiles launched together don't overlap", () => {
+  for (const off of [-NEAR_EDGE, 0, NEAR_EDGE]) {
+    const { game, target, drive } = salvo(off, 25);
+    const { missiles } = game.world;
+    // Until they're about to hit. By then they may touch.
+    while (target.car.z - missiles[0].z > LEVEL_DISTANCE) {
+      for (const [i, a] of missiles.entries()) {
+        for (const b of missiles.slice(i + 1)) {
+          const apart = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+          assert(apart > 0.7, `${apart} m apart, ${off} m off the middle`);
+        }
+      }
+      drive();
+      game.tick();
+    }
+  }
+});
+
+Deno.test("a missile hits from anywhere in the formation", () => {
+  for (const speed of [0, 25]) {
+    for (const off of [-NEAR_EDGE, 0, NEAR_EDGE]) {
+      for (let i = 0; i < MAX_PLAYERS - 2; i++) {
+        const { game, target, drive } = salvo(off, speed);
+        game.world.missiles = [game.world.missiles[i]];
+        until(game, () => {
+          if (game.world.missiles.length > 0) drive();
+          return game.world.missiles.length === 0;
+        });
+        const from = `${i}, ${off} m off the middle, at ${speed} m/s`;
+        assert(target.health < MAX_HEALTH, from);
+      }
+    }
   }
 });
 
