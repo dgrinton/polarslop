@@ -7,7 +7,7 @@ import {
   spawnCar,
   SUNK_Y,
 } from "../shared/sim.ts";
-import { pointsFor } from "../shared/scoring.ts";
+import { minPoints, pointsFor } from "../shared/scoring.ts";
 import {
   ALL_WALLS,
   MAX_PLAYERS,
@@ -464,9 +464,9 @@ export class Game {
       // There's no first place in a draw.
       if (place === 0 && !isWon) return;
       const p = places[place];
-      p.gained = points;
-      p.points += points;
-      if (p.team !== null) this.teams[p.team] += points;
+      p.gained = Math.max(points, minPoints(this.goal) - p.points);
+      p.points += p.gained;
+      if (p.team !== null) this.teams[p.team] += p.gained;
     });
   }
 

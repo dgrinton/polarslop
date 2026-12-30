@@ -1,6 +1,11 @@
 import { assert, assertEquals } from "@std/assert";
 import { parseClientMessage } from "../shared/protocol.ts";
-import { MAX_GOAL, mostPoints, pointsFor } from "../shared/scoring.ts";
+import {
+  MAX_GOAL,
+  minPoints,
+  mostPoints,
+  pointsFor,
+} from "../shared/scoring.ts";
 import { Game, type Player } from "./game.ts";
 
 /** A game under way, where the first person is the host. */
@@ -84,6 +89,27 @@ Deno.test("teams add up their players' points", () => {
   // First and second: both are still driving at the end.
   knockOut(game, b, b2);
   assertEquals(game.teams, [3, -3]);
+});
+
+Deno.test("points only go down to a limit, for teams' players too", () => {
+  assertEquals(minPoints(20), -20);
+  for (const [goal, teams] of [[0, 0], [0, 2], [20, 0], [20, 2]]) {
+    const { game, players: [a, b] } = started(2, goal, teams);
+    const limit = minPoints(goal);
+    // One short of the limit, so that only part of the loss counts.
+    b.points = limit + 1;
+    knockOut(game, b);
+    assertEquals([b.points, b.gained], [limit, -1]);
+    if (teams) assertEquals(game.teams, [pointsFor(2)[0], -1]);
+    nextPhase(game);
+    knockOut(game, b);
+    assertEquals([b.points, b.gained], [limit, 0]);
+    if (teams) assertEquals(game.teams, [2 * pointsFor(2)[0], -1]);
+    nextPhase(game);
+    // Winning counts in full from there.
+    knockOut(game, a);
+    assertEquals(b.points, limit + pointsFor(2)[0]);
+  }
 });
 
 Deno.test("winning the game takes enough points and winning a round", () => {

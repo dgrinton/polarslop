@@ -23,7 +23,7 @@ lobby. The last team with a car left wins, but you can still hurt your own.
 Each round gives 2 points to the winner and 1 for second place, but takes 1 from
 the second last and 2 from the last. Teams add up their players' points. To win
 the game, win a round and have 10 points after it, or however many the host
-chose.
+chose. Nobody goes further below 0 than that.
 
 |           | Keyboard          | Controller         |
 | --------- | ----------------- | ------------------ |

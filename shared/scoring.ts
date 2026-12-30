@@ -3,6 +3,11 @@
 /** Points needed to win the game. 0 is to play on for ever. */
 export const DEFAULT_GOAL = 10;
 export const MAX_GOAL = 100;
+/**
+ * Nobody's points go below this, so that they can still catch up: as far below
+ * 0 as the goal is above it.
+ */
+export const minPoints = (goal: number) => -(goal || DEFAULT_GOAL);
 
 /** For the first and second places, and for the last and second last. */
 const TOP = [2, 1];
