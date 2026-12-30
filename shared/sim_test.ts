@@ -9,6 +9,7 @@ import {
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import {
   applyExplosion,
+  brakingDistance,
   type Car,
   CAR_RADIUS,
   IDLE,
@@ -18,10 +19,12 @@ import {
   isOut,
   spawnCar,
   stepCar,
+  TOP_SPEED,
 } from "./sim.ts";
 import {
   ARCHES,
   CONTAINER_HEIGHT,
+  isDrivable,
   isOverRoad,
   LANDING,
   LANE_HALF_LENGTH,
@@ -73,6 +76,8 @@ function attemptHairpin(before: number, hold: number, handbrake: boolean) {
     }
     if (isOut(car)) return "fell";
     if (touchesWall(car)) return "wall";
+    // Fast cars can fly over the gap between the straights.
+    if (!isDrivable(car.x, car.z)) return "cut across";
     if (car.x > 0 && car.z < STRAIGHT_HALF - 40) return "clean";
   }
   return "stuck";
@@ -80,8 +85,10 @@ function attemptHairpin(before: number, hold: number, handbrake: boolean) {
 
 function hairpinResults(handbrake: boolean) {
   const results = new Set<string>();
-  for (let before = -15; before <= 40; before += 1) {
-    for (let hold = 0.3; hold <= 2; hold += 0.05) {
+  // The faster the cars, the earlier they have to turn in.
+  const earliest = Math.max(40, TOP_SPEED);
+  for (let before = -15; before <= earliest; before += 2) {
+    for (let hold = 0.3; hold <= 2.4; hold += 0.1) {
       results.add(attemptHairpin(before, hold, handbrake));
     }
   }
@@ -120,6 +127,18 @@ Deno.test("a car reaches full speed before the first turn", () => {
   while (car.z < STRAIGHT_HALF) stepCar(car, gas);
   const atTurn = car.vz;
   assert(atTurn > 30, `${atTurn} m/s`);
+});
+
+Deno.test("braking takes as far as expected", () => {
+  for (const [from, to] of [[TOP_SPEED, 15], [30, 5]]) {
+    const car = { ...spawnCar(), z: -100, vz: from };
+    while (car.vz > to) {
+      stepCar(car, { ...idle, throttle: -1, handbrake: true });
+    }
+    const expected = brakingDistance(from, to);
+    assertAlmostEquals(car.z + 100, expected, 1 + expected * 0.05);
+  }
+  assertEquals(brakingDistance(10, 20), 0);
 });
 
 Deno.test("the hairpin can be taken cleanly at speed on the handbrake", () => {

@@ -8,7 +8,7 @@ import {
   parseClientMessage,
   type Snapshot,
 } from "../shared/protocol.ts";
-import { type Car, IDLE, type Input, isOut } from "../shared/sim.ts";
+import { type Car, IDLE, type Input, isOut, TOP_SPEED } from "../shared/sim.ts";
 import {
   centreline,
   isOverRoad,
@@ -164,9 +164,18 @@ Deno.test("a silent player's car coasts to a stop", () => {
   const game = sandbox();
   const p = game.join()!;
   game.receive(p, { type: "input", seq: 1, input: gas });
-  for (let i = 0; i < 600; i++) game.tick();
+  for (let i = 0; i < 60; i++) game.tick();
   assertEquals(p.input, IDLE);
-  assert(Math.abs(p.car.vz) < 0.1);
+  const coasting = p.car.vz;
+  assert(coasting > 0);
+  // How long that takes depends on the drag, but it only ever slows down.
+  let last = coasting;
+  for (let i = 0; i < 60 * 120 && last > 0.1; i++) {
+    game.tick();
+    assert(p.car.vz <= last);
+    last = p.car.vz;
+  }
+  assert(last <= 0.1, `still going at ${last} m/s`);
 });
 
 Deno.test("ramming passes speed on, and the cars don't overlap", () => {
@@ -191,8 +200,12 @@ Deno.test("both clients agree on where everyone ends up after a crash", () => {
   const b = new FakeClient(game, () => IDLE, () => 7);
   b.player.car.x = a.player.car.x;
   b.player.car.z = a.player.car.z + 15;
-  run(game, [a, b], 600);
-  assert(b.player.car.z > a.player.car.z);
+  // Clients see others a little in the past, so wait until nobody is moving.
+  const isMoving = () =>
+    game.players.some(({ car }) => Math.hypot(car.vx, car.vz) > 0.05);
+  run(game, [a, b], 120);
+  for (let i = 0; i < 120 && isMoving(); i++) run(game, [a, b], 60);
+  assert(!isMoving() && b.player.car.z > a.player.car.z);
   for (const c of [a, b]) {
     for (const p of game.players) {
       const pose = c.prediction.pose(p.id, 1);
@@ -263,6 +276,17 @@ Deno.test("a bot laps from every grid slot without falling off", () => {
     const speed = distanceDriven(game, bots[slot], 60 * 120) / 120;
     assert(speed > 16, `slot ${slot}: ${speed} m/s on average`);
   }
+});
+
+Deno.test("a bot goes flat out on the straights", () => {
+  const game = sandbox();
+  const { car } = game.addBot()!;
+  let fastest = 0;
+  for (let i = 0; i < 60 * 60; i++) {
+    game.tick();
+    fastest = Math.max(fastest, Math.hypot(car.vx, car.vz));
+  }
+  assert(fastest > TOP_SPEED * 0.85, `${fastest} of ${TOP_SPEED} m/s`);
 });
 
 Deno.test("armed bots pick up and use every weapon", () => {

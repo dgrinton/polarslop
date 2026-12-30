@@ -4,7 +4,7 @@
  * then it fires missiles at whoever is left.
  */
 import { hasMissile, LOCK_TICKS } from "../shared/missiles.ts";
-import { DT, IDLE, type Input } from "../shared/sim.ts";
+import { brakingDistance, DT, IDLE, type Input } from "../shared/sim.ts";
 import {
   centreline,
   distanceToHairpin,
@@ -24,13 +24,12 @@ import {
 } from "../shared/world.ts";
 import type { Pickup } from "./pickups.ts";
 
-const CRUISE_SPEED = 36;
-const HAIRPIN_SPEED = 14;
+const HAIRPIN_SPEED = 18;
+/** Finish slowing down this many metres before the hairpin. */
+const BRAKING_MARGIN = 5;
 /** While pointing well away from where it should be going. */
 const TURNING_SPEED = 4;
 const TURNING_ERROR = 0.6;
-/** Assumed slowing-down rate on the approach, including drag. */
-const BRAKING = 14;
 /** Swing round with the handbrake when this far off course at speed. */
 const HANDBRAKE_ERROR = 0.25;
 const HANDBRAKE_SPEED = 8;
@@ -112,17 +111,22 @@ export class Bot {
       return { throttle, steer, handbrake: false, fire, aim: null };
     }
 
-    const limit = Math.min(
-      turning ? TURNING_SPEED : CRUISE_SPEED,
-      Math.sqrt(HAIRPIN_SPEED ** 2 + 2 * BRAKING * distanceToHairpin(progress)),
-    );
+    // Flat out, until it's time to brake for the hairpin.
+    const room = distanceToHairpin(progress) - BRAKING_MARGIN;
+    const braking = speed > HAIRPIN_SPEED &&
+      brakingDistance(speed, HAIRPIN_SPEED) > room;
+    const limit = turning
+      ? TURNING_SPEED
+      : braking || room < 0
+      ? HAIRPIN_SPEED
+      : Infinity;
     return {
       // Forward speed, so that rolling backwards calls for more throttle.
       throttle: clamp(
         limit - car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading),
       ),
       steer: clamp(error * 3),
-      handbrake: turning ||
+      handbrake: turning || braking ||
         (Math.abs(error) > HANDBRAKE_ERROR && speed > HANDBRAKE_SPEED),
       fire,
       aim: null,

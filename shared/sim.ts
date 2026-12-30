@@ -104,6 +104,16 @@ export const TOP_SPEED = (() => {
   return speed;
 })();
 
+/** Metres it takes to slow down with both the brakes and the handbrake. */
+export function brakingDistance(from: number, to: number) {
+  if (from <= to) return 0;
+  // Drag grows with speed, and the brakes always slow it by as much.
+  const drag = DRAG + HANDBRAKE_SCRUB;
+  const slowing = (speed: number) => drag * speed + BRAKE;
+  return (from - to) / drag -
+    BRAKE / drag ** 2 * Math.log(slowing(from) / slowing(to));
+}
+
 /**
  * Where a knocked-out player is aiming: how far right of and above the nearest
  * car on the screen, in half screen heights.
