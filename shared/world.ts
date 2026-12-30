@@ -38,14 +38,11 @@ export const COUNTDOWN_TICKS = 3 * COUNT_TICKS;
 export const BOOST_WINDOW_TICKS = 10;
 export const BOOST_TICKS = 60;
 const BOOST_POWER = 0.3;
-/**
- * The camera shows cars up to this many metres of lap behind the leader, and
- * any that are this close in a straight line.
- */
+/** The camera shows cars up to this many metres from the leader. */
 export const MAX_IN_VIEW = 35;
-/** Off screen, they have until this far back to recover before they're out. */
+/** Off screen, they have until this far away to recover before they're out. */
 export const MAX_BEHIND = 75;
-/** Extra engine power for a car that far behind; less when closer. */
+/** Extra engine power for a car that far away; less when closer. */
 const CATCH_UP_BOOST = 0.1;
 /** Nobody covers this much of a lap in one tick without cutting across. */
 const SHORTCUT = 10;
@@ -164,27 +161,21 @@ export function isAlive({ car, health }: Racer) {
   return health > 0 && !isOut(car);
 }
 
-/**
- * Whether a car can be seen beside the leader, even if it's most of a lap
- * behind after being thrown across to the other straight.
- */
-export function isNearLeader({ racers }: World, { car }: Racer) {
+/** Whoever has driven furthest round, of those still in the round. */
+export function leaderOf<R extends Racer>({ racers }: World<R>): R | null {
   const alive = racers.filter(isAlive);
-  if (alive.length === 0) return true;
-  const { car: first } = alive.reduce((a, b) =>
-    b.distance > a.distance ? b : a
-  );
-  return Math.hypot(car.x - first.x, car.z - first.z) <= MAX_IN_VIEW;
+  if (alive.length === 0) return null;
+  return alive.reduce((a, b) => b.distance > a.distance ? b : a);
 }
 
-/** Whether a car is further behind than this, and out of sight. */
-export const isLeftBehind = (world: World, racer: Racer, limit: number) =>
-  behindLeader(world, racer) > limit && !isNearLeader(world, racer);
-
-/** Metres along the lap between a car and whoever is in front. */
-export function behindLeader({ racers }: World, racer: Racer) {
-  const alive = racers.filter(isAlive).map((r) => r.distance);
-  return Math.max(racer.distance, ...alive) - racer.distance;
+/**
+ * Metres between a car and the leader, in a straight line. Along the lap would
+ * be unfair on a car that turned round, and is level with the leader but on the
+ * other straight.
+ */
+export function fromLeader(world: World, { car }: Racer) {
+  const first = leaderOf(world)?.car ?? car;
+  return Math.hypot(car.x - first.x, car.z - first.z);
 }
 
 /**
@@ -200,6 +191,21 @@ function trackDistance(racer: Racer) {
   // Being thrown across the gap onto a later part of the lap doesn't count as
   // having driven there: it puts the car most of a lap behind instead.
   racer.distance += step > SHORTCUT ? step - LAP_LENGTH : step;
+}
+
+/**
+ * A car that turned round, and met the leader at the other end of the track, is
+ * a lap behind. Once the leader has passed it, forget that lap, so that it can
+ * take the lead again.
+ */
+function forgiveLaps(world: World) {
+  const first = leaderOf(world);
+  if (!first) return;
+  for (const r of world.racers) {
+    while (isAlive(r) && r.distance <= first.distance - LAP_LENGTH) {
+      r.distance += LAP_LENGTH;
+    }
+  }
 }
 
 /** Whether accelerating at this point of the countdown earns a boost. */
@@ -222,7 +228,7 @@ export function stepWorld(world: World): Effect[] {
   const { racers } = world;
   const effects: Effect[] = [];
   if (world.locked > 0) countDown(world);
-  const behind = racers.map((r) => behindLeader(world, r));
+  const behind = racers.map((r) => fromLeader(world, r));
   for (const [i, r] of racers.entries()) {
     if (r.oiled > 0) r.oiled--;
     if (r.blind > 0) r.blind--;
@@ -242,6 +248,7 @@ export function stepWorld(world: World): Effect[] {
     }
   }
   for (const r of racers) if (isAlive(r)) trackDistance(r);
+  forgiveLaps(world);
   stepSlicks(world);
   stepMines(world, effects);
   stepTargeting(world);

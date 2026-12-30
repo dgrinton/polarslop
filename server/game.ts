@@ -21,8 +21,9 @@ import { explode, nextShotId } from "../shared/weapons.ts";
 import {
   COUNTDOWN_TICKS,
   type Effect,
+  fromLeader,
   isAlive,
-  isLeftBehind,
+  leaderOf,
   MAX_BEHIND,
   MAX_HEALTH,
   MAX_IN_VIEW,
@@ -327,11 +328,8 @@ export class Game {
     if (this.round.phase === "playing") this.#dropStragglers();
     this.#pickups?.tick(this.players);
     // The camera follows the leader too, so this is where everyone's looking.
-    const alive = this.players.filter(isAlive);
-    if (alive.length > 0) {
-      const { car } = alive.reduce((a, b) => b.distance > a.distance ? b : a);
-      this.#front = progressAt(car.x, car.z);
-    }
+    const first = leaderOf(this.world);
+    if (first) this.#front = progressAt(first.car.x, first.car.z);
   }
 
   #openLobby() {
@@ -424,17 +422,14 @@ export class Game {
   }
 
   /**
-   * Blow up any car that has fallen too far behind the leader. On its roof
+   * Blow up any car that is too far from the leader. On its roof
    * there's no catching up, so then it's as soon as it's off the screen.
    */
   #dropStragglers() {
     const stragglers = this.players.filter((p) =>
       isAlive(p) &&
-      isLeftBehind(
-        this.world,
-        p,
-        isStranded(p.car) ? MAX_IN_VIEW : MAX_BEHIND,
-      )
+      fromLeader(this.world, p) >
+        (isStranded(p.car) ? MAX_IN_VIEW : MAX_BEHIND)
     );
     const alive = this.players.filter(isAlive);
     const stuck = alive.length > 1 && alive.every((p) => isStranded(p.car));

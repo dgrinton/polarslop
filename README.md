@@ -52,7 +52,8 @@ Press P to show the frame rate, what's being drawn, and how the connection is.
 - Cars can end up on their roof, where you can't drive. If you're lucky, a hit
   from a weapon flips you back over. If not, you still win if everyone else goes
   out first, but off the screen, you're out.
-- Don't fall into the sea, or too far behind the leader, or you're out.
+- Don't fall into the sea, or get too far from the leader, or you're out. You can turn
+  back, as long as you keep level with them on the other straight.
 - Once you're out, hold your reticle over a car to lock on, then fire a missile.
 
 ## Play with friends

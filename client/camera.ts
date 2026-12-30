@@ -4,12 +4,7 @@
  */
 import type { Car } from "../shared/sim.ts";
 import { centreline } from "../shared/track.ts";
-import {
-  isAlive,
-  isNearLeader,
-  MAX_IN_VIEW,
-  type Racer,
-} from "../shared/world.ts";
+import { isAlive, leaderOf, MAX_IN_VIEW } from "../shared/world.ts";
 import { clearUntil } from "./kit.ts";
 import { frame, type Point } from "./framing.ts";
 import type { Place } from "./synth.ts";
@@ -59,20 +54,24 @@ export function resetCamera() {
   group = "";
 }
 
-/** Where a car would be if it weren't further back than the view reaches. */
-function keepUp({ x, y, z }: Point, { distance }: Racer, furthest: number) {
+/** The nearest place to a car that's within view of the leader. */
+function keepUp({ x, y, z }: Point, first: Point) {
   // Don't follow them down when they fall.
   y = Math.max(0, y);
-  if (distance >= furthest) return { x, y, z };
-  const real = centreline(distance);
-  const moved = centreline(furthest);
-  return { x: x + moved.x - real.x, y, z: z + moved.z - real.z };
+  const away = Math.hypot(x - first.x, z - first.z);
+  const part = Math.min(1, MAX_IN_VIEW / Math.max(away, 1e-6));
+  return {
+    x: first.x + (x - first.x) * part,
+    y,
+    z: first.z + (z - first.z) * part,
+  };
 }
 
 export function updateCamera(game: Prediction, alpha: number, dt: number) {
   const cars = game.racers.filter(isAlive);
   // With nobody left, hold still.
-  if (cars.length === 0) return;
+  const leader = leaderOf(game.world);
+  if (!leader) return;
 
   const distances = cars.map((r) => r.distance);
   const first = Math.max(...distances);
@@ -90,21 +89,12 @@ export function updateCamera(game: Prediction, alpha: number, dt: number) {
     up: edge * MARGIN,
     down: edge * BOTTOM_MARGIN,
   };
-  const near = cars.map((r) => isNearLeader(game.world, r));
-  const poses = cars.map((r, i) =>
-    keepUp(
-      game.pose(r.id, alpha),
-      r,
-      near[i] ? -Infinity : first - MAX_IN_VIEW,
-    )
-  );
+  const front = game.pose(leader.id, alpha);
+  const poses = cars.map((r) => keepUp(game.pose(r.id, alpha), front));
   const target = frame(poses, heading, PITCH, lens, MIN_DISTANCE);
 
   // The view fits a changed group at once, so blend from the old one.
-  // That includes cars that are a lap behind coming in and out of view.
-  const now = cars.map((r, i) =>
-    near[i] && r.distance < first - MAX_IN_VIEW ? `${r.id} near` : r.id
-  ).join();
+  const now = cars.map((r) => r.id).join();
   const jumped = [...game.teleported].length > 0;
   if (position && (now !== group || jumped)) {
     error = {
