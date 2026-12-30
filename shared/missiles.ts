@@ -12,7 +12,9 @@ import {
 import { explode, MUZZLE_HEIGHT, nextShotId, touchesCar } from "./weapons.ts";
 import {
   type Effect,
+  fromLeader,
   isAlive,
+  MAX_IN_VIEW,
   type Missile,
   type Racer,
   type World,
@@ -22,6 +24,12 @@ import {
 export const LOCK_RADIUS = 0.30;
 /** And for how long. */
 export const LOCK_TICKS = 1.3 * 60;
+
+/**
+ * Cars can't be locked on to when they're off the screen: this much further from
+ * the leader than MAX_IN_VIEW. Some screens show a little more than others.
+ */
+export const LOCK_LEEWAY = 15;
 
 /** Between firing and the launch. */
 export const LAUNCH_DELAY = 1 * 60;
@@ -69,7 +77,10 @@ function aim(world: World, r: Racer) {
   const target = !isAlive(r) && world.locked === 0 && aim &&
       !hasMissile(world, r) &&
       Math.hypot(aim.right, aim.up) < LOCK_RADIUS
-    ? world.racers.find((t) => t.id === aim.car && isAlive(t))
+    ? world.racers.find((t) =>
+      t.id === aim.car && isAlive(t) &&
+      fromLeader(world, t) <= MAX_IN_VIEW + LOCK_LEEWAY
+    )
     : undefined;
   if (!target) {
     r.target = null;

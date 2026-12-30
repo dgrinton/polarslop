@@ -5,6 +5,7 @@ import { pointsFor } from "../shared/scoring.ts";
 import {
   LAUNCH_DELAY,
   LEVEL_DISTANCE,
+  LOCK_LEEWAY,
   LOCK_RADIUS,
   LOCK_TICKS,
 } from "../shared/missiles.ts";
@@ -1215,6 +1216,50 @@ Deno.test("knocked-out bots don't aim at their own team", () => {
     for (const m of game.world.missiles) targets.add(m.target);
   }
   assertEquals([...targets], [enemy.id]);
+});
+
+Deno.test("knocked-out bots only aim at cars on the screen", () => {
+  const { game, players: [person, ...bots] } = startedRound(1, 2);
+  const [ghost, leader] = bots;
+  ghost.health = 0;
+  const aimedAt = (gap: number) => {
+    const targets = new Set<number>();
+    for (let i = 0; i < 60 * 60; i++) {
+      place(leader, 200);
+      place(person, 200 - gap);
+      person.health = leader.health = MAX_HEALTH;
+      game.tick();
+      if (ghost.input.aim) targets.add(ghost.input.aim.car);
+    }
+    return targets;
+  };
+  assertEquals(aimedAt(MAX_IN_VIEW - 5), new Set([person.id, leader.id]));
+  // Let go of whoever it had in its sights.
+  for (let i = 0; i < 60 * 20; i++) {
+    place(leader, 200);
+    place(person, 200 - MAX_IN_VIEW - 5);
+    game.tick();
+  }
+  assertEquals(aimedAt(MAX_IN_VIEW + 5), new Set([leader.id]));
+});
+
+Deno.test("nobody can lock on to a car that's far off the screen", () => {
+  for (
+    const [gap, locks] of [[MAX_IN_VIEW, true], [
+      MAX_IN_VIEW + LOCK_LEEWAY + 5,
+      false,
+    ]] as const
+  ) {
+    const { game, ghost, target, other, aim } = haunted(90, 3);
+    for (let i = 0; i < LOCK_TICKS; i++) {
+      place(other, 90 + gap);
+      place(target, 90);
+      aim(0);
+      game.tick();
+    }
+    assertEquals(ghost.target, locks ? target.id : null, `${gap} m`);
+    assertEquals(ghost.lock > 0, locks);
+  }
 });
 
 Deno.test("bots get a boost in about 80% of starts", () => {

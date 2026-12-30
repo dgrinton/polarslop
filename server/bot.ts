@@ -26,7 +26,9 @@ import { BLIND_FADE_TICKS } from "../shared/weapons.ts";
 import {
   BOOST_WINDOW_TICKS,
   COUNT_TICKS,
+  fromLeader,
   isAlive,
+  MAX_IN_VIEW,
   type Racer,
   type World,
 } from "../shared/world.ts";
@@ -274,7 +276,7 @@ export class Bot {
     return { ...IDLE, throttle: locked <= this.#startAt ? 1 : 0 };
   }
 
-  /** Aim at an opponent who's still in, and fire once locked on. */
+  /** Aim at an opponent who's on the screen, and fire once locked on. */
   #haunt(racer: Racer, world: World): Input {
     this.#aim ??= this.#rest();
     if (racer.launching > 0 || hasMissile(world, racer)) {
@@ -287,7 +289,8 @@ export class Bot {
       return { ...IDLE };
     }
     const targets = world.racers.filter((r) =>
-      isAlive(r) && !areFriends(r, racer)
+      isAlive(r) && !areFriends(r, racer) &&
+      fromLeader(world, r) <= MAX_IN_VIEW
     );
     if (targets.length === 0) return { ...IDLE };
     if (!targets.some((t) => t.id === aim.target)) {
