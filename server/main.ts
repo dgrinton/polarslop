@@ -1,7 +1,7 @@
 /**
  * Serves the client and runs the games.
  * Options: --host=0.0.0.0 (to allow other machines), --port=8000,
- * --bots=1 (in each room, test cars that drive themselves), --debug (let any player reset the
+ * --bots=1 (how many a new room starts with), --debug (let any player reset the
  * game, knock themselves out and so on)
  */
 import {
@@ -24,7 +24,7 @@ const FILES: Record<string, [path: string, type: string]> = {
 };
 
 const rooms = new Rooms(() => {
-  const game = new Game({ debug: Deno.args.includes("--debug") });
+  const game = new Game({ lobby: true, debug: Deno.args.includes("--debug") });
   for (let i = 0; i < Number(option("bots", "0")); i++) game.addBot();
   return game;
 });

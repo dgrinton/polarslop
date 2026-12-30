@@ -90,7 +90,7 @@
       text-shadow: 0 1px 4px #000a;
     }
     /* Points to our own car when it's off the bottom of the screen. */
-    #debug button {
+    :is(#debug button, #open-lobby) {
       margin: 8px 6px 0 0;
       padding: 4px 10px;
       border: 1px solid #fff8;
@@ -143,8 +143,91 @@
       font: 600 13px/1.4 system-ui, sans-serif;
       text-shadow: 0 1px 3px #000c;
     }
-    .starting :is(.hud, #pointer) {
+    :is(.starting, .in-lobby) :is(.hud, #pointer) {
       display: none;
+    }
+    #lobby:not([hidden]) {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      gap: 14px;
+      box-sizing: border-box;
+      width: 380px;
+      max-width: 100%;
+      height: max-content;
+      max-height: 100%;
+      margin: auto;
+      padding: 22px 26px;
+      overflow: auto;
+      border-radius: 12px;
+      background: #0d3566e6;
+      color: #fff;
+      font: 16px/1.4 system-ui, sans-serif;
+    }
+    #lobby h2 {
+      margin: 0;
+      font-size: 24px;
+      overflow-wrap: anywhere;
+    }
+    #lobby-note:empty {
+      display: none;
+    }
+    #players {
+      display: grid;
+      gap: 6px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    #players li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 32px;
+      padding: 4px 6px 4px 12px;
+      border-radius: 6px;
+      background: #ffffff1f;
+    }
+    #players i {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+    }
+    #players span {
+      flex: 1;
+    }
+    #lobby button {
+      padding: 9px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: #d9f1fb;
+      color: #0d3566;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #lobby button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    #lobby button:focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 2px;
+    }
+    #lobby #players button {
+      padding: 4px 10px;
+      font-size: 14px;
+    }
+    #lobby .buttons {
+      display: flex;
+      gap: 10px;
+    }
+    #lobby .buttons button {
+      flex: 1;
+    }
+    #lobby #start-game {
+      background: #e23b3b;
+      color: #fff;
     }
     #start:not([hidden]) {
       position: fixed;
@@ -391,15 +474,28 @@
       </h1>
       <label>Your name <input id="name" autofocus spellcheck="false"></label>
       <label>Room <input id="room" spellcheck="false" placeholder="Leave empty for a new one"></label>
-      <button>Play</button>
+      <button>Join</button>
     </form>
+    <div id="lobby" hidden>
+      <h2 id="lobby-title"></h2>
+      <ul id="players"></ul>
+      <button id="add-bot" type="button">Add a bot</button>
+      <div id="lobby-note"></div>
+      <div class="buttons">
+        <button id="leave" type="button">Leave</button>
+        <button id="back-to-lobby" type="button">Back to lobby</button>
+        <button id="close-lobby" type="button">Close</button>
+        <button id="start-game" type="button">Start</button>
+      </div>
+    </div>
     <div id="names"></div>
     <div id="reticles"></div>
     <div id="flash"></div>
     <div id="help" class="hud">
       WASD / arrows: drive<br>Space / Shift: handbrake<br>F / Enter / click: fire
       <span id="pad-help" hidden><br>Controller: stick to steer, triggers to go and brake,<br>A / LB: handbrake, X / RB: fire</span>
-      <span id="sound-help"><br>Click for sound</span>
+      <div><button id="open-lobby" type="button">Menu (Esc)</button></div>
+      <span id="sound-help">Click for sound</span>
       <div id="debug" hidden>
         <div id="sandbox-help">E: explosion</div>
         <button id="kill" type="button">Kill me (K)</button>

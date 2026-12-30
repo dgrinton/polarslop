@@ -49,6 +49,7 @@ let goUntil = 0;
 
 function banner(game: Prediction, round: Round) {
   const { me, world } = game;
+  if (round.phase === "lobby") return "";
   if (round.phase === "over") {
     if (round.winner === null) return "Nobody wins";
     if (round.winner === game.id) return "You win!";

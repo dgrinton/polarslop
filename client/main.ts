@@ -4,7 +4,7 @@ import type {
   ServerMessage,
   Snapshot,
 } from "../shared/protocol.ts";
-import { DT, type Input } from "../shared/sim.ts";
+import { DT, IDLE, type Input } from "../shared/sim.ts";
 import { isAlive } from "../shared/world.ts";
 import {
   showEffect,
@@ -22,6 +22,7 @@ import { updateParticles } from "./particles.ts";
 import { resetCamera, showAround, updateCamera } from "./camera.ts";
 import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readControls } from "./input.ts";
+import { enableLobby, updateLobby } from "./lobby.ts";
 import { updateNames } from "./names.ts";
 import { connect } from "./net.ts";
 import { Prediction } from "./prediction.ts";
@@ -43,6 +44,7 @@ let round: Round | null = null;
 let pickups: Snapshot["pickups"] = [];
 let full: "room" | "server" | null = null;
 let room = "";
+let host = -1;
 let debug = false;
 const debugEl = document.getElementById("debug")!;
 let accumulator = 0;
@@ -65,6 +67,7 @@ function receive(message: ServerMessage) {
     game.receive(message, accumulator / DT);
     round = message.round;
     pickups = message.pickups;
+    host = message.host;
     placeStartLine(message.start);
     showWalls(message.world.walls);
   }
@@ -83,6 +86,7 @@ start((choices) => {
   // If the connection drops, go back to the same room.
   const hello = () => ({ type: "join" as const, name: choices.name, room });
   send = connect(hello, receive, disconnected);
+  enableLobby(send);
 });
 
 /** A debug action, with both a key and a button on the screen. */
@@ -104,6 +108,7 @@ debugAction("KeyM", "missile", "missile");
 onPress("KeyE", () => debug && send({ type: "boom" }));
 
 function currentInput(game: Prediction): Input {
+  if (round?.phase === "lobby") return { ...IDLE };
   const controls = readControls();
   if (game.me && !isAlive(game.me)) return aimWith(controls, game, 1);
   const { throttle, right, handbrake, fire } = controls;
@@ -157,11 +162,16 @@ function frame(now: number) {
   emitBurning(game, alpha, dt);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
-  if (game) {
+  updateLobby(game, round, room, host);
+  if (!started || round?.phase === "lobby") {
+    resetCamera();
+    showAround(now / 1000);
+    game?.teleported.clear();
+  } else if (game) {
     updateCamera(game, alpha, dt);
     // Once the camera has seen who jumped, forget it.
     game.teleported.clear();
-  } else if (!started) showAround(now / 1000);
+  }
   updateNames(game, alpha, dt);
   updateSound(game, effects, alpha);
   updateHud(game, round, alpha);

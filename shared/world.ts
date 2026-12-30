@@ -54,6 +54,7 @@ const SHORTCUT = 10;
 export interface Racer {
   id: number;
   name: string;
+  isBot: boolean;
   car: Car;
   input: Input;
   /** The lower, the harder it is to steer. 0 when out of the round. */

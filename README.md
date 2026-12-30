@@ -13,8 +13,9 @@ install.
 deno task dev --bots=3
 ```
 
-Then open <http://localhost:8000>, enter a name and press Play. A round needs at
-least two cars, so without bots or friends you'll just be practising.
+Then open <http://localhost:8000>, enter a name and press Join. Add or remove bots
+in the lobby, then start the game. A round needs at least two cars, so without
+bots or friends you'll just be practising.
 
 |           | Keyboard          | Controller         |
 | --------- | ----------------- | ------------------ |
@@ -43,7 +44,8 @@ deno run --allow-net --allow-read=client server/main.ts --host=0.0.0.0
 
 To play together, enter the same room name, or share the address once you're in:
 it has the room in it, like `/?room=frosty-seal`. A room closes when the last
-person leaves.
+person leaves. Its host is whoever has been in it the longest. During the game,
+press Esc to see who's in, change the bots, or go back to the lobby.
 
 Without `--host`, only your own computer can connect. Everything uses one TCP
 port: 8000, or whatever you choose with `--port`. To share it over the internet,

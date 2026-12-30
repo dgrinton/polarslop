@@ -1,3 +1,4 @@
+import { isAlive } from "../shared/world.ts";
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Prediction } from "../client/prediction.ts";
 import {
@@ -310,6 +311,72 @@ Deno.test("everyone has a name that others can see", () => {
   assertEquals(named.name, "Dan");
 });
 
+/** A room with two people, where the first is the host. */
+function lobby() {
+  const game = new Game({ lobby: true, debug: true });
+  const [host, other] = [game.join("Dan")!, game.join("Dave")!];
+  const bots = () => game.players.filter((p) => p.isBot);
+  return { game, host, other, bots };
+}
+
+Deno.test("nothing moves in the lobby until the host starts the game", () => {
+  const { game, host, other } = lobby();
+  game.addBot();
+  const before = game.players.map(({ car }) => ({ ...car }));
+  for (let seq = 1; seq < 200; seq++) {
+    const input = { ...IDLE, throttle: 1, fire: true };
+    game.receive(host, { type: "input", seq, input });
+    if (seq === 50) game.receive(host, { type: "missile" });
+    if (seq === 100) game.receive(other, { type: "start" });
+    game.tick();
+  }
+  assertEquals(game.round.phase, "lobby");
+  game.players.forEach(({ car }, i) => {
+    assert(Math.hypot(car.x - before[i].x, car.z - before[i].z) < 0.01);
+  });
+  game.receive(host, { type: "start" });
+  game.tick();
+  assertEquals(game.round.phase, "playing");
+  assert(game.players.every(isAlive));
+
+  game.receive(other, { type: "lobby" });
+  assertEquals(game.round.phase, "playing");
+  game.receive(host, { type: "lobby" });
+  game.tick();
+  assertEquals(game.round.phase, "lobby");
+});
+
+Deno.test("only the host adds and removes bots, until they leave", () => {
+  const { game, host, other, bots } = lobby();
+  game.receive(other, { type: "addBot" });
+  assertEquals(bots().length, 0);
+  for (let i = 0; i < 20; i++) game.receive(host, { type: "addBot" });
+  assertEquals(game.players.length, MAX_PLAYERS);
+  const { id } = bots()[1];
+  game.receive(other, { type: "removeBot", id });
+  assertEquals(game.players.length, MAX_PLAYERS);
+  game.receive(host, { type: "removeBot", id });
+  assert(!game.players.some((p) => p.id === id));
+  // People can't be removed.
+  game.receive(host, { type: "removeBot", id: other.id });
+  assert(game.players.includes(other));
+  game.leave(host);
+  const { length } = bots();
+  game.receive(other, { type: "addBot" });
+  assertEquals(bots().length, length + 1);
+});
+
+Deno.test("bots make way for people", () => {
+  const game = new Game();
+  while (game.addBot());
+  for (let people = 1; people <= MAX_PLAYERS; people++) {
+    assert(game.join());
+    assertEquals(game.players.length, MAX_PLAYERS);
+    assertEquals(game.players.filter((p) => !p.isBot).length, people);
+  }
+  assertEquals(game.join(), null);
+});
+
 Deno.test("bad client messages are rejected or made safe", () => {
   for (
     const bad of [
@@ -320,6 +387,8 @@ Deno.test("bad client messages are rejected or made safe", () => {
       '{"type":"input","seq":1.5,"input":{"throttle":1,"steer":0}}',
       '{"type":"input","seq":1,"input":{"throttle":"1","steer":0}}',
       new Uint8Array(3),
+      '{"type":"removeBot"}',
+      '{"type":"join","name":"a"}',
     ]
   ) assertEquals(parseClientMessage(bad), null);
   assertEquals(

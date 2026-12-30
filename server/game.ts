@@ -74,6 +74,8 @@ export interface Player extends Racer {
 }
 
 interface Options {
+  /** Wait for the host to start the game, instead of starting by itself. */
+  lobby?: boolean;
   /** Rounds need this many cars, at least one of them driven by a person. */
   minPlayers?: number;
   pickups?: boolean;
@@ -94,7 +96,7 @@ export class Game {
     walls: ALL_WALLS,
     locked: 0,
   };
-  round: Round = { phase: "waiting", winner: null };
+  round: Round;
   /** The start line in use. */
   start = STARTS[0];
   /** Where on the lap the leader is, or was when the last car went out. */
@@ -115,6 +117,7 @@ export class Game {
 
   constructor(
     {
+      lobby = false,
       minPlayers = 2,
       pickups = true,
       changeWalls = true,
@@ -122,6 +125,7 @@ export class Game {
       debug = false,
     }: Options = {},
   ) {
+    this.round = { phase: lobby ? "lobby" : "waiting", winner: null };
     this.debug = debug;
     this.#minPlayers = minPlayers;
     this.#changeWalls = changeWalls;
@@ -137,8 +141,19 @@ export class Game {
     return this.world.racers;
   }
 
-  /** Returns null when the game is full. */
+  /** The person who has been here longest. */
+  get host(): Player | undefined {
+    return this.players.find((p) => !p.isBot);
+  }
+
+  /** Takes a bot's place if need be. Returns null when full of people. */
   join(name = ""): Player | null {
+    const bot = this.players.findLast((p) => p.isBot);
+    if (bot && this.players.length >= MAX_PLAYERS) this.leave(bot);
+    return this.#enter(name);
+  }
+
+  #enter(name: string): Player | null {
     let id = 0;
     while (this.players.some((p) => p.id === id)) id++;
     if (id >= MAX_PLAYERS) return null;
@@ -147,6 +162,7 @@ export class Game {
     const player: Player = {
       id,
       name: name || DEFAULT_NAMES[id],
+      isBot: false,
       slot,
       car: spawnCar(slot, this.start),
       input: { ...IDLE },
@@ -176,7 +192,7 @@ export class Game {
       wantsBoom: false,
     };
     player.distance = progressAt(player.car.x, player.car.z);
-    if (this.round.phase !== "waiting") {
+    if (["playing", "over"].includes(this.round.phase)) {
       // Watch until the next round.
       player.health = 0;
       player.car.y = SUNK_Y;
@@ -186,9 +202,10 @@ export class Game {
   }
 
   addBot() {
-    const player = this.join();
+    const player = this.#enter("");
     if (player) {
       player.bot = new Bot(this.#random);
+      player.isBot = true;
       player.name += " bot";
     }
     return player;
@@ -204,7 +221,17 @@ export class Game {
       player.received = message.seq;
       player.queue.push({ seq: message.seq, input: message.input });
       if (player.queue.length > MAX_QUEUE) player.queue.shift();
-    } else if (message.type === "join" || !this.debug) return;
+    } else if (message.type === "join") return;
+    else if (message.type === "addBot") {
+      if (player === this.host) this.addBot();
+    } else if (message.type === "removeBot") {
+      const bot = this.players.find((p) => p.isBot && p.id === message.id);
+      if (bot && player === this.host) this.leave(bot);
+    } else if (message.type === "lobby") {
+      if (player === this.host) this.#openLobby();
+    } else if (message.type === "start") {
+      if (player === this.host && this.round.phase === "lobby") this.#reset();
+    } else if (!this.debug || this.round.phase === "lobby") return;
     else if (message.type === "reset") this.#wantsReset = true;
     else if (message.type === "kill") player.wantsKill = true;
     else if (message.type === "missile") {
@@ -221,7 +248,10 @@ export class Game {
     if (this.#wantsReset) this.#reset();
     this.#updateRound();
     for (const p of this.players) {
-      if (p.bot) p.input = p.bot.drive(p, this.pickups, this.world);
+      if (this.round.phase === "lobby") {
+        this.#takeInput(p);
+        p.input = { ...IDLE };
+      } else if (p.bot) p.input = p.bot.drive(p, this.pickups, this.world);
       else this.#takeInput(p);
     }
     this.#effects.push(...stepWorld(this.world));
@@ -235,13 +265,25 @@ export class Game {
     }
   }
 
-  #reset() {
+  #openLobby() {
+    this.round = { phase: "lobby", winner: null };
+    this.#clear();
+    this.#lineUp();
+  }
+
+  /** Nothing left on the track or in hand, and back to the first start line. */
+  #clear() {
     for (const p of this.players) disarm(p);
     this.#wantsReset = false;
-    for (const p of this.players) p.wins = 0;
     this.world.slicks = [];
     this.world.mines = [];
     this.#front = STARTS[0];
+  }
+
+  /** Start again from the beginning. */
+  #reset() {
+    this.#clear();
+    for (const p of this.players) p.wins = 0;
     if (this.#canStart()) this.#startRound();
     else {
       this.round = { phase: "waiting", winner: null };
@@ -277,6 +319,7 @@ export class Game {
   }
 
   #updateRound() {
+    if (this.round.phase === "lobby") return;
     if (this.round.phase === "waiting") {
       if (this.#canStart()) this.#startRound();
       else this.#runSandbox();
@@ -422,9 +465,19 @@ export class Game {
     const effects = this.#effects;
     this.#effects = [];
     const { round, start, pickups } = this;
+    const host = this.host?.id ?? -1;
     return this.players.map((p) => [
       p,
-      { type: "snapshot", ack: p.ack, world, round, start, pickups, effects },
+      {
+        type: "snapshot",
+        ack: p.ack,
+        world,
+        round,
+        host,
+        start,
+        pickups,
+        effects,
+      },
     ]);
   }
 }
@@ -436,12 +489,13 @@ function disarm(p: Player) {
 
 /** Leaves out the server's own data about a player. */
 function publicState(p: Player): Racer {
-  const { id, name, car, input, health, distance, wins } = p;
+  const { id, name, isBot, car, input, health, distance, wins } = p;
   const { weapon, ammo, reload, shots, oiled, spilling, blind } = p;
   const { target, lock, launching, revving, boost } = p;
   return {
     id,
     name,
+    isBot,
     car,
     input,
     health,

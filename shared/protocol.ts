@@ -10,6 +10,12 @@ export type ClientMessage =
   | { type: "join"; name: string; room: string }
   /** One per client tick. seq goes up by one each time. */
   | { type: "input"; seq: number; input: Input }
+  /** From the host of a room: start the game, or go back to the lobby. */
+  | { type: "start" }
+  | { type: "lobby" }
+  /** From the host too. */
+  | { type: "addBot" }
+  | { type: "removeBot"; id: number }
   /** For testing: clear the scores and start again. */
   | { type: "reset" }
   /** For testing: knock out the sender. */
@@ -21,11 +27,12 @@ export type ClientMessage =
 
 export interface Round {
   /**
+   * lobby: nobody can drive until the host starts the game.
    * waiting: too few players, so drive freely and respawn.
    * playing: last car standing, starting with a countdown (World.locked).
    * over: a pause to show the winner.
    */
-  phase: "waiting" | "playing" | "over";
+  phase: "lobby" | "waiting" | "playing" | "over";
   /** Set when over, unless nobody won. */
   winner: number | null;
 }
@@ -36,6 +43,8 @@ export interface Snapshot {
   ack: number;
   world: World;
   round: Round;
+  /** Whoever is in charge of the room, or -1. */
+  host: number;
   /** Progress of the start line in use: one of STARTS. */
   start: number;
   /** Weapons waiting on the track. What's inside stays secret. */
@@ -79,6 +88,17 @@ function cleanRoom(room: string) {
   return [...plain].slice(0, MAX_ROOM_LENGTH).join("");
 }
 
+/** Messages with nothing else in them. */
+const SIMPLE_TYPES = [
+  "start",
+  "lobby",
+  "addBot",
+  "reset",
+  "kill",
+  "missile",
+  "boom",
+];
+
 /** Check a message from a client, which can't be trusted. */
 export function parseClientMessage(data: unknown): ClientMessage | null {
   if (typeof data !== "string" || data.length > 500) return null;
@@ -88,8 +108,9 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   } catch {
     return null;
   }
-  if (["reset", "kill", "missile", "boom"].includes(m?.type)) {
-    return { type: m.type };
+  if (SIMPLE_TYPES.includes(m?.type)) return { type: m.type };
+  if (m?.type === "removeBot") {
+    return Number.isInteger(m.id) ? { type: "removeBot", id: m.id } : null;
   }
   if (m?.type === "join") {
     return typeof m.name === "string" && typeof m.room === "string"
