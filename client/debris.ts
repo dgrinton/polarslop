@@ -5,6 +5,7 @@ import { GRAVITY } from "../shared/body.ts";
 import type { Car } from "../shared/sim.ts";
 import {
   ALL_WALLS,
+  isDrivable,
   SEA_LEVEL,
   type Standing,
   wallAlong,
@@ -38,8 +39,17 @@ const BOUNCE = 0.35;
 /** Landing slower than this, they don't bounce. */
 const MIN_BOUNCE_SPEED = 2;
 /** How quickly sliding and spinning slow down on the ice, per second. */
-const FRICTION = 0.7;
+const FRICTION = 0.3;
 const SPIN_FRICTION = 5;
+/**
+ * Being thrown, kicked or bounced also sends pieces towards the nearest edge of
+ * the road, at this much of the speed of the hit. So the road clears in time.
+ */
+const EDGE_BIAS = 0.035;
+/** Which ways to look for the edge, how far, and in what steps. */
+const EDGE_WAYS = 16;
+const EDGE_REACH = 14;
+const EDGE_STEP = 1;
 /** How quickly they fall over flat, per second. */
 const FLATTENING = 9;
 /** Further below the road than this, they're past the edge. */
@@ -82,6 +92,28 @@ const spread = (width: number) => (Math.random() - 0.5) * width;
 const anyWay = (most: number) =>
   new THREE.Vector3(spread(2 * most), spread(2 * most), spread(2 * most));
 
+/** Push a piece towards the nearest edge, after a hit at some speed. */
+function pushToEdge({ position, velocity }: Piece, speed: number) {
+  const { x, z } = position;
+  const ways = Array.from({ length: EDGE_WAYS }, (_, i) => {
+    const angle = i / EDGE_WAYS * 2 * Math.PI;
+    return [Math.sin(angle), Math.cos(angle)];
+  });
+  for (let far = 0; far <= EDGE_REACH; far += EDGE_STEP) {
+    const open = ways.filter(([dx, dz]) =>
+      !isDrivable(x + dx * far, z + dz * far)
+    );
+    if (open.length === 0) continue;
+    // Straight to it, in between all the ways that reach it. If it's as near on
+    // opposite sides, or already past it, those cancel out.
+    for (const [dx, dz] of open) {
+      velocity.x += dx * speed * EDGE_BIAS / open.length;
+      velocity.z += dz * speed * EDGE_BIAS / open.length;
+    }
+    return;
+  }
+}
+
 /** Throw a panel off a car, or shatter it if it's a window. */
 export function throwOff(
   panel: Panel,
@@ -104,7 +136,16 @@ export function throwOff(
       .add(anyWay(1.2));
     velocity.y += UPWARDS * (0.5 + Math.random() * 0.7);
     const turn = root.quaternion.clone();
-    return { position, turn, velocity, spin: anyWay(SPIN), half, age: 0 };
+    const thrown = {
+      position,
+      turn,
+      velocity,
+      spin: anyWay(SPIN),
+      half,
+      age: 0,
+    };
+    pushToEdge(thrown, velocity.length());
+    return thrown;
   };
 
   const glass = parts.find(({ kind }) => kind === "glass");
@@ -194,7 +235,10 @@ function move(p: Piece, walls: Standing | undefined, dt: number) {
   const depth = ground.y + reach - position.y;
   if (depth < 0 || position.y < ground.y - MAX_DEPTH) return;
   position.y += depth;
-  velocity.y = velocity.y < -MIN_BOUNCE_SPEED ? -velocity.y * BOUNCE : 0;
+  if (velocity.y < -MIN_BOUNCE_SPEED) {
+    pushToEdge(p, -velocity.y);
+    velocity.y *= -BOUNCE;
+  } else velocity.y = 0;
   velocity.x *= Math.exp(-FRICTION * dt);
   velocity.z *= Math.exp(-FRICTION * dt);
   spin.multiplyScalar(Math.exp(-SPIN_FRICTION * dt));
@@ -225,6 +269,7 @@ export function updateDebris(game: Prediction | null, dt: number) {
         .add(anyWay(2));
       p.velocity.y = 2 + Math.random() * 3;
       p.spin = anyWay(SPIN);
+      pushToEdge(p, speed);
     }
     move(p, walls, dt);
     p.object.position.copy(p.position);
