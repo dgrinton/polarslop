@@ -222,22 +222,28 @@ function touching(ground: Ground, [x, y, z]: Vec) {
     : null;
 }
 
-/** How many of the wheels are on the ground, and which way is up from it. */
+/**
+ * What fraction of the front, rear and all wheels are on the ground, and which
+ * way is up from it.
+ */
 export function footing(body: Body, ground: Ground) {
   const axes = axesOf(body);
   const centre: Vec = [body.x, body.y + CENTRE_HEIGHT, body.z];
   let normal: Vec = [0, 0, 0];
-  let wheels = 0;
+  let front = 0;
+  let rear = 0;
   if (axes[1][1] > WHEELS_UP) {
     for (const wheel of WHEELS) {
       const at = plus(centre, wheelBottom(axes, wheel));
       const touch = touching(ground, at);
       if (!touch || touch.isSide) continue;
-      wheels++;
+      if (wheel[2] > 0) front += 2 / WHEELS.length;
+      else rear += 2 / WHEELS.length;
       normal = plus(normal, touch.normal);
     }
   }
-  return { traction: wheels / WHEELS.length, normal: normalized(normal) };
+  const traction = (front + rear) / 2;
+  return { front, rear, traction, normal: normalized(normal) };
 }
 
 /** Move and turn a car for a tick. Held up by the ground, unless it's fallen. */

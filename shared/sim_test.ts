@@ -257,6 +257,30 @@ Deno.test("orientations survive the trip to axes and back", () => {
   }
 });
 
+/** Speed and turning gained in a tick, with ground only under one axle. */
+function onOneAxle(isFront: boolean, input: Input) {
+  const car = { ...spawnCar(), x: 0, z: 0, vz: 10 };
+  const ground: Ground = (x, z) => (z > 0) === isFront ? plain(x, z) : null;
+  const coasting = { ...car };
+  stepCar(car, input, false, 1, undefined, 0, ground);
+  stepCar(coasting, idle, false, 1, undefined, 0, ground);
+  return {
+    speed: car.vz - coasting.vz,
+    turning: car.yawRate - coasting.yawRate,
+  };
+}
+
+Deno.test("front wheels steer, and rear wheels have the engine", () => {
+  const input = { ...gas, steer: 1 };
+  const front = onOneAxle(true, input);
+  assertAlmostEquals(front.speed, 0, 1e-6);
+  assert(front.turning > 0.001);
+  const rear = onOneAxle(false, input);
+  assert(rear.speed > 0.1);
+  assertAlmostEquals(rear.turning, 0, 1e-6);
+  assert(onOneAxle(true, { ...idle, throttle: -1 }).speed < -0.01, "brakes");
+});
+
 Deno.test("a car can stand on a slope, and take off from a ramp", () => {
   const angle = 0.25;
   const hill: Surface = {

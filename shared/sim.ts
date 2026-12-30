@@ -276,8 +276,9 @@ function drive(
   damage: number,
   ground: Ground,
 ) {
-  // Everything here is weaker with fewer wheels down.
-  const { traction, normal } = footing(car, ground);
+  // Everything here is weaker with fewer wheels down. The front ones steer, the
+  // rear ones have the engine, and all of them brake and grip.
+  const { front, rear, traction, normal } = footing(car, ground);
   if (traction === 0) return;
   // Split velocity into forward and sideways (left) parts, along the road.
   const heading: Vec = [Math.sin(car.heading), 0, Math.cos(car.heading)];
@@ -292,7 +293,8 @@ function drive(
   const throttle = input.throttle * (oiled ? OILED_DRIVE : 1);
   const handbrake = input.handbrake && !oiled;
   const braking = throttle < 0 && forward > 0;
-  forward += throttle * (braking ? BRAKE : ACCEL * boost) * time;
+  forward += throttle *
+    (braking ? BRAKE * traction : ACCEL * boost * rear) * DT;
   const scrub = handbrake ? HANDBRAKE_SCRUB : 0;
   forward *= Math.exp(-(DRAG + scrub) * time);
   side *= Math.exp(-((oiled ? OILED_GRIP : GRIP) + scrub) * time);
@@ -309,7 +311,8 @@ function drive(
   // rotating mid-slide; steering only flips when deliberately reversing.
   const authority = Math.min(1, Math.hypot(forward, side) / 8) *
     (forward < 0 && throttle < 0 ? -1 : 1);
-  const wanted = steer * authority *
+  // Without the front wheels, the rear ones only stop it turning.
+  const wanted = steer * front * authority *
     (handbrake ? HANDBRAKE_TURN_RATE : TURN_RATE);
   const response = oiled
     ? OILED_TURN_RESPONSE
