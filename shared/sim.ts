@@ -38,14 +38,20 @@ export const DT = 1 / 60;
 
 const ACCEL = 15; // forwards or in reverse
 const BRAKE = 10; // weak: it's ice
-const DRAG = 0.1; // top speed = ACCEL / DRAG
+const DRAG = 0.1; // how quickly cars coast to a stop
+/**
+ * As fast as the engine takes a car, either way. It fades as it gets there, so
+ * that this doesn't depend on drag. The higher FADE, the later it does.
+ */
+const MAX_SPEED = 60;
+const FADE = 4;
 const GRIP = 1.5; // how fast sideways sliding dies out
 const TURN_RATE = 1.5;
 const TURN_RESPONSE = 5;
 // The handbrake digs in: the car swings round fast and sheds speed whichever
 // way it is sliding. It is the only way to turn round at speed.
 const HANDBRAKE_TURN_RATE = 1.5;
-const HANDBRAKE_SCRUB = 0.8;
+const HANDBRAKE_SCRUB = 0.6;
 // On oil the wheels hardly grip. The nose still turns, though late, but the car
 // keeps sliding the way it was going. The engine and brakes do little, and the
 // handbrake nothing.
@@ -95,11 +101,19 @@ const BLAST_SPIN = 5.5; // radians per second
 /** Fallen cars stop here, out of sight below the sea. */
 export const SUNK_Y = SEA_LEVEL - 8;
 
+/** How hard the engine pushes, at some speed in the direction it's pushing. */
+function enginePower(speed: number, boost: number) {
+  const part = Math.max(0, speed / (MAX_SPEED * boost)) ** FADE;
+  // At the maximum, it's just enough to make up for the drag.
+  const least = DRAG * MAX_SPEED;
+  return boost * Math.max(0, ACCEL + (least - ACCEL) * part);
+}
+
 /** The speed a car reaches by the end of a straight, from a standing start. */
 export const TOP_SPEED = (() => {
   let speed = 0;
   for (let driven = 0; driven < 2 * STRAIGHT_HALF; driven += speed * DT) {
-    speed = (speed + ACCEL * DT) * Math.exp(-DRAG * DT);
+    speed = (speed + enginePower(speed, 1) * DT) * Math.exp(-DRAG * DT);
   }
   return speed;
 })();
@@ -304,7 +318,10 @@ function drive(
   const handbrake = input.handbrake && !oiled;
   const braking = throttle < 0 && forward > 0;
   forward += throttle *
-    (braking ? BRAKE * traction : ACCEL * boost * rear) * DT;
+    (braking
+      ? BRAKE * traction
+      : enginePower(forward * Math.sign(throttle), boost) * rear) *
+    DT;
   const scrub = handbrake ? HANDBRAKE_SCRUB : 0;
   forward *= Math.exp(-(DRAG + scrub) * time);
   side *= Math.exp(-((oiled ? OILED_GRIP : GRIP) + scrub) * time);

@@ -929,6 +929,8 @@ Deno.test("a missile that loses its target comes down and crashes", () => {
   const { y } = game.world.missiles[0];
   assert(y > 5);
   target.health = 0;
+  // Out of the way, or it could hit the wreck before it's all the way down.
+  target.car.x = TURN_RADIUS;
   let last = y;
   until(game, () => {
     last = game.world.missiles[0]?.y ?? last;

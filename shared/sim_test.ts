@@ -122,6 +122,22 @@ Deno.test("a car reverses as fast as it drives forwards", () => {
   assert(Math.abs(ahead.vz + back.vz) < 0.01, `${ahead.vz}, ${back.vz}`);
 });
 
+Deno.test("the engine stops at a top speed, but boosts raise it", () => {
+  const flat: Ground = () => plain(0, 0);
+  const fastest = (throttle: number, boost: number) => {
+    // Far away from everything.
+    const car = { ...spawnCar(), x: 1e4, z: 0 };
+    for (let i = 0; i < 60 * 60; i++) {
+      stepCar(car, { ...idle, throttle }, false, boost, 0, 0, flat);
+    }
+    return car.vz;
+  };
+  // The straight is long enough to nearly get there.
+  assert(fastest(1, 1) >= TOP_SPEED && fastest(1, 1) < TOP_SPEED * 1.1);
+  assertAlmostEquals(fastest(-1, 1), -fastest(1, 1), 0.01);
+  assert(fastest(1, 1.2) > fastest(1, 1) * 1.1);
+});
+
 Deno.test("a car reaches full speed before the first turn", () => {
   const car = spawnCar();
   while (car.z < STRAIGHT_HALF) stepCar(car, gas);
