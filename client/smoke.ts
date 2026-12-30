@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { MAX_HEALTH } from "../shared/world.ts";
 import { spotOn } from "../shared/body.ts";
+import { SEA_LEVEL } from "../shared/track.ts";
 import { EXHAUSTS } from "./car_parts.ts";
 import { Pacer, smoke, spread } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
@@ -17,8 +18,6 @@ const DRAGGED_ALONG = 0.8;
 const FROM_FRONT = 0.2;
 const FRONT = { y: 0.3, z: 1.4 };
 const FRONT_WIDTH = 1.2;
-/** Cars further down than this have gone into the sea. */
-const DROWNED = -8;
 
 const LIGHT = new THREE.Color(0xb4b8bc);
 const DARK = new THREE.Color(0x25262a);
@@ -29,7 +28,7 @@ export function emitDamageSmoke(game: Prediction, alpha: number, dt: number) {
   for (const { id, health, car } of game.racers) {
     const pose = game.pose(id, alpha);
     const damage = 1 - Math.max(0, health) / MAX_HEALTH;
-    if (damage === 0 || pose.y < DROWNED) {
+    if (damage === 0 || pose.y < SEA_LEVEL) {
       pacer.forget(id);
       continue;
     }

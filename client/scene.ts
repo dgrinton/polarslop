@@ -9,31 +9,22 @@ import { debris, throwOff } from "./debris.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
 import { createWeaponModel, MOUNT, spinWeapon } from "./weapon_models.ts";
 import {
-  ALL_WALLS,
-  ARCH_HEIGHT,
-  ARCHES,
   centreline,
   isOverRoad,
-  isStanding,
   LANDING,
   LANE_HALF_LENGTH,
   LANE_WIDTH,
-  POST_OFFSET,
   POST_WIDTH,
-  RAMP_HEIGHT,
   RAMP_LENGTH,
   ROAD,
   SEA_LEVEL,
-  type Segment,
-  type Standing,
   STARTS,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
-  WALL_HEIGHT,
-  WALL_THICKNESS,
   WALLS,
 } from "../shared/track.ts";
+import { JETTY_FLOORS, QUAY } from "../shared/wharf.ts";
 
 export const scene = new THREE.Scene();
 /** The sky, and what everything fades into between these distances. */
@@ -135,51 +126,27 @@ function box(
   return m;
 }
 
-/**
- * A wall standing just outside the road, with a painted top. Also the line to
- * paint along the edge when it isn't there.
- */
-function buildWall({ x1, z1, x2, z2 }: Segment) {
+/** What to paint along the edge of the road when a wall isn't there. */
+export function buildEdgeLine(wall: number) {
+  const { x1, z1, x2, z2 } = WALLS[wall];
   const length = Math.hypot(x2 - x1, z2 - z1);
   const dx = (x2 - x1) / length;
   const dz = (z2 - z1) / length;
-  const t = WALL_THICKNESS;
-  // Which side is the road on? Build on the other one.
-  const midX = (x1 + x2) / 2;
-  const midZ = (z1 + z2) / 2;
-  const out = isOverRoad(midX + dz * 0.1, midZ - dx * 0.1) ? -1 : 1;
-  const ox = dz * out * t / 2;
-  const oz = -dx * out * t / 2;
-  // Fill in the corners, except where that would stick out over the road.
-  const extra = (x: number, z: number, way: number) =>
-    isOverRoad(x + dx * way * t / 2 + ox, z + dz * way * t / 2 + oz) ? 0 : t;
-  const before = extra(x1, z1, -1);
-  const after = extra(x2, z2, 1);
-  const shift = (after - before) / 2;
-  const x = midX + ox + dx * shift;
-  const z = midZ + oz + dz * shift;
-  const wide = Math.abs(dx) * (length + before + after) + Math.abs(dz) * t;
-  const long = Math.abs(dz) * (length + before + after) + Math.abs(dx) * t;
-  const top = 0.15;
-  const height = WALL_HEIGHT - top + SLAB_THICKNESS;
-  const wall = new THREE.Group().add(
-    box([wide, height, long], 0xf2f4f5, x, height / 2 - SLAB_THICKNESS, z),
-    box([wide, top, long], 0xe0483e, x, WALL_HEIGHT - top / 2, z),
-  );
-  const line = box(
+  const x = (x1 + x2) / 2;
+  const z = (z1 + z2) / 2;
+  const side = isOverRoad(x + dz * 0.1, z - dx * 0.1) ? 1 : -1;
+  return box(
     [
       Math.abs(dx) * length + Math.abs(dz) * EDGE_LINE,
       0.02,
       Math.abs(dz) * length + Math.abs(dx) * EDGE_LINE,
     ],
     0xe0483e,
-    midX - dz * out * EDGE_LINE / 2,
+    x + dz * side * EDGE_LINE / 2,
     0.01,
-    midZ + dx * out * EDGE_LINE / 2,
+    z - dx * side * EDGE_LINE / 2,
     false,
   );
-  scene.add(wall);
-  return { wall, line };
 }
 
 /** Between poles, at most: across the road and along it. */
@@ -218,19 +185,22 @@ function buildSupports() {
 const SEA_SHADOW = 0.2;
 const SEA_SHADOW_BLUR = 3;
 
+/** What casts it. */
+const SHADES = [...ROAD, ...JETTY_FLOORS];
+
 /**
  * The road's shadow on the sea, which is too far away for the sun's own. Blurred
  * rectangles that touch add up to one blurred shape, without any seams.
  */
 function buildSeaShadow() {
-  const width = 2 * (TURN_RADIUS + TRACK_HALF_WIDTH + LANE_WIDTH + 20);
+  const width = 2 * -QUAY.x2;
   const length = 2 * (STRAIGHT_HALF + 50);
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(width, length).rotateX(-Math.PI / 2),
     new THREE.ShaderMaterial({
       uniforms: {
         roads: {
-          value: ROAD.map(({ x1, z1, x2, z2 }) =>
+          value: SHADES.map(({ x1, z1, x2, z2 }) =>
             new THREE.Vector4(
               Math.min(x1, x2),
               Math.min(z1, z2),
@@ -250,14 +220,14 @@ function buildSeaShadow() {
           gl_Position = projectionMatrix * seen;
         }`,
       fragmentShader: `
-        uniform vec4 roads[${ROAD.length}];
+        uniform vec4 roads[${SHADES.length}];
         varying vec2 at;
         varying float depth;
         ${THROUGH_FOG}
         void main() {
           float shade = 0.0;
           vec2 blur = vec2(float(${SEA_SHADOW_BLUR}));
-          for (int i = 0; i < ${ROAD.length}; i++) {
+          for (int i = 0; i < ${SHADES.length}; i++) {
             vec2 part = smoothstep(-blur, blur, at - roads[i].xy) -
               smoothstep(-blur, blur, at - roads[i].zw);
             shade += part.x * part.y;
@@ -288,73 +258,11 @@ function drawTogether(
   scene.add(all);
 }
 
-/** Posts from the sea to above the road, with a beam across. */
-function buildArches() {
-  const color = 0x8fa5b1;
-  const top = ARCH_HEIGHT + POST_WIDTH;
-  for (const { x, z } of ARCHES) {
-    for (const way of [-1, 1]) {
-      const post = x + way * POST_OFFSET;
-      box(
-        [POST_WIDTH, top - SEA_LEVEL, POST_WIDTH],
-        color,
-        post,
-        (top + SEA_LEVEL) / 2,
-        z,
-      );
-    }
-    box(
-      [2 * POST_OFFSET - POST_WIDTH, POST_WIDTH, POST_WIDTH],
-      color,
-      x,
-      ARCH_HEIGHT + POST_WIDTH / 2,
-      z,
-    );
-  }
-}
-
 /** Where the side lane and the landing strip start and end. */
 const STRIPS = [[-LANE_HALF_LENGTH, LANE_HALF_LENGTH], [
   LANDING.z1,
   LANDING.z2,
 ]];
-
-/** A wedge at the end of each side lane, with arrows up it. */
-function buildRamps() {
-  const slope = new THREE.Shape([
-    new THREE.Vector2(0, 0),
-    new THREE.Vector2(RAMP_LENGTH, 0),
-    new THREE.Vector2(RAMP_LENGTH, RAMP_HEIGHT),
-  ]);
-  // Drawn from the side, then turned to run along z, centred on x.
-  const wedge = new THREE.ExtrudeGeometry(slope, {
-    depth: LANE_WIDTH,
-    bevelEnabled: false,
-  }).rotateY(-Math.PI / 2).translate(LANE_WIDTH / 2, 0, 0);
-  const arrow = new THREE.ShapeGeometry(
-    new THREE.Shape(
-      [[-1.6, 0], [0, 1.4], [1.6, 0], [1.6, 0.8], [0, 2.2], [-1.6, 0.8]]
-        .map(([x, y]) => new THREE.Vector2(x, y)),
-    ),
-  ).rotateX(Math.PI / 2);
-  const angle = Math.atan2(RAMP_HEIGHT, RAMP_LENGTH);
-  for (const way of [1, -1]) {
-    const ramp = new THREE.Group().add(mesh(wedge, 0xa9cfde));
-    for (const along of [1.5, 5, 8.5]) {
-      const m = mesh(arrow, 0xf0a030, false);
-      m.rotation.x = -angle;
-      m.position.set(0, along * Math.tan(angle) + 0.03, along);
-      ramp.add(m);
-    }
-    ramp.position.set(
-      -way * (TURN_RADIUS + TRACK_HALF_WIDTH + LANE_WIDTH / 2),
-      0,
-      way * (LANE_HALF_LENGTH - RAMP_LENGTH),
-    );
-    ramp.rotation.y = way > 0 ? 0 : Math.PI;
-    scene.add(ramp);
-  }
-}
 
 function buildTrack() {
   const sea = mesh(new THREE.PlaneGeometry(1200, 1200), 0x1d4e6b, false);
@@ -442,20 +350,8 @@ function buildTrack() {
   }
 }
 buildTrack();
-buildRamps();
-buildArches();
 buildSupports();
 buildSeaShadow();
-
-const walls = WALLS.map(buildWall);
-
-export function showWalls(standing: Standing) {
-  walls.forEach(({ wall, line }, i) => {
-    wall.visible = isStanding(standing, i);
-    line.visible = !wall.visible;
-  });
-}
-showWalls(ALL_WALLS);
 
 const startLine = mesh(
   new THREE.PlaneGeometry(TRACK_HALF_WIDTH * 2 - 0.8, 1).rotateX(-Math.PI / 2),

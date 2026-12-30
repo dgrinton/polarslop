@@ -12,7 +12,6 @@ import {
   type Ground,
   normalized,
   plus,
-  road,
   stepBody,
   twist,
   uprightness,
@@ -28,10 +27,10 @@ import {
   SEA_LEVEL,
   type Standing,
   STRAIGHT_HALF,
-  surfaceAt,
-  WALL_HEIGHT,
+  WALL_THINGS,
   WALLS,
 } from "./track.ts";
+import { floatingAt, groundAt, solidsNear, STEP, wayOff } from "./wharf.ts";
 
 export { GRAVITY } from "./body.ts";
 
@@ -95,7 +94,7 @@ const BLAST_OUT = 14;
 const BLAST_SPIN = 5.5; // radians per second
 
 /** Fallen cars stop here, out of sight below the sea. */
-export const SUNK_Y = -20;
+export const SUNK_Y = SEA_LEVEL - 8;
 
 /** The speed a car reaches by the end of a straight, from a standing start. */
 export const TOP_SPEED = (() => {
@@ -157,6 +156,9 @@ export function spawnCar(id = 0, start?: number): Car {
   };
 }
 
+/** How hard cars are pushed off boats and icebergs. */
+const PUSH_OFF = 12;
+
 /** Below road level: gone over the edge, with no way back. */
 export function hasFallen(car: Car) {
   return car.y < -FALLEN_DEPTH;
@@ -169,7 +171,7 @@ export function isOut(car: Car) {
 
 export function isAirborne(car: Car) {
   return hasFallen(car) ||
-    car.y - (surfaceAt(car.x, car.z)?.y ?? 0) > AIRBORNE_HEIGHT;
+    car.y - (groundAt(car.x, car.z, ALL_WALLS)?.y ?? 0) > AIRBORNE_HEIGHT;
 }
 
 /** On its side or roof, or about to be. */
@@ -245,11 +247,20 @@ export function stepCar(
   boost = 1,
   walls = ALL_WALLS,
   damage = 0,
-  ground: Ground = road,
+  ground: Ground = (x, z) => groundAt(x, z, walls),
 ) {
-  const out = hasFallen(car);
-  if (!out) drive(car, input, oiled, boost, damage, ground);
-  stepBody(car, DT, out ? null : ground);
+  const fallen = hasFallen(car);
+  // Some icebergs are taller than the road.
+  const way = fallen || floatingAt(car.x, car.z) ? wayOff(car.x, car.z) : null;
+  if (way) {
+    car.vx += way.x * PUSH_OFF * DT;
+    car.vz += way.z * PUSH_OFF * DT;
+  }
+  if (fallen) stepBody(car, DT, floatingAt);
+  else {
+    drive(car, input, oiled, boost, damage, ground);
+    stepBody(car, DT, ground);
+  }
   if (car.y < SUNK_Y) {
     car.y = SUNK_Y;
     car.vx = car.vy = car.vz = 0;
@@ -318,17 +329,19 @@ function drive(
     time;
 }
 
-/** Cars bounce off walls and posts, but can fly over them. */
+/** Cars bounce off walls and other solid things, but can fly over them. */
 function hitWalls(car: Car, walls: Standing) {
   if (hasFallen(car)) return;
-  if (car.y <= WALL_HEIGHT) {
-    for (const [i, wall] of WALLS.entries()) {
-      if (isStanding(walls, i)) {
-        bounceOff(car, nearestOnWall(wall, car.x, car.z));
-      }
+  for (const [i, wall] of WALLS.entries()) {
+    if (isStanding(walls, i) && car.y < WALL_THINGS[i].height - STEP) {
+      bounceOff(car, nearestOnWall(wall, car.x, car.z));
     }
   }
-  for (const { x1, z1, x2, z2 } of car.y < ARCH_HEIGHT ? POSTS : []) {
+  const solid = [
+    ...car.y < ARCH_HEIGHT ? POSTS : [],
+    ...solidsNear(car.x, car.y, car.z, CAR_RADIUS),
+  ];
+  for (const { x1, z1, x2, z2 } of solid) {
     bounceOff(car, {
       x: Math.max(x1, Math.min(x2, car.x)),
       z: Math.max(z1, Math.min(z2, car.z)),

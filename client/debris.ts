@@ -4,12 +4,12 @@ import * as THREE from "three";
 import { GRAVITY } from "../shared/body.ts";
 import type { Car } from "../shared/sim.ts";
 import {
+  ALL_WALLS,
   SEA_LEVEL,
   type Standing,
-  surfaceAt,
-  WALL_HEIGHT,
   wallAlong,
 } from "../shared/track.ts";
+import { groundAt } from "../shared/wharf.ts";
 import { looseCoat } from "./car_model.ts";
 import { LOOSE, type Panel } from "./car_parts.ts";
 import type { Prediction } from "./prediction.ts";
@@ -166,13 +166,14 @@ function move(p: Piece, walls: Standing | undefined, dt: number) {
   p.age += dt;
   velocity.y -= GRAVITY * dt;
   if (
-    walls !== undefined && position.y > 0 && position.y < WALL_HEIGHT &&
+    walls !== undefined && position.y > 0 &&
     wallAlong(
         walls,
         position.x,
         position.z,
         velocity.x * dt,
         velocity.z * dt,
+        position.y,
       ) <= 1
   ) {
     velocity.x *= -BOUNCE;
@@ -185,7 +186,7 @@ function move(p: Piece, walls: Standing | undefined, dt: number) {
     turn.premultiply(step.setFromAxisAngle(axis, rate * dt)).normalize();
   }
 
-  const ground = surfaceAt(position.x, position.z);
+  const ground = groundAt(position.x, position.z, walls ?? ALL_WALLS);
   if (!ground) return;
   const up = upwards(turn);
   const reach = Math.abs(up.x) * half.x + Math.abs(up.y) * half.y +

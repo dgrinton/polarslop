@@ -7,7 +7,6 @@
  * roll (positive lifts the left side). Spin is stored about the vertical, and
  * the level axes to the left of and along the heading. A car weighs 1.
  */
-import { surfaceAt } from "./track.ts";
 
 export type Vec = [x: number, y: number, z: number];
 
@@ -327,6 +326,3 @@ function turn(body: Body, axes: Vec[], spin: Vec, dt: number) {
   }
   setSpin(body, spin);
 }
-
-/** The road as it is. Tests use other ground. */
-export const road: Ground = surfaceAt;

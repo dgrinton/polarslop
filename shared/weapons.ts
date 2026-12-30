@@ -18,7 +18,6 @@ import {
   MAX_PLAYERS,
   SEA_LEVEL,
   surfaceAt,
-  WALL_HEIGHT,
   wallAlong,
 } from "./track.ts";
 import {
@@ -174,8 +173,8 @@ function isWallBetween(
   a: Car,
   b: Pick<Car, "x" | "y" | "z">,
 ) {
-  return Math.min(a.y, b.y) + MUZZLE_HEIGHT < WALL_HEIGHT &&
-    wallAlong(walls, a.x, a.z, b.x - a.x, b.z - a.z) <= 1;
+  const height = Math.min(a.y, b.y) + MUZZLE_HEIGHT;
+  return wallAlong(walls, a.x, a.z, b.x - a.x, b.z - a.z, height) <= 1;
 }
 
 /**
@@ -194,13 +193,17 @@ export function castRay(
 ) {
   const dx = Math.sin(heading);
   const dz = Math.cos(heading);
-  let distance = GUN_RANGE;
-  if (y + MUZZLE_HEIGHT < WALL_HEIGHT) {
-    distance *= Math.min(
-      1,
-      wallAlong(world.walls, x, z, dx * GUN_RANGE, dz * GUN_RANGE),
-    );
-  }
+  let distance = GUN_RANGE * Math.min(
+    1,
+    wallAlong(
+      world.walls,
+      x,
+      z,
+      dx * GUN_RANGE,
+      dz * GUN_RANGE,
+      y + MUZZLE_HEIGHT,
+    ),
+  );
   let target: Racer | null = null;
   for (const r of targets(world, shooter)) {
     for (const o of [-BUMPER_OFFSET, BUMPER_OFFSET]) {
@@ -534,8 +537,8 @@ function stepShell(shell: Shell, { racers, walls }: World) {
   shell.y += shell.vy * DT;
   const dx = shell.vx * DT;
   const dz = shell.vz * DT;
-  const wall = shell.y > 0 && shell.y < WALL_HEIGHT
-    ? wallAlong(walls, shell.x, shell.z, dx, dz)
+  const wall = shell.y > 0
+    ? wallAlong(walls, shell.x, shell.z, dx, dz, shell.y)
     : Infinity;
   shell.x += dx * Math.min(1, wall);
   shell.z += dz * Math.min(1, wall);

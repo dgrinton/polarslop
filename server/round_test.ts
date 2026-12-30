@@ -181,16 +181,21 @@ Deno.test("a mortar hits moving cars at any distance it can aim", () => {
 });
 
 Deno.test("shells hit walls when low, and clear them when high", () => {
-  for (const [before, overWall] of [[8, false], [-10, true]] as const) {
+  // At the end with the boat, which is a low wall.
+  const wall = -STRAIGHT_HALF - 25;
+  for (const [away, overWall] of [[33, false], [14, true]] as const) {
     const { game, shooter, target } = duel();
     game.leave(target);
-    shooter.car.z = STRAIGHT_HALF - before;
+    Object.assign(shooter.car, { x: 0, z: wall + away, heading: Math.PI });
     press(game, shooter, fire);
     game.tick();
     until(game, () => game.world.shells.length === 0);
     const [boom] = game.snapshots()[0][1].effects;
-    const beyond = boom.z - (STRAIGHT_HALF + 25);
-    assert(overWall ? beyond > 1 && boom.y < -11 : Math.abs(beyond) < 0.1);
+    const beyond = wall - boom.z;
+    assert(
+      overWall ? beyond > 1 && boom.y < SEA_LEVEL + 1 : Math.abs(beyond) < 0.1,
+      `${beyond} beyond, at ${boom.y}`,
+    );
   }
 });
 
@@ -722,8 +727,8 @@ Deno.test("upside down, a car is out once off screen, but it can win", () => {
 Deno.test("a falling car is still in until it reaches the sea", () => {
   const { game, players: [a, b] } = startedRound();
   // Both go over together, but one has further to fall.
-  Object.assign(a.car, { x: -40, y: -2 });
-  Object.assign(b.car, { x: -50, y: -6 });
+  Object.assign(a.car, { x: -40, y: SEA_LEVEL / 4 });
+  Object.assign(b.car, { x: -50, y: SEA_LEVEL / 2 });
   game.tick();
   assert(isAlive(a) && isAlive(b));
   assertEquals(game.round.phase, "playing");

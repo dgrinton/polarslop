@@ -21,6 +21,7 @@ import {
 } from "./sim.ts";
 import {
   ARCHES,
+  CONTAINER_HEIGHT,
   isOverRoad,
   LANDING,
   LANE_HALF_LENGTH,
@@ -33,6 +34,7 @@ import {
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
+  WALL_THINGS,
   wallAlong,
   WALLS,
 } from "./track.ts";
@@ -139,13 +141,16 @@ for (const [side, vx] of [["outer", -10], ["inner", 10]] as const) {
   });
 }
 
-Deno.test("a blast can throw a car over the hairpin wall", () => {
+Deno.test("a blast can throw a car over a wall one container high", () => {
+  const { x1, z1, z2 } = WALLS[5];
+  assertEquals(WALL_THINGS[5].height, CONTAINER_HEIGHT);
   const car = spawnCar();
-  car.x = 0;
-  car.z = STRAIGHT_HALF + 25 - 3;
-  applyExplosion(car, 0, 0, car.z - 1);
-  run(car, idle, 120);
-  assert(isOut(car));
+  // Far enough away to get off the ground first.
+  car.x = x1 - 5;
+  car.z = (z1 + z2) / 2;
+  applyExplosion(car, car.x - 1, 0, car.z);
+  run(car, idle, 180);
+  assert(isOut(car) && car.x > x1, `ended at ${car.x}, ${car.y}`);
 });
 
 /** Level ground in all directions. */

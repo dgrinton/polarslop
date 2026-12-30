@@ -40,9 +40,9 @@ import {
   createCarView,
   placeStartLine,
   render,
-  showWalls,
 } from "./scene.ts";
 import { leaveDemo, showRoom, start } from "./start.ts";
+import { showWalls } from "./wharf_models.ts";
 import { emitSplashes } from "./splash.ts";
 import { updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";

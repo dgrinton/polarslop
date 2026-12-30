@@ -21,9 +21,8 @@ export const RAMP_HEIGHT = 2.4;
 /** From the top of the ramp to the landing strip. */
 const JUMP_GAP = 18;
 const LANDING_LENGTH = 50;
-export const WALL_HEIGHT = 1.5;
 /** The road is at 0. */
-export const SEA_LEVEL = -12;
+export const SEA_LEVEL = -6;
 export const WALL_THICKNESS = 0.6;
 
 export interface Rect {
@@ -110,6 +109,46 @@ export const ROAD: readonly Rect[] = [
 ];
 
 export const WALLS: readonly Segment[] = atBothEnds(YARD_WALLS);
+
+/** The height of a shipping container, and how wide it is. */
+export const CONTAINER_HEIGHT = 2.6;
+export const CONTAINER_WIDTH = 2.44;
+/** What walls are made of. Stacks are of containers, this many high. */
+export type WallKind = "stack" | "end-on" | "warehouse" | "boat";
+export interface WallThing {
+  kind: WallKind;
+  height: number;
+  /** How far it reaches, away from the road. */
+  depth: number;
+  /** How far it sticks out past both ends of the wall. */
+  overhang?: number;
+}
+const stack = (high: number): WallThing => ({
+  kind: "stack",
+  height: high * CONTAINER_HEIGHT,
+  depth: CONTAINER_WIDTH,
+});
+const endOn: WallThing = {
+  kind: "end-on",
+  height: CONTAINER_HEIGHT,
+  depth: 6,
+};
+/** In the same order as WALLS. */
+export const WALL_THINGS: readonly WallThing[] = [
+  { kind: "warehouse", height: 6, depth: 9 } as const,
+  { kind: "boat", height: 2.2, depth: 7.5, overhang: 7 } as const,
+].flatMap((far) => [
+  endOn,
+  stack(2),
+  stack(1),
+  stack(2),
+  far,
+  stack(1),
+  stack(2),
+  stack(1),
+  endOn,
+  stack(1),
+]);
 
 /** Posts and beams are square, and this thick. */
 export const POST_WIDTH = 1.1;
@@ -226,8 +265,9 @@ export function nearestOnWall(wall: Segment, x: number, z: number) {
 }
 
 /**
- * How far something gets along a move of (dx, dz) before crossing a wall or
- * the side of a post, as a fraction of the move. Infinity if it doesn't.
+ * How far something gets along a move of (dx, dz) at some height, before
+ * crossing a wall or the side of a post, as a fraction of the move. Infinity if
+ * it doesn't.
  */
 export function wallAlong(
   walls: Standing,
@@ -235,10 +275,13 @@ export function wallAlong(
   z: number,
   dx: number,
   dz: number,
+  y = 0,
 ) {
   let nearest = Infinity;
-  const standing = WALLS.filter((_, i) => isStanding(walls, i));
-  for (const w of [...standing, ...POST_SIDES]) {
+  const standing = WALLS.filter((_, i) =>
+    isStanding(walls, i) && y < WALL_THINGS[i].height
+  );
+  for (const w of [...standing, ...y < ARCH_HEIGHT ? POST_SIDES : []]) {
     const ex = w.x2 - w.x1;
     const ez = w.z2 - w.z1;
     const ax = w.x1 - x;

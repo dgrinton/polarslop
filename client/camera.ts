@@ -10,6 +10,7 @@ import {
   MAX_IN_VIEW,
   type Racer,
 } from "../shared/world.ts";
+import { clearUntil } from "./kit.ts";
 import { frame, type Point } from "./framing.ts";
 import type { Place } from "./synth.ts";
 import type { Prediction } from "./prediction.ts";
@@ -32,6 +33,9 @@ const TURN_SPEED = 3;
 const SETTLE_SPEED = 2.5;
 /** Further than this, cut to the new view instead of gliding. */
 const CUT_DISTANCE = 120;
+
+/** Scenery is cleared out of the way up to this far in front of the cars. */
+const CAR_ROOM = 2.5;
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -129,6 +133,10 @@ export function updateCamera(game: Prediction, alpha: number, dt: number) {
     y - Math.sin(PITCH),
     z + Math.cos(heading) * Math.cos(PITCH),
   );
+  // Scenery in front of the nearest car would hide it.
+  clearUntil.value = Math.min(
+    ...poses.map((p) => project(p)?.depth ?? 0),
+  ) - CAR_ROOM;
   const xs = poses.map((p) => p.x);
   const zs = poses.map((p) => p.z);
   moveSun(
