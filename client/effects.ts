@@ -61,7 +61,7 @@ function objectPerItem<T extends { id: number }>(
   };
 }
 
-const glow = (color: number, opacity = 1) =>
+export const glow = (color: number, opacity = 1) =>
   new THREE.MeshBasicMaterial({
     color,
     opacity,
@@ -364,7 +364,8 @@ interface Playing {
 }
 let playing: Playing[] = [];
 
-function play(
+/** Show something for a while. Only its material is disposed of after. */
+export function play(
   object: THREE.Object3D,
   material: THREE.MeshBasicMaterial,
   seconds: number,

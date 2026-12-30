@@ -129,7 +129,23 @@ export const powder = new Cloud({
   sizes: [0.18, 0.7],
 });
 
+/** Water, thrown up by cars that fall in the sea. */
+export const spray = new Cloud({
+  material: new THREE.MeshLambertMaterial({
+    emissive: 0x6f8590,
+    transparent: true,
+    opacity: 0.7,
+    depthWrite: false,
+  }),
+  most: 600,
+  seconds: 1.7,
+  rise: 0,
+  gravity: 20,
+  sizes: [0.3, 0.6],
+});
+
 export function updateParticles(dt: number) {
+  spray.update(dt);
   powder.update(dt);
   smoke.update(dt);
   fire.update(dt);

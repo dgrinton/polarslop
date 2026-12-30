@@ -39,6 +39,7 @@ import {
   showWalls,
 } from "./scene.ts";
 import { showRoom, start } from "./start.ts";
+import { emitSplashes } from "./splash.ts";
 import { updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
 import { updateTrails } from "./trails.ts";
@@ -170,6 +171,7 @@ function frame(now: number) {
     emitPowder(game, alpha, dt);
   }
   emitBurning(game, alpha, dt);
+  emitSplashes(game, alpha);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
   updateLobby(game, round, room, host, teams.length);
