@@ -21,6 +21,7 @@ import "./ice.ts";
 import { updateSnow } from "./snow.ts";
 import { emitPowder, showBanks } from "./banks.ts";
 import { emitBurning } from "./burning.ts";
+import { emitGrinding } from "./grinding.ts";
 import { updateScorches, updateSlicks } from "./marks.ts";
 import { updateParticles } from "./particles.ts";
 import { updateMissiles, updateShells } from "./projectiles.ts";
@@ -196,7 +197,6 @@ function frame(now: number) {
   const effects = game?.takeEffects() ?? [];
   effects.forEach(showEffect);
   updateEffects(dt);
-  updateSparks(dt);
   updateScorches(dt);
   updateDebris(game, dt);
   if (game) {
@@ -204,6 +204,8 @@ function frame(now: number) {
     emitPowder(game, alpha, dt);
   }
   emitBurning(game, alpha, dt);
+  if (game) emitGrinding(game, alpha, dt);
+  updateSparks(dt);
   emitSplashes(game, alpha);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
