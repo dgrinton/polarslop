@@ -48,7 +48,8 @@ camera.layers.enable(NOT_REFLECTED);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.shadowMap.enabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-document.body.append(renderer.domElement);
+// First, so that everything else is drawn over it, even when it is mirrored.
+document.body.prepend(renderer.domElement);
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight);

@@ -110,6 +110,8 @@ export class Game {
   round: Round;
   /** Points needed to win the game, by winning a round. 0 if it never ends. */
   goal: number;
+  /** Players see the track with left and right swapped. */
+  mirror = false;
   /** Everyone who started the round. */
   #field: Player[] = [];
   /** Those of them who went out, in order. */
@@ -274,6 +276,10 @@ export class Game {
     } else if (message.type === "goal") {
       if (player === this.host && this.round.phase === "lobby") {
         this.goal = message.points;
+      }
+    } else if (message.type === "mirror") {
+      if (player === this.host && this.round.phase === "lobby") {
+        this.mirror = message.on;
       }
     } else if (message.type === "teams") {
       if (player === this.host && this.round.phase === "lobby") {
@@ -582,7 +588,7 @@ export class Game {
     };
     const effects = this.#effects;
     this.#effects = [];
-    const { round, goal, teams, start, pickups } = this;
+    const { round, goal, mirror, teams, start, pickups } = this;
     const host = this.host?.id ?? -1;
     return this.players.map((p) => [
       p,
@@ -593,6 +599,7 @@ export class Game {
         round,
         host,
         goal,
+        mirror,
         teams,
         start,
         pickups,

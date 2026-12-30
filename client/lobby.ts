@@ -12,6 +12,7 @@ import { MAX_PLAYERS } from "../shared/track.ts";
 import { MAX_GOAL } from "../shared/scoring.ts";
 import { countPoints, winnerText } from "./hud.ts";
 import { onPress } from "./input.ts";
+import { isMirrored } from "./mirror.ts";
 import type { Prediction } from "./prediction.ts";
 import { cssColor, TEAM_NAMES, teamColor } from "./colors.ts";
 
@@ -26,6 +27,7 @@ const addEl = el("add-bot") as HTMLButtonElement;
 const startEl = el("start-game");
 const closeEl = el("close-lobby");
 const goalEl = el("goal") as HTMLInputElement;
+const mirrorEl = el("mirror") as HTMLInputElement;
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
 
@@ -78,6 +80,11 @@ goalEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter") goalEl.blur();
 });
 
+mirrorEl.addEventListener("change", () => {
+  send({ type: "mirror", on: mirrorEl.checked });
+  shown = ""; // put it back if that's not allowed
+});
+
 const countButtons = TEAM_COUNTS.map((count) => {
   const button = document.createElement("button");
   button.type = "button";
@@ -109,8 +116,9 @@ export function enableLobby(sendMessage: typeof send) {
   onPress("Escape", () => !isLobby && !isFinished && toggle());
 }
 
-const goalText = (goal: number) =>
-  goal > 0 ? `First to ${goal} points.` : "No end.";
+const settingsText = (goal: number) =>
+  (goal > 0 ? `First to ${goal} points.` : "No end.") +
+  (isMirrored() ? " Mirror mode." : "");
 
 interface Score {
   name: string;
@@ -215,6 +223,7 @@ export function updateLobby(
     game.id,
     teams,
     goal,
+    isMirrored(),
     round,
   ]);
   if (now === shown) return;
@@ -274,6 +283,8 @@ export function updateLobby(
   el("goal-row").hidden = !isHost || !isLobby;
   if (document.activeElement !== goalEl) goalEl.value = String(goal);
   el("teams-row").hidden = !isHost || !isLobby;
+  el("mirror-row").hidden = !isHost || !isLobby;
+  mirrorEl.checked = isMirrored();
   countButtons.forEach((button, i) => {
     button.ariaPressed = String(TEAM_COUNTS[i] === teamCount);
   });
@@ -294,7 +305,7 @@ export function updateLobby(
       ? "New bots join in from the next round. To change anything else, go back to the lobby."
       : ""
     : !isHost
-    ? `${goalText(goal)} Waiting for ${hostName} to start the game.`
+    ? `${settingsText(goal)} Waiting for ${hostName} to start the game.`
     : players.length < 2
     ? "On your own, you can only practise."
     : teamCount > 0 && new Set(players.map((p) => p.team)).size < 2

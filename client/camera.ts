@@ -9,6 +9,7 @@ import { clearUntil } from "./kit.ts";
 import { frame, type Point } from "./framing.ts";
 import type { Place } from "./synth.ts";
 import type { Prediction } from "./prediction.ts";
+import { flip } from "./mirror.ts";
 import { camera, moveSun } from "./scene.ts";
 
 const PITCH = 0.62;
@@ -146,7 +147,7 @@ function project({ x, y, z }: Point, minDepth = 0) {
   const scale = Math.tan(camera.fov * Math.PI / 360) *
     Math.max(depth, minDepth);
   return {
-    right: (dz * Math.sin(heading) - dx * Math.cos(heading)) / scale,
+    right: flip(dz * Math.sin(heading) - dx * Math.cos(heading)) / scale,
     up: (flat * Math.sin(PITCH) + dy * Math.cos(PITCH)) / scale,
     depth,
   };
@@ -171,7 +172,7 @@ export function offScreen(car: Point & Pick<Car, "heading">) {
   const across = 0.5 + at.right / camera.aspect / 2;
   return {
     across: Math.max(0.05, Math.min(0.95, across)),
-    facing: heading - car.heading,
+    facing: flip(heading - car.heading),
   };
 }
 
@@ -186,7 +187,7 @@ export function heardFrom(point: Point): Place {
   const dx = point.x - position.x;
   const dz = point.z - position.z;
   const distance = Math.hypot(dx, point.y - position.y, dz);
-  const right = dz * Math.sin(heading) - dx * Math.cos(heading);
+  const right = flip(dz * Math.sin(heading) - dx * Math.cos(heading));
   const pan = PAN_WIDTH * right / Math.max(1, distance);
   return {
     pan: Math.max(-1, Math.min(1, pan)),

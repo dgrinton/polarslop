@@ -20,6 +20,9 @@ without bots or friends you'll just be practising.
 The host can also split the room into teams, and everyone picks theirs in the
 lobby. The last team with a car left wins, but you can still hurt your own.
 
+Mirror mode, also for the host to choose in the lobby, swaps left and right on
+the track for everyone in the room.
+
 To win a round, you have to last a second longer than the others. If the last
 cars go out more or less together, nobody wins, and the points stay as they are.
 

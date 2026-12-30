@@ -20,6 +20,7 @@ import type { Prediction } from "./prediction.ts";
 import { carColor } from "./colors.ts";
 import { EXHAUSTS } from "./car_parts.ts";
 import { scorch } from "./marks.ts";
+import { onMirror } from "./mirror.ts";
 import { objectPerItem } from "./objects.ts";
 import { fire, NOISE, smoke } from "./particles.ts";
 import { NOT_REFLECTED, scene } from "./scene.ts";
@@ -138,6 +139,8 @@ function questionMark() {
   ctx.textBaseline = "middle";
   ctx.fillText("?", 64, 70);
   const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  onMirror((mirrored) => texture.repeat.x = mirrored ? -1 : 1);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
