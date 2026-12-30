@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Polar</title>
+    <title>Polar Slop</title>
     <style>
     body {
       margin: 0;
@@ -132,9 +132,267 @@
     #help {
       top: 16px;
     }
+    #names div {
+      position: fixed;
+      transform: translate(-50%, -100%);
+      padding: 0 6px;
+      border-bottom: 2px solid;
+      color: #fff;
+      pointer-events: none;
+      white-space: nowrap;
+      font: 600 13px/1.4 system-ui, sans-serif;
+      text-shadow: 0 1px 3px #000c;
+    }
+    .starting :is(.hud, #pointer) {
+      display: none;
+    }
+    #start:not([hidden]) {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      gap: 14px;
+      width: 300px;
+      margin: auto;
+      color: #fff;
+      font: 16px/1.4 system-ui, sans-serif;
+      text-shadow: 0 1px 4px #000a;
+    }
+    #start h1 {
+      margin: 0 -80px 8px;
+    }
+    #title {
+      display: block;
+      width: 100%;
+      filter: drop-shadow(0 6px 10px #0b2a4a80);
+    }
+    #title .ice-back {
+      fill: #0d3566;
+      stroke: #0d3566;
+      stroke-width: 9;
+      stroke-linejoin: round;
+    }
+    #title .ice-edge {
+      fill: none;
+      stroke: #e9faff;
+      stroke-width: 2.5;
+      stroke-linejoin: round;
+    }
+    #title .snow {
+      fill: #fff;
+      stroke: #b9def0;
+      stroke-width: 1.5;
+    }
+    #start label {
+      display: grid;
+      gap: 4px;
+      font-weight: 600;
+    }
+    #start :is(input, button) {
+      box-sizing: border-box;
+      width: 300px;
+      padding: 10px 12px;
+      border: 0;
+      border-radius: 6px;
+      font: inherit;
+    }
+    #start button {
+      background: #e23b3b;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #start :is(input, button):focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 2px;
+    }
     </style>
   </head>
-  <body>
+  <body class="starting">
+    <form id="start" autocomplete="off">
+      <h1>
+        <svg id="title" viewBox="0 0 560 365" role="img"
+          aria-label="Polar Slop">
+          <defs>
+            <linearGradient id="ice" gradientUnits="userSpaceOnUse" x1="0"
+              y1="0" x2="0" y2="120">
+              <stop offset="0" stop-color="#f4fdff" />
+              <stop offset=".45" stop-color="#8fdcf7" />
+              <stop offset=".5" stop-color="#45b4e6" />
+              <stop offset="1" stop-color="#1c6fc4" />
+            </linearGradient>
+            <linearGradient id="icicle" gradientUnits="userSpaceOnUse" x1="0"
+              y1="70" x2="0" y2="155">
+              <stop offset="0" stop-color="#4fb3e8" />
+              <stop offset="1" stop-color="#f2fcff" />
+            </linearGradient>
+            <linearGradient id="shine" gradientUnits="userSpaceOnUse" x1="0"
+              y1="0" x2="100" y2="70">
+              <stop offset=".3" stop-color="#fff" stop-opacity="0" />
+              <stop offset=".31" stop-color="#fff" stop-opacity=".55" />
+              <stop offset=".44" stop-color="#fff" stop-opacity=".55" />
+              <stop offset=".45" stop-color="#fff" stop-opacity="0" />
+              <stop offset=".52" stop-color="#fff" stop-opacity="0" />
+              <stop offset=".53" stop-color="#fff" stop-opacity=".4" />
+              <stop offset=".57" stop-color="#fff" stop-opacity=".4" />
+              <stop offset=".58" stop-color="#fff" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <g transform="translate(14 44) rotate(-5.0 48 60)">
+            <path class="ice-back"
+              d="M0 120V12L12 0H78L96 18V58L78 76H34V120ZM34 26V50H62L66 46V30L62 26ZM2.0 118h8.3l-4.2 14.0ZM11.6 118h12.1l-6.0 14.7ZM24.4 118h7.6l-3.8 32.8ZM44.0 74h10.0l-5.0 33.5ZM54.1 74h12.3l-6.2 18.4ZM66.8 74h8.6l-4.3 18.8Z"
+              transform="translate(5 7)" />
+            <path class="ice-back"
+              d="M0 120V12L12 0H78L96 18V58L78 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path fill="url(#icicle)"
+              d="M2.0 118h8.3l-4.2 14.0ZM11.6 118h12.1l-6.0 14.7ZM24.4 118h7.6l-3.8 32.8ZM44.0 74h10.0l-5.0 33.5ZM54.1 74h12.3l-6.2 18.4ZM66.8 74h8.6l-4.3 18.8Z" />
+            <path fill="url(#ice)" fill-rule="evenodd"
+              d="M0 120V12L12 0H78L96 18V58L78 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path fill="url(#shine)" fill-rule="evenodd"
+              d="M0 120V12L12 0H78L96 18V58L78 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path class="ice-edge"
+              d="M0 120V12L12 0H78L96 18V58L78 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path class="snow"
+              d="M4 3q8.2 -16.9 16.4 0q8.2 -15.9 16.4 0q8.2 -18.9 16.4 0q8.2 -15.4 16.4 0q8.2 -18.2 16.4 0q-8.2 11.1 -16.4 0q-8.2 6.8 -16.4 0q-8.2 13.1 -16.4 0q-8.2 6.5 -16.4 0q-8.2 12.1 -16.4 0Z" />
+          </g>
+          <g transform="translate(122 34) rotate(-2.5 50 60)">
+            <path class="ice-back"
+              d="M18 0H82L100 18V102L82 120H18L0 102V18ZM38 26L34 30V90L38 94H62L66 90V30L62 26ZM20.0 118h11.4l-5.7 21.4ZM32.3 118h10.9l-5.5 22.0ZM44.1 118h12.0l-6.0 27.4ZM56.8 118h10.9l-5.5 23.6ZM70.3 118h9.7l-4.9 18.3Z"
+              transform="translate(5 7)" />
+            <path class="ice-back"
+              d="M18 0H82L100 18V102L82 120H18L0 102V18ZM38 26L34 30V90L38 94H62L66 90V30L62 26Z" />
+            <path fill="url(#icicle)"
+              d="M20.0 118h11.4l-5.7 21.4ZM32.3 118h10.9l-5.5 22.0ZM44.1 118h12.0l-6.0 27.4ZM56.8 118h10.9l-5.5 23.6ZM70.3 118h9.7l-4.9 18.3Z" />
+            <path fill="url(#ice)" fill-rule="evenodd"
+              d="M18 0H82L100 18V102L82 120H18L0 102V18ZM38 26L34 30V90L38 94H62L66 90V30L62 26Z" />
+            <path fill="url(#shine)" fill-rule="evenodd"
+              d="M18 0H82L100 18V102L82 120H18L0 102V18ZM38 26L34 30V90L38 94H62L66 90V30L62 26Z" />
+            <path class="ice-edge"
+              d="M18 0H82L100 18V102L82 120H18L0 102V18ZM38 26L34 30V90L38 94H62L66 90V30L62 26Z" />
+            <path class="snow"
+              d="M12 3q9.5 -16.1 19.0 0q9.5 -18.5 19.0 0q9.5 -18.8 19.0 0q9.5 -17.2 19.0 0q-9.5 13.7 -19.0 0q-9.5 6.9 -19.0 0q-9.5 6.8 -19.0 0q-9.5 8.9 -19.0 0Z" />
+          </g>
+          <g transform="translate(234 30) rotate(0.0 42 60)">
+            <path class="ice-back"
+              d="M0 0H34V92H84V120H12L0 108ZM14.0 118h9.6l-4.8 27.3ZM25.4 118h10.9l-5.5 22.0ZM38.8 118h12.7l-6.3 22.4ZM53.5 118h8.3l-4.2 27.4ZM63.7 118h13.0l-6.5 30.1Z"
+              transform="translate(5 7)" />
+            <path class="ice-back" d="M0 0H34V92H84V120H12L0 108Z" />
+            <path fill="url(#icicle)"
+              d="M14.0 118h9.6l-4.8 27.3ZM25.4 118h10.9l-5.5 22.0ZM38.8 118h12.7l-6.3 22.4ZM53.5 118h8.3l-4.2 27.4ZM63.7 118h13.0l-6.5 30.1Z" />
+            <path fill="url(#ice)" fill-rule="evenodd"
+              d="M0 0H34V92H84V120H12L0 108Z" />
+            <path fill="url(#shine)" fill-rule="evenodd"
+              d="M0 0H34V92H84V120H12L0 108Z" />
+            <path class="ice-edge" d="M0 0H34V92H84V120H12L0 108Z" />
+            <path class="snow"
+              d="M-3 3q10.0 -15.7 20.0 0q10.0 -17.5 20.0 0q-10.0 16.6 -20.0 0q-10.0 8.1 -20.0 0ZM36 95q8.5 -17.9 17.0 0q8.5 -15.2 17.0 0q8.5 -19.0 17.0 0q-8.5 16.7 -17.0 0q-8.5 14.0 -17.0 0q-8.5 18.3 -17.0 0Z" />
+          </g>
+          <g transform="translate(330 34) rotate(2.5 52 60)">
+            <path class="ice-back"
+              d="M32 0H72L104 120H70L65 98H39L34 120H0ZM45 72H59L52 36ZM2.0 118h8.8l-4.4 14.6ZM11.0 118h11.8l-5.9 14.8ZM23.5 118h8.5l-4.2 31.2ZM72.0 118h10.2l-5.1 24.1ZM84.9 118h12.1l-6.0 31.0Z"
+              transform="translate(5 7)" />
+            <path class="ice-back"
+              d="M32 0H72L104 120H70L65 98H39L34 120H0ZM45 72H59L52 36Z" />
+            <path fill="url(#icicle)"
+              d="M2.0 118h8.8l-4.4 14.6ZM11.0 118h11.8l-5.9 14.8ZM23.5 118h8.5l-4.2 31.2ZM72.0 118h10.2l-5.1 24.1ZM84.9 118h12.1l-6.0 31.0Z" />
+            <path fill="url(#ice)" fill-rule="evenodd"
+              d="M32 0H72L104 120H70L65 98H39L34 120H0ZM45 72H59L52 36Z" />
+            <path fill="url(#shine)" fill-rule="evenodd"
+              d="M32 0H72L104 120H70L65 98H39L34 120H0ZM45 72H59L52 36Z" />
+            <path class="ice-edge"
+              d="M32 0H72L104 120H70L65 98H39L34 120H0ZM45 72H59L52 36Z" />
+            <path class="snow"
+              d="M28 3q12.0 -17.3 24.0 0q12.0 -19.0 24.0 0q-12.0 6.3 -24.0 0q-12.0 12.5 -24.0 0Z" />
+          </g>
+          <g transform="translate(446 44) rotate(5.0 50 60)">
+            <path class="ice-back"
+              d="M0 120V12L12 0H78L96 18V54L80 70L100 120H64L48 76H34V120ZM34 26V50H62L66 46V30L62 26ZM2.0 118h9.3l-4.7 12.1ZM12.6 118h9.8l-4.9 24.5ZM25.3 118h6.7l-3.3 23.3ZM66.0 118h11.4l-5.7 13.2ZM80.1 118h11.9l-6.0 31.2Z"
+              transform="translate(5 7)" />
+            <path class="ice-back"
+              d="M0 120V12L12 0H78L96 18V54L80 70L100 120H64L48 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path fill="url(#icicle)"
+              d="M2.0 118h9.3l-4.7 12.1ZM12.6 118h9.8l-4.9 24.5ZM25.3 118h6.7l-3.3 23.3ZM66.0 118h11.4l-5.7 13.2ZM80.1 118h11.9l-6.0 31.2Z" />
+            <path fill="url(#ice)" fill-rule="evenodd"
+              d="M0 120V12L12 0H78L96 18V54L80 70L100 120H64L48 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path fill="url(#shine)" fill-rule="evenodd"
+              d="M0 120V12L12 0H78L96 18V54L80 70L100 120H64L48 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path class="ice-edge"
+              d="M0 120V12L12 0H78L96 18V54L80 70L100 120H64L48 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path class="snow"
+              d="M4 3q8.2 -17.5 16.4 0q8.2 -17.2 16.4 0q8.2 -20.3 16.4 0q8.2 -20.7 16.4 0q8.2 -15.9 16.4 0q-8.2 8.5 -16.4 0q-8.2 9.2 -16.4 0q-8.2 9.3 -16.4 0q-8.2 12.8 -16.4 0q-8.2 14.2 -16.4 0Z" />
+          </g>
+          <g transform="translate(73 190) rotate(5.0 49 60)">
+            <path class="ice-back"
+              d="M18 0H96V28H36L34 30V44L36 46H80L98 64V102L80 120H2V92H62L64 90V76L62 74H18L0 56V18ZM4.0 118h8.0l-4.0 15.3ZM12.3 118h9.8l-4.9 12.6ZM24.7 118h11.1l-5.5 15.3ZM36.6 118h9.7l-4.8 20.0ZM46.7 118h12.2l-6.1 33.8ZM60.3 118h10.4l-5.2 13.9ZM71.0 118h7.0l-3.5 17.8Z"
+              transform="translate(5 7)" />
+            <path class="ice-back"
+              d="M18 0H96V28H36L34 30V44L36 46H80L98 64V102L80 120H2V92H62L64 90V76L62 74H18L0 56V18Z" />
+            <path fill="url(#icicle)"
+              d="M4.0 118h8.0l-4.0 15.3ZM12.3 118h9.8l-4.9 12.6ZM24.7 118h11.1l-5.5 15.3ZM36.6 118h9.7l-4.8 20.0ZM46.7 118h12.2l-6.1 33.8ZM60.3 118h10.4l-5.2 13.9ZM71.0 118h7.0l-3.5 17.8Z" />
+            <path fill="url(#ice)" fill-rule="evenodd"
+              d="M18 0H96V28H36L34 30V44L36 46H80L98 64V102L80 120H2V92H62L64 90V76L62 74H18L0 56V18Z" />
+            <path fill="url(#shine)" fill-rule="evenodd"
+              d="M18 0H96V28H36L34 30V44L36 46H80L98 64V102L80 120H2V92H62L64 90V76L62 74H18L0 56V18Z" />
+            <path class="ice-edge"
+              d="M18 0H96V28H36L34 30V44L36 46H80L98 64V102L80 120H2V92H62L64 90V76L62 74H18L0 56V18Z" />
+            <path class="snow"
+              d="M12 3q8.7 -17.4 17.4 0q8.7 -17.4 17.4 0q8.7 -15.6 17.4 0q8.7 -18.8 17.4 0q8.7 -15.4 17.4 0q-8.7 6.9 -17.4 0q-8.7 8.9 -17.4 0q-8.7 8.3 -17.4 0q-8.7 10.8 -17.4 0q-8.7 6.7 -17.4 0Z" />
+          </g>
+          <g transform="translate(183 202) rotate(1.7 42 60)">
+            <path class="ice-back"
+              d="M0 0H34V92H84V120H12L0 108ZM14.0 118h11.5l-5.8 17.7ZM26.6 118h8.8l-4.4 29.0ZM37.0 118h11.9l-6.0 19.3ZM49.6 118h12.1l-6.0 33.7ZM64.3 118h12.0l-6.0 30.0Z"
+              transform="translate(5 7)" />
+            <path class="ice-back" d="M0 0H34V92H84V120H12L0 108Z" />
+            <path fill="url(#icicle)"
+              d="M14.0 118h11.5l-5.8 17.7ZM26.6 118h8.8l-4.4 29.0ZM37.0 118h11.9l-6.0 19.3ZM49.6 118h12.1l-6.0 33.7ZM64.3 118h12.0l-6.0 30.0Z" />
+            <path fill="url(#ice)" fill-rule="evenodd"
+              d="M0 0H34V92H84V120H12L0 108Z" />
+            <path fill="url(#shine)" fill-rule="evenodd"
+              d="M0 0H34V92H84V120H12L0 108Z" />
+            <path class="ice-edge" d="M0 0H34V92H84V120H12L0 108Z" />
+            <path class="snow"
+              d="M-3 3q10.0 -16.0 20.0 0q10.0 -15.1 20.0 0q-10.0 19.3 -20.0 0q-10.0 13.4 -20.0 0ZM36 95q8.5 -15.9 17.0 0q8.5 -18.3 17.0 0q8.5 -15.2 17.0 0q-8.5 13.4 -17.0 0q-8.5 19.7 -17.0 0q-8.5 18.1 -17.0 0Z" />
+          </g>
+          <g transform="translate(279 202) rotate(-1.7 50 60)">
+            <path class="ice-back"
+              d="M18 0H82L100 18V102L82 120H18L0 102V18ZM38 26L34 30V90L38 94H62L66 90V30L62 26ZM20.0 118h12.8l-6.4 21.8ZM35.6 118h12.9l-6.5 33.0ZM49.6 118h9.1l-4.5 17.0ZM59.3 118h9.0l-4.5 25.7ZM71.0 118h9.0l-4.5 22.5Z"
+              transform="translate(5 7)" />
+            <path class="ice-back"
+              d="M18 0H82L100 18V102L82 120H18L0 102V18ZM38 26L34 30V90L38 94H62L66 90V30L62 26Z" />
+            <path fill="url(#icicle)"
+              d="M20.0 118h12.8l-6.4 21.8ZM35.6 118h12.9l-6.5 33.0ZM49.6 118h9.1l-4.5 17.0ZM59.3 118h9.0l-4.5 25.7ZM71.0 118h9.0l-4.5 22.5Z" />
+            <path fill="url(#ice)" fill-rule="evenodd"
+              d="M18 0H82L100 18V102L82 120H18L0 102V18ZM38 26L34 30V90L38 94H62L66 90V30L62 26Z" />
+            <path fill="url(#shine)" fill-rule="evenodd"
+              d="M18 0H82L100 18V102L82 120H18L0 102V18ZM38 26L34 30V90L38 94H62L66 90V30L62 26Z" />
+            <path class="ice-edge"
+              d="M18 0H82L100 18V102L82 120H18L0 102V18ZM38 26L34 30V90L38 94H62L66 90V30L62 26Z" />
+            <path class="snow"
+              d="M12 3q9.5 -16.4 19.0 0q9.5 -18.1 19.0 0q9.5 -17.1 19.0 0q9.5 -15.2 19.0 0q-9.5 6.4 -19.0 0q-9.5 9.9 -19.0 0q-9.5 9.6 -19.0 0q-9.5 15.7 -19.0 0Z" />
+          </g>
+          <g transform="translate(391 190) rotate(-5.0 48 60)">
+            <path class="ice-back"
+              d="M0 120V12L12 0H78L96 18V58L78 76H34V120ZM34 26V50H62L66 46V30L62 26ZM2.0 118h12.0l-6.0 33.4ZM15.2 118h10.0l-5.0 32.8ZM44.0 74h8.9l-4.5 14.8ZM53.4 74h12.5l-6.2 29.7ZM66.3 74h9.7l-4.9 33.6Z"
+              transform="translate(5 7)" />
+            <path class="ice-back"
+              d="M0 120V12L12 0H78L96 18V58L78 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path fill="url(#icicle)"
+              d="M2.0 118h12.0l-6.0 33.4ZM15.2 118h10.0l-5.0 32.8ZM44.0 74h8.9l-4.5 14.8ZM53.4 74h12.5l-6.2 29.7ZM66.3 74h9.7l-4.9 33.6Z" />
+            <path fill="url(#ice)" fill-rule="evenodd"
+              d="M0 120V12L12 0H78L96 18V58L78 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path fill="url(#shine)" fill-rule="evenodd"
+              d="M0 120V12L12 0H78L96 18V58L78 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path class="ice-edge"
+              d="M0 120V12L12 0H78L96 18V58L78 76H34V120ZM34 26V50H62L66 46V30L62 26Z" />
+            <path class="snow"
+              d="M4 3q8.2 -19.8 16.4 0q8.2 -15.5 16.4 0q8.2 -19.0 16.4 0q8.2 -20.5 16.4 0q8.2 -19.7 16.4 0q-8.2 16.5 -16.4 0q-8.2 12.7 -16.4 0q-8.2 8.5 -16.4 0q-8.2 17.0 -16.4 0q-8.2 10.7 -16.4 0Z" />
+          </g>
+        </svg>
+      </h1>
+      <label>Your name <input id="name" autofocus spellcheck="false"></label>
+      <button>Play</button>
+    </form>
+    <div id="names"></div>
     <div id="reticles"></div>
     <div id="flash"></div>
     <div id="help" class="hud">

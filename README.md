@@ -12,8 +12,8 @@ install.
 deno task dev --bots=3
 ```
 
-Then open <http://localhost:8000>. A round needs at least two cars, so without
-bots or friends you'll just be practising.
+Then open <http://localhost:8000>, enter a name and press Play. A round needs at
+least two cars, so without bots or friends you'll just be practising.
 
 |           | Keyboard          | Controller         |
 | --------- | ----------------- | ------------------ |

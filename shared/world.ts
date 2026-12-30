@@ -53,6 +53,7 @@ const SHORTCUT = 10;
 /** A car and whoever is driving it. The id also decides its colour. */
 export interface Racer {
   id: number;
+  name: string;
   car: Car;
   input: Input;
   /** The lower, the harder it is to steer. 0 when out of the round. */

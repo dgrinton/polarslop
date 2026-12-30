@@ -31,6 +31,18 @@ import {
 import { Bot } from "./bot.ts";
 import { Pickups } from "./pickups.ts";
 
+/** For players without a name: the colours of their cars. */
+const DEFAULT_NAMES = [
+  "Blue",
+  "Red",
+  "Yellow",
+  "Green",
+  "Purple",
+  "Orange",
+  "Teal",
+  "Pink",
+];
+
 const ROUND_OVER_TICKS = 240;
 /** While waiting for a round, fallen and flipped cars come back after this. */
 const RESPAWN_TICKS = 90;
@@ -126,7 +138,7 @@ export class Game {
   }
 
   /** Returns null when the game is full. */
-  join(): Player | null {
+  join(name = ""): Player | null {
     let id = 0;
     while (this.players.some((p) => p.id === id)) id++;
     if (id >= MAX_PLAYERS) return null;
@@ -134,6 +146,7 @@ export class Game {
     while (this.players.some((p) => p.slot === slot)) slot++;
     const player: Player = {
       id,
+      name: name || DEFAULT_NAMES[id],
       slot,
       car: spawnCar(slot, this.start),
       input: { ...IDLE },
@@ -174,7 +187,10 @@ export class Game {
 
   addBot() {
     const player = this.join();
-    if (player) player.bot = new Bot(this.#random);
+    if (player) {
+      player.bot = new Bot(this.#random);
+      player.name += " bot";
+    }
     return player;
   }
 
@@ -188,7 +204,7 @@ export class Game {
       player.received = message.seq;
       player.queue.push({ seq: message.seq, input: message.input });
       if (player.queue.length > MAX_QUEUE) player.queue.shift();
-    } else if (!this.debug) return;
+    } else if (message.type === "join" || !this.debug) return;
     else if (message.type === "reset") this.#wantsReset = true;
     else if (message.type === "kill") player.wantsKill = true;
     else if (message.type === "missile") {
@@ -416,11 +432,12 @@ export class Game {
 
 /** Leaves out the server's own data about a player. */
 function publicState(p: Player): Racer {
-  const { id, car, input, health, distance, wins } = p;
+  const { id, name, car, input, health, distance, wins } = p;
   const { weapon, ammo, reload, shots, oiled, spilling, blind } = p;
   const { target, lock, launching, revving, boost } = p;
   return {
     id,
+    name,
     car,
     input,
     health,

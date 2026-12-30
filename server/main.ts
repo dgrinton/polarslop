@@ -28,8 +28,8 @@ const sockets = new Map<Player, WebSocket>();
 function connect(socket: WebSocket) {
   const send = (m: ServerMessage) => socket.send(encode(m));
   let player: Player | null = null;
-  socket.onopen = () => {
-    player = game.join();
+  const join = (name: string) => {
+    player = game.join(name);
     if (!player) {
       send({ type: "full" });
       socket.close();
@@ -42,6 +42,7 @@ function connect(socket: WebSocket) {
   socket.onmessage = (e) => {
     const message = parseClientMessage(e.data);
     if (player && message) game.receive(player, message);
+    else if (message?.type === "join") join(message.name);
   };
   socket.onclose = () => {
     if (!player) return;

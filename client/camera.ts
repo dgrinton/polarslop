@@ -41,6 +41,14 @@ let position: Point | null = null;
 let error: Point = { x: 0, y: 0, z: 0 };
 let group = "";
 
+/** Behind the start screen: circle slowly over the middle of the track. */
+export function showAround(seconds: number) {
+  const angle = seconds * 0.05;
+  camera.position.set(Math.sin(angle) * 60, 28, Math.cos(angle) * 60);
+  camera.lookAt(0, 0, 0);
+  moveSun(0, 0);
+}
+
 /** Start afresh, for a new connection. */
 export function resetCamera() {
   heading = position = null;

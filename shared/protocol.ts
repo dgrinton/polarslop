@@ -2,7 +2,11 @@
 import type { Aim, Input } from "./sim.ts";
 import type { Effect, World } from "./world.ts";
 
+export const MAX_NAME_LENGTH = 16;
+
 export type ClientMessage =
+  /** Always first. An empty name gets you one from the server. */
+  | { type: "join"; name: string }
   /** One per client tick. seq goes up by one each time. */
   | { type: "input"; seq: number; input: Input }
   /** For testing: clear the scores and start again. */
@@ -60,6 +64,13 @@ function parseAim(aim: unknown): Aim | null {
     : null;
 }
 
+/** On one line, without characters that are invisible or mess up the text. */
+function cleanName(name: string) {
+  const visible = name.normalize("NFC").replace(/\s+/g, " ")
+    .replace(/\p{C}/gu, "").trim();
+  return [...visible].slice(0, MAX_NAME_LENGTH).join("").trim();
+}
+
 /** Check a message from a client, which can't be trusted. */
 export function parseClientMessage(data: unknown): ClientMessage | null {
   if (typeof data !== "string" || data.length > 500) return null;
@@ -71,6 +82,11 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   }
   if (["reset", "kill", "missile", "boom"].includes(m?.type)) {
     return { type: m.type };
+  }
+  if (m?.type === "join") {
+    return typeof m.name === "string"
+      ? { type: "join", name: cleanName(m.name) }
+      : null;
   }
   if (m?.type !== "input" || !Number.isSafeInteger(m.seq)) return null;
   const { throttle, steer, handbrake, fire, aim } = m.input ?? {};

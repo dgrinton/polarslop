@@ -2,6 +2,7 @@ import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Prediction } from "../client/prediction.ts";
 import {
   encode,
+  MAX_NAME_LENGTH,
   parseClientMessage,
   type Snapshot,
 } from "../shared/protocol.ts";
@@ -275,6 +276,36 @@ Deno.test("a bot recovers from facing the wrong way or the wall", () => {
       assert(driven > LAP_LENGTH, `${heading} at ${progress}: ${driven} m`);
     }
   }
+});
+
+Deno.test("names are tidied up, and kept short", () => {
+  const nameFor = (name: unknown) => {
+    const m = parseClientMessage(JSON.stringify({ type: "join", name }));
+    return m?.type === "join" ? m.name : null;
+  };
+  assertEquals(nameFor("  Dan \n the\tMan "), "Dan the Man");
+  assertEquals(nameFor("a\u202eb\u0000c\u200b"), "abc");
+  assertEquals(nameFor("🚗".repeat(50)), "🚗".repeat(MAX_NAME_LENGTH));
+  assertEquals(nameFor("<b>hi</b>"), "<b>hi</b>"); // shown as it is
+  assertEquals(nameFor(" "), "");
+  assertEquals(nameFor(5), null);
+});
+
+Deno.test("everyone has a name that others can see", () => {
+  const game = new Game();
+  const named = game.join("Dan")!;
+  const unnamed = game.join()!;
+  const bot = game.addBot()!;
+  const [[, { world }]] = game.snapshots();
+  assertEquals(world.racers.map((r) => r.name), [
+    "Dan",
+    unnamed.name,
+    bot.name,
+  ]);
+  assert(unnamed.name && bot.name && unnamed.name !== bot.name);
+  // It can't be changed by joining again.
+  game.receive(named, { type: "join", name: "Someone else" });
+  assertEquals(named.name, "Dan");
 });
 
 Deno.test("bad client messages are rejected or made safe", () => {

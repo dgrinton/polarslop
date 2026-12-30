@@ -4,6 +4,7 @@ const held = new Set<string>();
 const pressHandlers = new Map<string, () => void>();
 
 addEventListener("keydown", (e) => {
+  if (e.target instanceof HTMLInputElement) return; // typing
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
   held.add(e.code);

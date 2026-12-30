@@ -15,16 +15,6 @@ import { readPads } from "./gamepad.ts";
 import type { Prediction } from "./prediction.ts";
 import { cssColor } from "./scene.ts";
 
-const COLOR_NAMES = [
-  "Blue",
-  "Red",
-  "Yellow",
-  "Green",
-  "Purple",
-  "Orange",
-  "Teal",
-  "Pink",
-];
 const WEAPON_LABELS: Record<Weapon, string> = {
   mortar: "Mortar",
   machinegun: "Machine gun",
@@ -61,9 +51,9 @@ function banner(game: Prediction, round: Round) {
   const { me, world } = game;
   if (round.phase === "over") {
     if (round.winner === null) return "Nobody wins";
-    return round.winner === game.id
-      ? "You win!"
-      : `${COLOR_NAMES[round.winner]} wins`;
+    if (round.winner === game.id) return "You win!";
+    const winner = game.racers.find((r) => r.id === round.winner);
+    return winner ? `${winner.name} wins` : "";
   }
   if (round.phase === "waiting") return me && !isAlive(me) ? "Respawning" : "";
   if (world.locked > 0) {
@@ -160,7 +150,7 @@ export function updateStatus(game: Prediction | null, serverFull: boolean) {
     const wins = `${r.wins} ${r.wins === 1 ? "win" : "wins"}`;
     row.append(
       dot,
-      `${COLOR_NAMES[r.id]}${you} · ${Math.ceil(r.health)} hp · ${wins}`,
+      `${r.name}${you} · ${Math.ceil(r.health)} hp · ${wins}`,
     );
     row.classList.toggle("out", !isAlive(r));
     return row;

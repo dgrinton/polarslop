@@ -1,4 +1,9 @@
-import type { Round, Snapshot } from "../shared/protocol.ts";
+import type {
+  ClientMessage,
+  Round,
+  ServerMessage,
+  Snapshot,
+} from "../shared/protocol.ts";
 import { DT, type Input } from "../shared/sim.ts";
 import { isAlive } from "../shared/world.ts";
 import {
@@ -14,9 +19,10 @@ import {
 } from "./effects.ts";
 import { emitBurning } from "./burning.ts";
 import { updateParticles } from "./particles.ts";
-import { resetCamera, updateCamera } from "./camera.ts";
+import { resetCamera, showAround, updateCamera } from "./camera.ts";
 import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readControls } from "./input.ts";
+import { updateNames } from "./names.ts";
 import { connect } from "./net.ts";
 import { Prediction } from "./prediction.ts";
 import { aimWith, updateReticles } from "./reticle.ts";
@@ -27,6 +33,7 @@ import {
   render,
   showWalls,
 } from "./scene.ts";
+import { start } from "./start.ts";
 import { updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
 import { updateTrails } from "./trails.ts";
@@ -40,7 +47,10 @@ const debugEl = document.getElementById("debug")!;
 let accumulator = 0;
 const views = new Map<number, CarView>();
 
-const send = connect((message) => {
+/** Does nothing until we've connected. */
+let send: (message: ClientMessage) => void = () => {};
+
+function receive(message: ServerMessage) {
   if (message.type === "full") serverFull = true;
   else if (message.type === "welcome") {
     serverFull = false;
@@ -55,10 +65,18 @@ const send = connect((message) => {
     placeStartLine(message.start);
     showWalls(message.world.walls);
   }
-}, () => {
+}
+
+function disconnected() {
   game = null;
   round = null;
   pickups = [];
+}
+
+let started = false;
+start((name) => {
+  started = true;
+  send = connect({ type: "join", name }, receive, disconnected);
 });
 
 /** A debug action, with both a key and a button on the screen. */
@@ -137,7 +155,8 @@ function frame(now: number) {
     updateCamera(game, alpha, dt);
     // Once the camera has seen who jumped, forget it.
     game.teleported.clear();
-  }
+  } else if (!started) showAround(now / 1000);
+  updateNames(game, alpha, dt);
   updateSound(game, effects, alpha);
   updateHud(game, round, alpha);
   render();
