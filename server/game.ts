@@ -184,6 +184,7 @@ export class Game {
       revving: 0,
       boost: 0,
       distance: 0,
+      spawned: this.#tick,
       wins: 0,
       queue: [],
       received: 0,
@@ -454,6 +455,7 @@ export class Game {
 
   #respawn(p: Player) {
     p.car = spawnCar(p.slot, this.start);
+    p.spawned = this.#tick;
     const { x, z } = p.car;
     const clear = (hazard: { x: number; z: number }) =>
       Math.hypot(hazard.x - x, hazard.z - z) > CLEAR_AROUND_START;
@@ -544,7 +546,7 @@ function disarm(p: Player) {
 function publicState(p: Player): Racer {
   const { id, name, isBot, team, car, input, health, distance, wins } = p;
   const { weapon, ammo, reload, shots, oiled, spilling, blind } = p;
-  const { target, lock, launching, revving, boost } = p;
+  const { target, lock, launching, revving, boost, spawned } = p;
   return {
     id,
     name,
@@ -567,5 +569,6 @@ function publicState(p: Player): Racer {
     launching,
     revving,
     boost,
+    spawned,
   };
 }

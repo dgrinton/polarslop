@@ -109,6 +109,29 @@ Deno.test("a client on a steady connection predicts its own car exactly", () => 
   assert(worst < 0.01, `off by ${worst} m`);
 });
 
+Deno.test("a car that respawns nearby is shown there at once", () => {
+  const game = sandbox();
+  const client = new FakeClient(game, () => IDLE, () => 2);
+  const { player, prediction } = client;
+  run(game, [client], 60);
+  const { x, z } = player.car;
+  // Out of action, a few metres from its place on the grid.
+  Object.assign(player.car, { x: x + 2, z: z + 3 });
+  run(game, [client], 60);
+  for (let i = 0; i < 600; i++) prediction.smooth(1 / 60);
+  prediction.teleported.clear();
+  let jumps = 0;
+  player.health = 0;
+  run(game, [client], 300, () => {
+    if (!prediction.teleported.delete(player.id)) return;
+    const shown = prediction.pose(player.id, 1);
+    assertAlmostEquals(shown.x, x, 0.1);
+    assertAlmostEquals(shown.z, z, 0.1);
+    jumps++;
+  });
+  assertEquals(jumps, 1);
+});
+
 Deno.test("jitter doesn't make the input queue grow for good", () => {
   const game = sandbox();
   let spike = true;

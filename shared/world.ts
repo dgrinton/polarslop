@@ -84,6 +84,8 @@ export interface Racer {
   revving: number;
   /** Ticks left of the boost for a well-timed start. */
   boost: number;
+  /** The server's tick when their car was last put on the grid. */
+  spawned: number;
   /** Rounds won. */
   wins: number;
 }

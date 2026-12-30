@@ -231,6 +231,7 @@ export function updateTrails(
         z: pose.z + left[2] * x + up[2] * y + front[2] * z,
       };
       const key = `${id} ${wheel}`;
+      if (game!.teleported.has(id)) ends.delete(key);
       if (down && isOverRoad(at.x, at.z)) {
         extend(key, at, oily, z > 0 ? frontShare : 1);
       } else ends.delete(key);

@@ -19,7 +19,7 @@ const POSITIONS = ["x", "y", "z"] as const;
 
 /** Corrections fade at this rate per second... */
 const SMOOTHING = 10;
-/** ...unless the car moved further than this: then it must have respawned. */
+/** ...unless the car respawned, or is further off than this. */
 const TELEPORT_DISTANCE = 10;
 /** With this many ticks unanswered (2 s), stop and wait for the server. */
 const MAX_PENDING = 120;
@@ -128,6 +128,7 @@ export class Prediction {
     const shown = new Map(
       this.racers.map((r) => [r.id, this.pose(r.id, alpha)]),
     );
+    const spawned = new Map(this.racers.map((r) => [r.id, r.spawned]));
     this.world = snapshot.world;
     this.#addEffects(snapshot.effects);
     this.#previous.clear();
@@ -136,7 +137,7 @@ export class Prediction {
     this.pending = this.pending.filter((p) => p.seq > snapshot.ack);
     if (this.me) { for (const { input } of this.pending) this.#step(input); }
 
-    for (const { id } of this.racers) {
+    for (const { id, spawned: latest } of this.racers) {
       const before = shown.get(id);
       if (!before) continue;
       const after = this.pose(id, alpha);
@@ -146,7 +147,10 @@ export class Prediction {
         z: before.z - after.z,
         turn: facing(before).multiply(facing(after).invert()),
       };
-      if (Math.hypot(error.x, error.y, error.z) < TELEPORT_DISTANCE) {
+      if (
+        latest === spawned.get(id) &&
+        Math.hypot(error.x, error.y, error.z) < TELEPORT_DISTANCE
+      ) {
         this.#errors.set(id, error);
       } else this.teleported.add(id);
     }
