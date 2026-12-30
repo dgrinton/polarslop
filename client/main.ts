@@ -125,7 +125,7 @@ function currentInput(game: Prediction): Input {
   return { throttle, steer: -right, handbrake, fire, aim: null };
 }
 
-function updateViews(alpha: number) {
+function updateViews(alpha: number, dt: number) {
   const racers = game?.racers ?? [];
   updateColors(racers);
   const ids = new Set(racers.map((r) => r.id));
@@ -134,9 +134,10 @@ function updateViews(alpha: number) {
     view.remove();
     views.delete(id);
   }
-  for (const { id, health, weapon } of racers) {
+  for (const racer of racers) {
+    const { id } = racer;
     if (!views.has(id)) views.set(id, createCarView(id));
-    views.get(id)!.update(game!.pose(id, alpha), health <= 0, weapon);
+    views.get(id)!.update(game!.pose(id, alpha), racer, dt);
   }
   updateShells(game?.inFlight(game.world.shells, alpha) ?? []);
   updateSlicks(game?.world.slicks ?? []);
@@ -166,7 +167,7 @@ function frame(now: number) {
 
   const alpha = accumulator / DT;
   game?.smooth(dt);
-  updateViews(alpha);
+  updateViews(alpha, dt);
   const effects = game?.takeEffects() ?? [];
   effects.forEach(showEffect);
   updateEffects(dt);

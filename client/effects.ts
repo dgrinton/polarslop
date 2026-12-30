@@ -25,7 +25,8 @@ import {
 } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
 import { carColor } from "./colors.ts";
-import { EXHAUSTS, NOT_REFLECTED, PIVOT, scene } from "./scene.ts";
+import { EXHAUSTS, PIVOT } from "./car_model.ts";
+import { NOT_REFLECTED, scene } from "./scene.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 
 const MUZZLE_HEIGHT = 0.7;

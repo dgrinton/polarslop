@@ -3,6 +3,8 @@ import * as THREE from "three";
 import type { Weapon } from "../shared/weapons.ts";
 import { carColor } from "./colors.ts";
 import type { Pose } from "./prediction.ts";
+import { createCarModel, PIVOT } from "./car_model.ts";
+import { isAlive, type Racer } from "../shared/world.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 import {
   ALL_WALLS,
@@ -419,59 +421,17 @@ export function placeStartLine(start: number) {
 }
 placeStartLine(STARTS[0]);
 
-const WRECK_COLOR = 0x2b2826;
 const ROOF = 1.3;
-/** The ends of the exhausts, tucked under each rear corner. */
-export const EXHAUSTS = [-0.6, 0.6].map((x) => ({ x, y: 0.28, z: -1.75 }));
-const EXHAUST_LENGTH = 0.4;
-export const PIVOT = 0.6; // tumble around the middle of the body, not the wheels
+/** Driving forwards any slower than this, brakes don't count. */
+const BRAKING_SPEED = 0.5;
 
 export type CarView = ReturnType<typeof createCarView>;
 
 export function createCarView(id: number) {
-  const color = carColor(id);
-  const root = new THREE.Group();
+  const model = createCarModel(id);
+  const { root } = model;
   root.rotation.order = "YXZ";
-  const add = (
-    size: [number, number, number],
-    c: number,
-    x: number,
-    y: number,
-    z: number,
-  ) => {
-    const m = mesh(new THREE.BoxGeometry(...size), c);
-    m.position.set(x, y - PIVOT, z);
-    root.add(m);
-  };
-  // The HULL in body.ts has to match these, and the wheels.
-  add([1.7, 0.5, 3.4], color, 0, 0.6, 0);
-  add([1.6, 0.04, 3.3], 0x7b8189, 0, 0.34, 0); // underside
-  add([1.3, 0.5, 1.5], 0x20242c, 0, 1.05, -0.3);
-  add([1.8, 0.1, 0.4], color, 0, 1.2, -1.6);
-  for (const x of [-0.85, 0.85]) {
-    for (const z of [-1.1, 1.1]) {
-      const wheel = mesh(
-        new THREE.CylinderGeometry(0.38, 0.38, 0.35, 16),
-        0x15161a,
-      );
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(x, 0.38 - PIVOT, z);
-      root.add(wheel);
-    }
-  }
-  for (const { x, y, z } of EXHAUSTS) {
-    const pipe = mesh(
-      new THREE.CylinderGeometry(0.11, 0.11, EXHAUST_LENGTH, 10),
-      0x7d858f,
-    );
-    pipe.rotation.x = Math.PI / 2;
-    pipe.position.set(x, y - PIVOT, z + EXHAUST_LENGTH / 2);
-    root.add(pipe);
-  }
   scene.add(root);
-  const paint = (root.children as ReturnType<typeof mesh>[])
-    .map((m) => m.material)
-    .filter((material) => material.color.getHex() === color);
 
   let weapon: Weapon | null = null;
   let weaponModel: THREE.Group | null = null;
@@ -486,21 +446,29 @@ export function createCarView(id: number) {
   }
 
   return {
-    update(pose: Pose, wrecked: boolean, weapon: Weapon | null) {
-      showWeapon(wrecked ? null : weapon);
-      paint.forEach((material) =>
-        material.color.set(wrecked ? WRECK_COLOR : carColor(id))
-      );
+    update(pose: Pose, racer: Racer, dt: number) {
+      const { car, input, health } = racer;
+      const isWrecked = !isAlive(racer);
+      showWeapon(isWrecked ? null : racer.weapon);
+      const speed = car.vx * Math.sin(car.heading) +
+        car.vz * Math.cos(car.heading);
+      model.update({
+        color: carColor(id),
+        isWrecked,
+        health,
+        steer: input.steer,
+        isBraking: input.handbrake ||
+          input.throttle < 0 && speed > BRAKING_SPEED,
+        // The handbrake locks them.
+        rolled: input.handbrake ? 0 : speed * dt,
+      }, dt);
       root.position.set(pose.x, pose.y + PIVOT, pose.z);
       root.rotation.set(pose.pitch, pose.heading, pose.roll);
     },
     remove() {
       showWeapon(null);
       scene.remove(root);
-      for (const m of root.children as ReturnType<typeof mesh>[]) {
-        m.geometry.dispose();
-        m.material.dispose();
-      }
+      model.dispose();
     },
   };
 }
