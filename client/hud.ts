@@ -5,8 +5,8 @@ import { hasMissile, LOCK_TICKS } from "../shared/missiles.ts";
 import { BLIND_FADE_TICKS, type Weapon, WEAPONS } from "../shared/weapons.ts";
 import {
   COUNT_TICKS,
+  fromLeader,
   isAlive,
-  isLeftBehind,
   MAX_HEALTH,
   MAX_IN_VIEW,
   type Racer,
@@ -27,7 +27,7 @@ const WEAPON_LABELS: Record<Weapon, string> = {
   mine: "Mine (dropped behind)",
 };
 const GO_SECONDS = 1;
-const LEFT_BEHIND = "Too far behind!";
+const LEFT_BEHIND = "Too far from the leader!";
 const MISSILE = "Missile incoming!";
 const STRANDED =
   "Upside down! Hope that something hits you, or outlast the others";
@@ -80,7 +80,7 @@ function banner(game: Prediction, round: Round) {
     world.missiles.some((m) => m.target === game.id && m.blind === 0) ||
     world.racers.some((r) => r.launching > 0 && r.target === game.id);
   if (coming) return MISSILE;
-  if (me && isLeftBehind(world, me, MAX_IN_VIEW)) {
+  if (me && fromLeader(world, me) > MAX_IN_VIEW) {
     return LEFT_BEHIND;
   }
   if (me && me.boost > 0) return "BOOST!";

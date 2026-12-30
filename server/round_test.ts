@@ -21,10 +21,10 @@ import {
   WEAPONS,
 } from "../shared/weapons.ts";
 import {
-  behindLeader,
   BOOST_WINDOW_TICKS,
   COUNT_TICKS,
   COUNTDOWN_TICKS,
+  fromLeader,
   isAlive,
   MAX_BEHIND,
   MAX_HEALTH,
@@ -610,7 +610,7 @@ Deno.test("a car too far behind the leader blows up", () => {
   const nearly = MAX_BEHIND - 10;
   drive(b, 5, nearly);
   assert(isAlive(a) && isAlive(c));
-  assertAlmostEquals(behindLeader(game.world, a), nearly, 5);
+  assertAlmostEquals(fromLeader(game.world, a), nearly, 5);
   drive(c, 0, MAX_BEHIND / 2);
   drive(b, nearly + 5, MAX_BEHIND + 5);
   assert(!isAlive(a));
@@ -640,21 +640,22 @@ Deno.test("distance adds up over laps, and cutting across loses ground", () => {
 Deno.test("cars behind get a little more power, the leader none", () => {
   const speedAfter = (behind: number) => {
     const { game, shooter: p, target } = duel();
-    target.car.x = TURN_RADIUS;
-    target.car.z = 0;
     p.distance = progressAt(p.car.x, p.car.z);
-    target.distance = p.distance + behind;
-    // Keep the leader's distance fixed, wherever it is.
-    target.health = behind > 0 ? MAX_HEALTH : 0;
+    if (behind === 0) target.health = 0;
+    // Keep the leader that far away, on the other straight.
+    const ahead = Math.sqrt(Math.max(0, behind ** 2 - (2 * TURN_RADIUS) ** 2));
     for (let i = 0; i < 60; i++) {
       press(game, p, { ...IDLE, throttle: 1 });
-      target.distance = p.distance + behind;
+      const x = p.car.x + 2 * TURN_RADIUS;
+      Object.assign(target.car, { x, z: p.car.z + ahead, vx: 0, vz: 0 });
+      target.distance = p.distance + LAP_LENGTH / 2;
       game.tick();
     }
+    assert(isAlive(p));
     return p.car.vz;
   };
   const alone = speedAfter(0);
-  const far = speedAfter(MAX_BEHIND);
+  const far = speedAfter(MAX_BEHIND - 2);
   assert(speedAfter(30) > alone);
   assert(far > alone * 1.05 && far < alone * 1.15, `${far / alone}`);
 });
@@ -784,6 +785,53 @@ Deno.test("falling is the same off the inside and the outside", () => {
   assertEquals(ticks[0], ticks[1]);
 });
 
+Deno.test("a car can turn back, if it keeps up on the other straight", () => {
+  for (const gap of [MAX_BEHIND - 15, 15 - MAX_BEHIND]) {
+    const { game, players: [a, b] } = startedRound();
+    const half = LAP_LENGTH / 2;
+    const put = (p: Player, progress: number) =>
+      Object.assign(p.car, centreline(progress), { vx: 0, vz: 0 });
+    place(a, half - 60);
+    place(b, half - 60);
+    // The leader goes on round the turn, and down the other straight...
+    for (let d = -60; d <= 60; d += 4) {
+      put(a, half + d);
+      game.tick();
+    }
+    // ...while the other goes back the way it came, a little off level.
+    for (let d = 60; d < half - 130; d += 4) {
+      put(a, half + d);
+      const { z } = centreline(half + d);
+      const back = Math.min(STRAIGHT_HALF, z + gap);
+      Object.assign(b.car, { x: -TURN_RADIUS, z: back, vx: 0, vz: 0 });
+      // Get there first without it counting as driving off.
+      if (d === 60) b.distance = back + STRAIGHT_HALF;
+      game.tick();
+      assert(isAlive(a) && isAlive(b), `${d} m on, ${gap} m off level`);
+    }
+    // Falling back is still fatal.
+    b.car.z += Math.sign(gap) * 30;
+    game.tick();
+    assert(isAlive(a) && !isAlive(b));
+  }
+});
+
+Deno.test("meeting the leader again after turning back forgives the lap", () => {
+  const { game, players: [a, b] } = startedRound();
+  place(a, 100);
+  place(b, 110);
+  a.distance += LAP_LENGTH;
+  game.tick();
+  // Still in front of the leader, so it hasn't been passed yet.
+  assertAlmostEquals(b.distance, 110, 1);
+  Object.assign(a.car, centreline(109));
+  game.tick();
+  Object.assign(a.car, centreline(114));
+  game.tick();
+  assertAlmostEquals(b.distance, 110 + LAP_LENGTH, 1);
+  assert(a.distance > b.distance);
+});
+
 Deno.test("a lap behind is fine while beside the leader, but not away", () => {
   const { game, players: [a, b] } = startedRound();
   place(a, STRAIGHT_HALF);
@@ -792,9 +840,9 @@ Deno.test("a lap behind is fine while beside the leader, but not away", () => {
   b.car.x = TURN_RADIUS;
   b.distance -= LAP_LENGTH / 2;
   run(game, 60);
-  assert(behindLeader(game.world, b) > MAX_BEHIND);
+  assert(a.distance - b.distance > MAX_BEHIND);
   assert(isAlive(b));
-  b.car.z -= MAX_IN_VIEW;
+  b.car.z -= MAX_BEHIND;
   game.tick();
   assert(!isAlive(b));
 });
