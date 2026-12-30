@@ -8,6 +8,8 @@ export interface Puff {
   y: number;
   z: number;
   vx: number;
+  /** On top of the cloud's own rise. 0 if left out. */
+  vy?: number;
   vz: number;
   /** Relative to others in the same cloud. */
   size: number;
@@ -21,6 +23,8 @@ interface Options {
   seconds: number;
   /** Metres per second, upwards. */
   rise: number;
+  /** How quickly puffs are pulled down. Not at all if left out. */
+  gravity?: number;
   /** Puffs go from the first of these radii to the second. */
   sizes: [start: number, end: number];
 }
@@ -31,7 +35,7 @@ const geometry = new THREE.IcosahedronGeometry(1, 1);
 const matrix = new THREE.Matrix4();
 
 class Cloud {
-  #puffs: (Puff & { age: number })[] = [];
+  #puffs: (Required<Puff> & { age: number })[] = [];
   readonly #mesh: THREE.InstancedMesh;
   readonly #options: Options;
 
@@ -50,19 +54,20 @@ class Cloud {
 
   add(puff: Puff) {
     if (this.#puffs.length < this.#options.most) {
-      this.#puffs.push({ ...puff, age: 0 });
+      this.#puffs.push({ vy: 0, ...puff, age: 0 });
     }
   }
 
   update(dt: number) {
-    const { seconds, rise, sizes: [start, end] } = this.#options;
+    const { seconds, rise, gravity = 0, sizes: [start, end] } = this.#options;
     const keep = Math.exp(-SLOWING * dt);
     for (const p of this.#puffs) {
       p.age += dt;
       p.vx *= keep;
+      p.vy -= gravity * dt;
       p.vz *= keep;
       p.x += p.vx * dt;
-      p.y += rise * dt;
+      p.y += (rise + p.vy) * dt;
       p.z += p.vz * dt;
     }
     this.#puffs = this.#puffs.filter((p) => p.age < seconds);
@@ -108,7 +113,24 @@ export const fire = new Cloud({
   sizes: [0.5, 0.15],
 });
 
+/** Snow, thrown up by cars. */
+export const powder = new Cloud({
+  material: new THREE.MeshLambertMaterial({
+    // Brighter than it would be in the shade.
+    emissive: 0x8c97a3,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+  }),
+  most: 1500,
+  seconds: 0.9,
+  rise: 0,
+  gravity: 9,
+  sizes: [0.18, 0.7],
+});
+
 export function updateParticles(dt: number) {
+  powder.update(dt);
   smoke.update(dt);
   fire.update(dt);
 }

@@ -18,6 +18,9 @@ import {
   updateWeapons,
 } from "./effects.ts";
 import { updateColors } from "./colors.ts";
+import "./ice.ts";
+import { updateSnow } from "./snow.ts";
+import { emitPowder, showBanks } from "./banks.ts";
 import { emitBurning } from "./burning.ts";
 import { updateParticles } from "./particles.ts";
 import { resetCamera, showAround, updateCamera } from "./camera.ts";
@@ -72,6 +75,7 @@ function receive(message: ServerMessage) {
     ({ host, teams } = message);
     placeStartLine(message.start);
     showWalls(message.world.walls);
+    showBanks(message.world.walls);
   }
 }
 
@@ -161,7 +165,10 @@ function frame(now: number) {
   const effects = game?.takeEffects() ?? [];
   effects.forEach(showEffect);
   updateEffects(dt);
-  if (game) emitDamageSmoke(game, alpha, dt);
+  if (game) {
+    emitDamageSmoke(game, alpha, dt);
+    emitPowder(game, alpha, dt);
+  }
   emitBurning(game, alpha, dt);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
@@ -175,6 +182,7 @@ function frame(now: number) {
     // Once the camera has seen who jumped, forget it.
     game.teleported.clear();
   }
+  updateSnow(dt);
   updateNames(game, alpha, dt);
   updateSound(game, effects, alpha);
   updateHud(game, round, alpha);
