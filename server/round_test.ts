@@ -1197,6 +1197,26 @@ Deno.test("accelerating close to the 2 gives a boost, for a while", () => {
   assert(!start(two, 10).boosted, "let go before the start");
 });
 
+Deno.test("knocked-out bots don't aim at their own team", () => {
+  const { game, players: [person, ...bots] } = startedRound(1, 3);
+  const [ghost, friend, enemy] = bots;
+  game.teams = [0, 0];
+  person.health = ghost.health = 0;
+  person.team = enemy.team = 1;
+  ghost.team = friend.team = 0;
+  const targets = new Set<number>();
+  for (let i = 0; i < 60 * 90; i++) {
+    for (const p of [friend, enemy]) {
+      place(p, 90);
+      p.health = MAX_HEALTH;
+    }
+    game.tick();
+    if (ghost.input.aim) targets.add(ghost.input.aim.car);
+    for (const m of game.world.missiles) targets.add(m.target);
+  }
+  assertEquals([...targets], [enemy.id]);
+});
+
 Deno.test("bots get a boost in about 80% of starts", () => {
   const { game, players } = startedRound(1, 7);
   let good = 0;

@@ -1,7 +1,7 @@
 /**
  * A simple driver for testing: laps the track, picks up a weapon when it has
- * none, and fires at random. Oblivious to other cars, until it's knocked out:
- * then it fires missiles at whoever is left.
+ * none, and fires when an opponent is in the way of it. It doesn't steer for
+ * other cars. Once it's knocked out, it fires missiles at opponents.
  */
 import { hasMissile, LOCK_TICKS } from "../shared/missiles.ts";
 import {
@@ -30,6 +30,7 @@ import {
   type Racer,
   type World,
 } from "../shared/world.ts";
+import { areFriends, judgeShot } from "./gunner.ts";
 import type { Pickup } from "./pickups.ts";
 
 const HAIRPIN_SPEED = 18;
@@ -70,10 +71,12 @@ const REVERSE_THROTTLE = 0.36;
 const ROOM_TO_TURN = 3.5;
 /** How far ahead to spot a pickup. */
 const PICKUP_SIGHT = 30;
-/** Chance per tick of pulling the trigger, and how long to hold it. */
-const FIRE_CHANCE = 1 / 90;
-const MIN_FIRE_TICKS = 15;
-const MAX_FIRE_TICKS = 90;
+/** Chance per tick of noticing that there's someone to fire at. */
+const NOTICE_CHANCE = 1 / 12;
+/** Keep firing for this long after they're gone. */
+const FIRE_ON_TICKS = 10;
+/** With nobody to use it on for this long, get rid of a weapon. */
+const PATIENCE_TICKS = 12 * 60;
 
 /** Only fire flashbangs with this much straight road left. */
 const FLASH_ROOM = 250;
@@ -123,6 +126,8 @@ export class Bot {
   #stuck = 0;
   #reversing = 0;
   #firing = 0;
+  /** How long it has held this weapon. */
+  #holding = 0;
   /** While drifting: which end of the track it's at, and for how long. */
   #drift: { end: number; ticks: number; isTurning: boolean } | null = null;
   /** Only while knocked out. */
@@ -155,7 +160,7 @@ export class Bot {
     // Flashbangs blind whoever fires them too, which is no way to take a turn.
     const isTurnNear = !!this.#drift ||
       distanceToHairpin(progress) < FLASH_ROOM;
-    const fire = this.#trigger(racer) &&
+    const fire = this.#trigger(racer, world) &&
       !(racer.weapon === "flashbang" && isTurnNear);
     const target = this.#wantedPickup(racer, pickups, progress) ??
       this.#lineAt(progress + 4 + speed * 0.4, speed);
@@ -269,7 +274,7 @@ export class Bot {
     return { ...IDLE, throttle: locked <= this.#startAt ? 1 : 0 };
   }
 
-  /** Aim at someone who's still in, and fire once locked on. */
+  /** Aim at an opponent who's still in, and fire once locked on. */
   #haunt(racer: Racer, world: World): Input {
     this.#aim ??= this.#rest();
     if (racer.launching > 0 || hasMissile(world, racer)) {
@@ -281,7 +286,9 @@ export class Bot {
       aim.rest--;
       return { ...IDLE };
     }
-    const targets = world.racers.filter(isAlive);
+    const targets = world.racers.filter((r) =>
+      isAlive(r) && !areFriends(r, racer)
+    );
     if (targets.length === 0) return { ...IDLE };
     if (!targets.some((t) => t.id === aim.target)) {
       aim.target = targets[Math.floor(this.random() * targets.length)].id;
@@ -309,14 +316,20 @@ export class Bot {
     return { rest, target: null, angle: 0, far: 0 };
   }
 
-  #trigger({ weapon }: Racer) {
-    if (!weapon) this.#firing = 0;
-    else if (this.#firing > 0) this.#firing--;
-    else if (this.random() < FIRE_CHANCE) {
-      this.#firing = Math.round(
-        MIN_FIRE_TICKS + this.random() * (MAX_FIRE_TICKS - MIN_FIRE_TICKS),
-      );
+  /** Fire at opponents, after a moment to notice them, but not at friends. */
+  #trigger(racer: Racer, world: World) {
+    if (!racer.weapon) {
+      this.#firing = this.#holding = 0;
+      return false;
     }
+    this.#holding++;
+    const shot = judgeShot(world, racer);
+    if (shot === "bad") this.#firing = 0;
+    else if (shot === "good" || this.#holding > PATIENCE_TICKS) {
+      if (this.#firing > 0 || this.random() < NOTICE_CHANCE) {
+        this.#firing = FIRE_ON_TICKS;
+      }
+    } else if (this.#firing > 0) this.#firing--;
     return this.#firing > 0;
   }
 

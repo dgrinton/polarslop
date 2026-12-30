@@ -288,7 +288,7 @@ export function isFlaming(world: World, racer: Racer) {
 function burn(world: World, racer: Racer) {
   const { car } = racer;
   for (const target of targets(world, racer)) {
-    if (isInFlame(world, car, target.car, BUMPER_RADIUS)) {
+    if (isInFlame(world, car, target.car)) {
       hurt(target, FLAME_DAMAGE);
     }
   }
@@ -303,11 +303,11 @@ function burn(world: World, racer: Racer) {
 }
 
 /** Whether a flame from the back of a car reaches something this wide. */
-function isInFlame(
+export function isInFlame(
   world: World,
   car: Car,
   to: Pick<Car, "x" | "y" | "z">,
-  radius: number,
+  radius = BUMPER_RADIUS,
 ) {
   const bx = -Math.sin(car.heading);
   const bz = -Math.cos(car.heading);
@@ -319,28 +319,38 @@ function isInFlame(
     aside <= radius + along * FLAME_WIDENING && !isWallBetween(world, car, to);
 }
 
+/**
+ * Whether a shotgun, which fires to all four sides, reaches another car: which
+ * way that shot goes, and how strong it still is.
+ */
+export function shotgunHit(world: World, car: Car, to: Car) {
+  const dx = to.x - car.x;
+  const dz = to.z - car.z;
+  for (let quarter = 0; quarter < 4; quarter++) {
+    const angle = car.heading + quarter * Math.PI / 2;
+    const ax = Math.sin(angle);
+    const az = Math.cos(angle);
+    const along = dx * ax + dz * az;
+    const aside = Math.abs(dx * az - dz * ax);
+    if (along < 0 || along > SHOTGUN_RANGE) continue;
+    if (aside > BUMPER_RADIUS + along * SHOTGUN_WIDENING) continue;
+    if (isWallBetween(world, car, to)) return null;
+    return { ax, az, strength: 1 - along / SHOTGUN_RANGE / 2 };
+  }
+  return null;
+}
+
 function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
   const { car } = racer;
   for (const target of targets(world, racer)) {
-    const dx = target.car.x - car.x;
-    const dz = target.car.z - car.z;
-    for (let quarter = 0; quarter < 4; quarter++) {
-      const angle = car.heading + quarter * Math.PI / 2;
-      const ax = Math.sin(angle);
-      const az = Math.cos(angle);
-      const along = dx * ax + dz * az;
-      const aside = Math.abs(dx * az - dz * ax);
-      if (along < 0 || along > SHOTGUN_RANGE) continue;
-      if (aside > BUMPER_RADIUS + along * SHOTGUN_WIDENING) continue;
-      if (isWallBetween(world, car, target.car)) break;
-      const strength = 1 - along / SHOTGUN_RANGE / 2;
-      hurt(target, SHOTGUN_DAMAGE * strength);
-      target.car.vx += ax * SHOTGUN_PUSH * strength;
-      target.car.vz += az * SHOTGUN_PUSH * strength;
-      if (!isAirborne(target.car)) target.car.vy = SHOTGUN_HOP;
-      topple(target.car, ax, az, SHOTGUN_SPIN * strength);
-      break;
-    }
+    const hit = shotgunHit(world, car, target.car);
+    if (!hit) continue;
+    const { ax, az, strength } = hit;
+    hurt(target, SHOTGUN_DAMAGE * strength);
+    target.car.vx += ax * SHOTGUN_PUSH * strength;
+    target.car.vz += az * SHOTGUN_PUSH * strength;
+    if (!isAirborne(target.car)) target.car.vy = SHOTGUN_HOP;
+    topple(target.car, ax, az, SHOTGUN_SPIN * strength);
   }
   const { heading, pitch, roll } = car;
   effects.push({
