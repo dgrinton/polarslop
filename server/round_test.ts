@@ -459,13 +459,26 @@ Deno.test("a car can take another box as soon as its weapon is spent", () => {
   assertEquals(game.pickups.length, all - 2);
 });
 
-Deno.test("everyone starts a round unarmed", () => {
-  const game = new Game();
-  const a = game.join()!;
-  arm(a, "mortar");
-  game.join();
+Deno.test("weapons last into the next round, but not into a new game", () => {
+  const game = new Game({ pickups: false, debug: true });
+  const winner = game.join()!;
+  const loser = game.join()!;
   game.tick();
-  assertEquals([a.weapon, a.ammo], [null, 0]);
+  assertEquals(game.round.phase, "playing");
+  arm(winner, "machinegun");
+  arm(loser, "shotgun");
+  const ammo = --winner.ammo;
+  loser.health = 0;
+  game.tick();
+  assertEquals(game.round.phase, "over");
+  for (let t = 0; t < 1000 && game.round.phase === "over"; t++) game.tick();
+  assertEquals(game.round.phase, "playing");
+  assert(isAlive(loser));
+  assertEquals([winner.weapon, winner.ammo], ["machinegun", ammo]);
+  assertEquals(loser.weapon, "shotgun");
+  game.receive(winner, { type: "reset" });
+  game.tick();
+  assertEquals([winner.weapon, loser.weapon], [null, null]);
 });
 
 Deno.test("one person alone can drive freely", () => {

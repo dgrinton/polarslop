@@ -236,6 +236,7 @@ export class Game {
   }
 
   #reset() {
+    for (const p of this.players) disarm(p);
     this.#wantsReset = false;
     for (const p of this.players) p.wins = 0;
     this.world.slicks = [];
@@ -250,7 +251,7 @@ export class Game {
 
   /**
    * Everyone onto the grid nearest to the action, and nothing in the air. Mines
-   * and oil stay.
+   * and oil stay, and so do the weapons that cars hold.
    */
   #lineUp() {
     this.start = nearestStart(this.#front);
@@ -351,7 +352,10 @@ export class Game {
       const stuck = !isAlive(p) || isStranded(p.car);
       p.deadTicks = stuck ? p.deadTicks + 1 : 0;
       if (p.wantsKill) p.health = 0;
-      if (p.deadTicks > RESPAWN_TICKS) this.#respawn(p);
+      if (p.deadTicks > RESPAWN_TICKS) {
+        disarm(p);
+        this.#respawn(p);
+      }
       if (p.wantsBoom) this.#boomBeside(p);
       p.wantsKill = p.wantsBoom = false;
     }
@@ -365,12 +369,7 @@ export class Game {
     this.world.slicks = this.world.slicks.filter(clear);
     this.world.mines = this.world.mines.filter(clear);
     p.health = MAX_HEALTH;
-    p.weapon = null;
-    p.ammo =
-      p.reload =
-      p.oiled =
-      p.blind =
-        0;
+    p.reload = p.oiled = p.blind = 0;
     p.deadTicks = 0;
     p.distance = progressAt(p.car.x, p.car.z);
     p.wantsKill = p.wantsBoom = false;
@@ -428,6 +427,11 @@ export class Game {
       { type: "snapshot", ack: p.ack, world, round, start, pickups, effects },
     ]);
   }
+}
+
+function disarm(p: Player) {
+  p.weapon = null;
+  p.ammo = 0;
 }
 
 /** Leaves out the server's own data about a player. */
