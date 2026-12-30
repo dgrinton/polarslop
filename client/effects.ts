@@ -21,7 +21,7 @@ import {
   type Slick,
 } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
-import { CAR_COLORS, EXHAUSTS, PIVOT, scene } from "./scene.ts";
+import { CAR_COLORS, EXHAUSTS, NOT_REFLECTED, PIVOT, scene } from "./scene.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 
 const MUZZLE_HEIGHT = 0.7;
@@ -306,6 +306,7 @@ const marker = new THREE.Mesh(
   new THREE.ConeGeometry(0.45, 0.9, 4).rotateX(Math.PI),
   glow(0xffffff),
 );
+marker.layers.set(NOT_REFLECTED);
 scene.add(marker);
 
 export function updateMarker(game: Prediction | null, alpha: number) {

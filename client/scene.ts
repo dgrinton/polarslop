@@ -35,6 +35,9 @@ scene.background = new THREE.Color(0x9fc6dd);
 scene.fog = new THREE.Fog(0x9fc6dd, 130, 330);
 
 export const camera = new THREE.PerspectiveCamera(65, 1, 0.5, 600);
+/** For things that the ice doesn't reflect. */
+export const NOT_REFLECTED = 1;
+camera.layers.enable(NOT_REFLECTED);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.shadowMap.enabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));

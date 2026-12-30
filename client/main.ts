@@ -17,6 +17,8 @@ import {
   updateSlicks,
   updateWeapons,
 } from "./effects.ts";
+import "./ice.ts";
+import { updateSnow } from "./snow.ts";
 import { emitBurning } from "./burning.ts";
 import { updateParticles } from "./particles.ts";
 import { resetCamera, showAround, updateCamera } from "./camera.ts";
@@ -156,6 +158,7 @@ function frame(now: number) {
     // Once the camera has seen who jumped, forget it.
     game.teleported.clear();
   } else if (!started) showAround(now / 1000);
+  updateSnow(dt);
   updateNames(game, alpha, dt);
   updateSound(game, effects, alpha);
   updateHud(game, round, alpha);
