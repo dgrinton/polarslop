@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { MAX_HEALTH } from "../shared/world.ts";
 import { spotOn } from "../shared/body.ts";
-import { EXHAUSTS } from "./car_model.ts";
+import { EXHAUSTS } from "./car_parts.ts";
 import { Pacer, smoke, spread } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
 

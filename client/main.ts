@@ -18,6 +18,7 @@ import {
   updateWeapons,
 } from "./effects.ts";
 import { updateColors } from "./colors.ts";
+import { updateDebris } from "./debris.ts";
 import "./ice.ts";
 import { updateSnow } from "./snow.ts";
 import { emitPowder, showBanks } from "./banks.ts";
@@ -172,6 +173,7 @@ function frame(now: number) {
   const effects = game?.takeEffects() ?? [];
   effects.forEach(showEffect);
   updateEffects(dt);
+  updateDebris(game, dt);
   if (game) {
     emitDamageSmoke(game, alpha, dt);
     emitPowder(game, alpha, dt);

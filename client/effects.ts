@@ -26,7 +26,7 @@ import {
 } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
 import { carColor } from "./colors.ts";
-import { EXHAUSTS } from "./car_model.ts";
+import { EXHAUSTS } from "./car_parts.ts";
 import { NOT_REFLECTED, scene } from "./scene.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 

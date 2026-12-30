@@ -8,7 +8,7 @@ import { axesOf } from "../shared/body.ts";
 import { isAirborne, isFlipped } from "../shared/sim.ts";
 import { MAX_PLAYERS, ROAD, surfaceAt } from "../shared/track.ts";
 import { isAlive, MAX_HEALTH, type Racer } from "../shared/world.ts";
-import { PIVOT } from "./car_model.ts";
+import { PIVOT } from "./car_parts.ts";
 import type { Pose, Prediction } from "./prediction.ts";
 import { camera, NOT_REFLECTED, scene, THROUGH_FOG } from "./scene.ts";
 

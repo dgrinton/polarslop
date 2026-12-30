@@ -3,7 +3,9 @@ import * as THREE from "three";
 import type { Weapon } from "../shared/weapons.ts";
 import { carColor } from "./colors.ts";
 import type { Pose } from "./prediction.ts";
-import { createCarModel, PIVOT } from "./car_model.ts";
+import { createCarModel, sootAt } from "./car_model.ts";
+import { PIVOT } from "./car_parts.ts";
+import { debris, throwOff } from "./debris.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
 import { createWeaponModel, MOUNT } from "./weapon_models.ts";
 import {
@@ -206,8 +208,8 @@ function buildSupports() {
 }
 
 /** How dark the road's shadow on the sea is, and how far its edges blur. */
-const SEA_SHADOW = 0.12;
-const SEA_SHADOW_BLUR = 9;
+const SEA_SHADOW = 0.2;
+const SEA_SHADOW_BLUR = 3;
 
 /**
  * The road's shadow on the sea, which is too far away for the sun's own. Blurred
@@ -462,10 +464,12 @@ export function placeStartLine(start: number) {
 }
 placeStartLine(STARTS[0]);
 
+scene.add(debris);
+
 export type CarView = ReturnType<typeof createCarView>;
 
 export function createCarView(id: number) {
-  const model = createCarModel();
+  const model = createCarModel(id);
   const { root } = model;
   root.rotation.order = "YXZ";
   scene.add(root);
@@ -485,19 +489,22 @@ export function createCarView(id: number) {
   return {
     update(pose: Pose, racer: Racer, dt: number) {
       const { car, input } = racer;
-      const isWrecked = !isAlive(racer);
-      showWeapon(isWrecked ? null : racer.weapon);
+      showWeapon(isAlive(racer) ? racer.weapon : null);
+      root.position.set(pose.x, pose.y + PIVOT, pose.z);
+      root.rotation.set(pose.pitch, pose.heading, pose.roll);
       const speed = car.vx * Math.sin(car.heading) +
         car.vz * Math.cos(car.heading);
-      model.update({
-        color: carColor(id),
-        isWrecked,
+      const color = carColor(id);
+      const lost = model.update({
+        color,
+        health: isAlive(racer) ? racer.health : 0,
         steer: input.steer,
         // The handbrake locks them.
         rolled: input.handbrake ? 0 : speed * dt,
       }, dt);
-      root.position.set(pose.x, pose.y + PIVOT, pose.z);
-      root.rotation.set(pose.pitch, pose.heading, pose.roll);
+      for (const panel of lost) {
+        throwOff(panel, root, car, color, sootAt(racer.health), PIVOT);
+      }
     },
     remove() {
       showWeapon(null);

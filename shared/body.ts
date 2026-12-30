@@ -61,7 +61,7 @@ const WHEELS_UP = 0.35;
 
 /**
  * Where anything but the bottom of a wheel can touch the ground. This has to
- * match how cars are drawn in car_model.ts, or they sink into the road.
+ * match how cars are drawn in car_parts.ts, or they sink into the road.
  */
 const HULL: Vec[] = [
   ...box(0.85, [-0.25, 0.25], [-1.7, 1.7]), // body
