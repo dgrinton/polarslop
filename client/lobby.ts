@@ -14,6 +14,7 @@ import { countPoints, winnerText } from "./hud.ts";
 import { onPress } from "./input.ts";
 import { isMirrored } from "./mirror.ts";
 import type { Prediction } from "./prediction.ts";
+import { rememberSettings } from "./settings.ts";
 import { cssColor, TEAM_NAMES, teamColor } from "./colors.ts";
 
 const el = (id: string) => document.getElementById(id)!;
@@ -41,6 +42,19 @@ let shown = "";
 /** The scores have slid to where they are since the round ended. */
 let hasSlid = false;
 
+/**
+ * Settings are remembered while they change just after we changed something.
+ * Not at other times, as a bot also leaves when somebody needs its place.
+ */
+const CHANGING_MS = 2000;
+let changingUntil = 0;
+
+/** Send a change to the settings, and remember what comes of it. */
+function change(message: ClientMessage) {
+  changingUntil = performance.now() + CHANGING_MS;
+  send(message);
+}
+
 const SLIDE_MS = 1000;
 /** To see the old scores first. */
 const SLIDE_DELAY_MS = 500;
@@ -64,7 +78,7 @@ closeEl.addEventListener("click", () => toggle(false));
 startEl.addEventListener("click", () => send({ type: "start" }));
 backEl.addEventListener("click", () => send({ type: "lobby" }));
 addEl.addEventListener("click", () => {
-  send({ type: "addBot" });
+  change({ type: "addBot" });
   letGo();
 });
 // The start screen comes back, with the same room filled in.
@@ -73,7 +87,7 @@ el("leave").addEventListener("click", () => location.reload());
 goalEl.max = String(MAX_GOAL);
 goalEl.addEventListener("change", () => {
   const points = Math.round(goalEl.valueAsNumber);
-  if (points >= 0 && points <= MAX_GOAL) send({ type: "goal", points });
+  if (points >= 0 && points <= MAX_GOAL) change({ type: "goal", points });
   shown = ""; // put back what it was, if that's not allowed
 });
 goalEl.addEventListener("keydown", (e) => {
@@ -81,7 +95,7 @@ goalEl.addEventListener("keydown", (e) => {
 });
 
 mirrorEl.addEventListener("change", () => {
-  send({ type: "mirror", on: mirrorEl.checked });
+  change({ type: "mirror", on: mirrorEl.checked });
   shown = ""; // put it back if that's not allowed
 });
 
@@ -89,7 +103,7 @@ const countButtons = TEAM_COUNTS.map((count) => {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = count === 0 ? "None" : String(count);
-  button.addEventListener("click", () => send({ type: "teams", count }));
+  button.addEventListener("click", () => change({ type: "teams", count }));
   teamsEl.append(button);
   return button;
 });
@@ -228,6 +242,14 @@ export function updateLobby(
   ]);
   if (now === shown) return;
   shown = now;
+  if (isHost && performance.now() < changingUntil) {
+    rememberSettings({
+      bots: players.filter((p) => p.isBot).length,
+      teams: teamCount,
+      goal,
+      mirror: isMirrored(),
+    });
+  }
 
   el("lobby-title").textContent = hasResults
     ? winnerText(game, round!)
@@ -272,7 +294,7 @@ export function updateLobby(
       remove.textContent = "Remove";
       remove.ariaLabel = `Remove ${name}`;
       remove.addEventListener("click", () => {
-        send({ type: "removeBot", id });
+        change({ type: "removeBot", id });
         letGo();
       });
       row.append(remove);

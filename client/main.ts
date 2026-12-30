@@ -43,6 +43,7 @@ import {
   placeStartLine,
   render,
 } from "./scene.ts";
+import { rememberedSettings, setUp } from "./settings.ts";
 import { leaveDemo, showRoom, start } from "./start.ts";
 import { showWalls } from "./wharf_models.ts";
 import { emitSplashes } from "./splash.ts";
@@ -59,6 +60,8 @@ let room = "";
 let host = -1;
 let teams: number[] = [];
 let goal = 0;
+/** We only just joined. */
+let isNew = false;
 let debug = false;
 const debugEl = document.getElementById("debug")!;
 let accumulator = 0;
@@ -77,11 +80,24 @@ function receive(message: ServerMessage) {
     debugEl.hidden = !debug;
     game = new Prediction(message.id);
     resetCamera();
+    isNew = true;
   } else if (game) {
     countUpdate();
     game.receive(message, accumulator / DT);
     show(message);
+    if (isNew) setUpRoom(message);
+    isNew = false;
   }
+}
+
+/** If we opened this room, rather than joined someone's, set it up as before. */
+function setUpRoom({ round, host, world }: Snapshot) {
+  const isOurs = round.phase === "lobby" && host === game?.id &&
+    world.racers.every((r) => r.isBot || r.id === host);
+  const settings = isOurs && rememberedSettings();
+  if (!settings) return;
+  const bots = world.racers.filter((r) => r.isBot).map((r) => r.id);
+  setUp(settings, bots).forEach(send);
 }
 
 /** Everything in a snapshot besides the cars and what they fire. */

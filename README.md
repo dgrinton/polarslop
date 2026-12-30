@@ -23,6 +23,9 @@ lobby. The last team with a car left wins, but you can still hurt your own.
 Mirror mode, also for the host to choose in the lobby, swaps left and right on
 the track for everyone in the room.
 
+Your browser remembers these choices, and how many bots you had, for the next
+room you open.
+
 To win a round, you have to last a second longer than the others. If the last
 cars go out more or less together, or all end up stuck on their roofs, nobody
 wins, and the points stay as they are.

@@ -1,0 +1,39 @@
+import { assertEquals } from "@std/assert";
+import { Game } from "../server/game.ts";
+import { parseClientMessage } from "../shared/protocol.ts";
+import { MAX_PLAYERS } from "../shared/track.ts";
+import { parseSettings, type Settings, setUp } from "./settings.ts";
+
+Deno.test("a new room gets the host's settings, however many bots it has", () => {
+  for (const bots of [0, 2, MAX_PLAYERS - 1]) {
+    for (const already of [0, 3]) {
+      const game = new Game({ lobby: true, pickups: false, goal: 10 });
+      for (let i = 0; i < already; i++) game.addBot();
+      const host = game.join()!;
+      const settings: Settings = { bots, teams: 2, goal: 5, mirror: true };
+      const ids = game.players.filter((p) => p.isBot).map((p) => p.id);
+      for (const message of setUp(settings, ids)) {
+        game.receive(host, parseClientMessage(JSON.stringify(message))!);
+      }
+      assertEquals(game.players.filter((p) => p.isBot).length, bots);
+      assertEquals([game.teams.length, game.goal, game.mirror], [2, 5, true]);
+      const blue = game.players.filter((p) => p.team === 0).length;
+      assertEquals(blue, Math.ceil((bots + 1) / 2));
+    }
+  }
+});
+
+Deno.test("only sensible settings are remembered", () => {
+  const good = { bots: 3, teams: 2, goal: 10, mirror: false };
+  assertEquals(parseSettings(JSON.stringify(good)), good);
+  const bad = [
+    { ...good, bots: MAX_PLAYERS },
+    { ...good, bots: "3" },
+    { ...good, teams: 99 },
+    { ...good, goal: -1 },
+    { ...good, mirror: undefined },
+    null,
+  ];
+  for (const b of bad) assertEquals(parseSettings(JSON.stringify(b)), null);
+  for (const text of [null, "", "{"]) assertEquals(parseSettings(text), null);
+});
