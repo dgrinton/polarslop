@@ -1,6 +1,7 @@
 /** The authoritative game. Knows nothing about sockets or clocks. */
 import type { ClientMessage, Round, Snapshot } from "../shared/protocol.ts";
 import {
+  hasFallen,
   IDLE,
   type Input,
   isStranded,
@@ -45,6 +46,11 @@ const DEFAULT_NAMES = [
 ];
 
 const ROUND_OVER_TICKS = 240;
+/**
+ * The last side left has to last this much longer to win. Otherwise everyone
+ * went out more or less at once, and nobody wins.
+ */
+export const DRAW_TICKS = 60;
 /** While waiting for a round, fallen and flipped cars come back after this. */
 const RESPAWN_TICKS = 90;
 /** With everyone left upside down for this long, the last of them goes out. */
@@ -114,6 +120,8 @@ export class Game {
   /** Where on the lap the leader is, or was when the last car went out. */
   #front = STARTS[0];
   #overTicks = 0;
+  /** How long there has only been one side left. */
+  #outlasted = 0;
   /** How long everyone left has been upside down. */
   #stalemate = 0;
   #wantsReset = false;
@@ -396,10 +404,14 @@ export class Game {
       this.#noteOuts();
       const alive = this.players.filter(isAlive);
       const enough = this.#testing ? 1 : 2;
-      if (countSides(alive) >= enough && this.#hasAudience) {
-        return;
+      const sides = countSides(alive);
+      if (sides >= enough && this.#hasAudience) return;
+      if (sides === 1 && this.#hasAudience) {
+        // On their way down to the sea, they haven't made it yet.
+        const isFalling = alive.every((p) => hasFallen(p.car));
+        if (++this.#outlasted < DRAW_TICKS || isFalling) return;
       }
-      this.#finishRound(countSides(alive) === 1 ? alive[0] : null);
+      this.#finishRound(sides === 1 ? alive[0] : null);
       this.#overTicks = ROUND_OVER_TICKS;
     } else if (--this.#overTicks <= 0) {
       if (this.round.isFinal) this.round = { ...this.round, phase: "finished" };
@@ -495,6 +507,7 @@ export class Game {
     this.round = { phase: "playing", winner: null };
     this.#field = [...this.players];
     this.#outs = [];
+    this.#outlasted = 0;
     this.#lineUp();
     if (this.#changeWalls) this.world.walls = randomWalls(this.#random);
     this.world.locked = COUNTDOWN_TICKS;

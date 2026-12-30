@@ -6,7 +6,7 @@ import {
   mostPoints,
   pointsFor,
 } from "../shared/scoring.ts";
-import { Game, type Player } from "./game.ts";
+import { DRAW_TICKS, Game, type Player } from "./game.ts";
 
 /** A game under way, where the first person is the host. */
 function started(people: number, goal = 0, teams = 0) {
@@ -23,6 +23,14 @@ function started(people: number, goal = 0, teams = 0) {
 function knockOut(game: Game, ...players: Player[]) {
   for (const p of players) {
     p.health = 0;
+    game.tick();
+  }
+  waitForResult(game);
+}
+
+/** The last car has to last a little longer than the others to win. */
+function waitForResult(game: Game) {
+  for (let i = 0; i <= DRAW_TICKS && game.round.phase === "playing"; i++) {
     game.tick();
   }
   assertEquals(game.round.phase, "over");
@@ -57,6 +65,7 @@ Deno.test("of cars that go out at once, those in front place higher", () => {
   a.distance = b.distance + 10;
   a.health = b.health = 0;
   game.tick();
+  waitForResult(game);
   assertEquals([c, a, b].map((p) => p.points), pointsFor(3));
 });
 

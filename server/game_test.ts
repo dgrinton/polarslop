@@ -18,7 +18,7 @@ import {
   STRAIGHT_HALF,
 } from "../shared/track.ts";
 import { explode, WEAPON_NAMES } from "../shared/weapons.ts";
-import { Game } from "./game.ts";
+import { DRAW_TICKS, Game } from "./game.ts";
 
 /** A game without rounds or weapons. */
 const sandbox = () =>
@@ -434,7 +434,7 @@ Deno.test("the last team with a car left wins, together", () => {
   game.tick();
   assertEquals(game.round.phase, "playing");
   rival.health = 0;
-  game.tick();
+  for (let i = 0; i < DRAW_TICKS; i++) game.tick();
   assertEquals(game.round, {
     phase: "over",
     winner: null,

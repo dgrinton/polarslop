@@ -9,6 +9,7 @@ import {
   PIVOT,
   WHEEL,
   WHEEL_RADIUS,
+  WHEEL_WIDTH,
   WHEEL_X,
   WHEEL_Z,
 } from "./car_parts.ts";
@@ -52,6 +53,26 @@ function limitFor(panel: Panel, id: number) {
 /** What a car with this much health has lost. */
 export const lostAt = (health: number, id: number) =>
   PANELS.filter((p) => health <= limitFor(p, id) * MAX_HEALTH);
+
+/** The part of full health at which each wheel gets bent, one after another. */
+const BENDS_AT = [0.85, 0.66, 0.46, 0.28];
+/** How bent they are to begin with, as a part of how bent they get. */
+const FIRST_BEND = 0.4;
+/** For the most bent wheels, in radians: leaning in at the top... */
+const LEAN = 0.36;
+/** ...pointing to one side... */
+const SKEW = 0.22;
+/** ...and wobbling as they roll. */
+const WHEEL_WOBBLE = 0.2;
+/** Any faster (in radians per second), and wobbling is just a flicker. */
+const MAX_WOBBLE_RATE = 24;
+
+/** How bent one of the wheels is, from 0 to 1. A different one goes first. */
+export function bendAt(health: number, id: number, wheel: number) {
+  const limit = BENDS_AT[(wheel * 3 + id) % BENDS_AT.length] * MAX_HEALTH;
+  if (health > limit) return 0;
+  return FIRST_BEND + (1 - FIRST_BEND) * (1 - Math.max(0, health) / limit);
+}
 
 /** A simple sky, horizon and ice, for shiny things to reflect. */
 function surroundings() {
@@ -241,7 +262,7 @@ export function createCarModel(id: number) {
       const wheel = add(WHEEL, trimMaterial);
       if (side < 0) wheel.rotation.y = Math.PI;
       car.add(mount.add(spinner.add(wheel)));
-      return { mount, spinner, isFront: end > 0 };
+      return { mount, spinner, side, isFront: end > 0 };
     })
   );
 
@@ -253,6 +274,7 @@ export function createCarModel(id: number) {
 
   let steer = 0;
   let angle = 0;
+  let wobble = 0;
   return {
     root,
     /** Returns the panels that just came off. */
@@ -260,10 +282,24 @@ export function createCarModel(id: number) {
       coat.set(health > 0 ? color : WRECK_COLOR, sootAt(health));
       steer += (turn - steer) * (1 - Math.exp(-STEER_SPEED * dt));
       angle = (angle + rolled / WHEEL_RADIUS) % (2 * Math.PI);
-      for (const { mount, spinner, isFront } of wheels) {
-        if (isFront) mount.rotation.y = steer * STEER_ANGLE;
+      const most = MAX_WOBBLE_RATE * dt;
+      const turned = Math.max(-most, Math.min(most, rolled / WHEEL_RADIUS));
+      wobble = (wobble + turned) % (2 * Math.PI);
+      wheels.forEach(({ mount, spinner, side, isFront }, i) => {
         spinner.rotation.x = angle;
-      }
+        const bend = bendAt(health, id, i);
+        // Not all in step, nor all to the same side.
+        const phase = wobble + i * 2;
+        const skew = (i + id) % 2 ? SKEW : -SKEW;
+        const lean = bend *
+          (side * LEAN + WHEEL_WOBBLE * Math.cos(phase));
+        mount.rotation.y = (isFront ? steer * STEER_ANGLE : 0) +
+          bend * (skew + WHEEL_WOBBLE * Math.sin(phase));
+        mount.rotation.z = lean;
+        // So that the lowest edge still just touches the road.
+        mount.position.y = WHEEL_RADIUS * Math.cos(lean) +
+          WHEEL_WIDTH / 2 * Math.abs(Math.sin(lean));
+      });
 
       const gone = lostAt(health, id);
       // Those who were like this when we joined lost theirs long ago.

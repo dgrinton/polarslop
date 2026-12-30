@@ -50,7 +50,7 @@ import {
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
 } from "../shared/track.ts";
-import { Game, type Player } from "./game.ts";
+import { DRAW_TICKS, Game, type Player } from "./game.ts";
 
 /** The first start line. */
 const START_Z = centreline(STARTS[0]).z;
@@ -509,7 +509,7 @@ Deno.test("weapons last into the next round, but not into a new game", () => {
   arm(loser, "shotgun");
   const ammo = --winner.ammo;
   loser.health = 0;
-  game.tick();
+  run(game, DRAW_TICKS);
   assertEquals(game.round.phase, "over");
   for (let t = 0; t < 1000 && game.round.phase === "over"; t++) game.tick();
   assertEquals(game.round.phase, "playing");
@@ -566,6 +566,34 @@ Deno.test("two cars going out together is a draw", () => {
   a.health = b.health = 0;
   game.tick();
   assertEquals(game.round, { phase: "over", winner: null });
+});
+
+Deno.test("nobody wins unless they last a little longer than the others", () => {
+  for (const [ticks, wins] of [[DRAW_TICKS / 2, false], [DRAW_TICKS, true]]) {
+    const { game, players: [a, b, c] } = startedRound(3);
+    a.health = 0;
+    // However long ago others went out, it's the last two that matter.
+    run(game, 2 * DRAW_TICKS);
+    b.health = 0;
+    run(game, Number(ticks));
+    c.health = 0;
+    game.tick();
+    const winner = wins ? c.id : null;
+    assertEquals(game.round, { phase: "over", winner });
+  }
+});
+
+Deno.test("falling off right after the others isn't winning", () => {
+  const { game, players: [a, b] } = startedRound();
+  b.health = 0;
+  run(game, DRAW_TICKS / 2);
+  // Over the edge in time, but only in the sea when it's too late.
+  Object.assign(a.car, { x: -30, y: -1, vy: 5 });
+  run(game, DRAW_TICKS / 2 + 1);
+  assert(isAlive(a));
+  assertEquals(game.round.phase, "playing");
+  until(game, () => game.round.phase === "over");
+  assertEquals(game.round.winner, null);
 });
 
 Deno.test("a car too far behind the leader blows up", () => {
@@ -719,8 +747,7 @@ Deno.test("upside down, a car is out once off screen, but it can win", () => {
   const { game, players: [a, b] } = startedRound();
   flip(a);
   b.car.y = SEA_LEVEL - 1;
-  game.tick();
-  game.tick();
+  until(game, () => game.round.phase === "over");
   assertEquals(game.round, { phase: "over", winner: a.id });
 });
 
@@ -732,9 +759,12 @@ Deno.test("a falling car is still in until it reaches the sea", () => {
   game.tick();
   assert(isAlive(a) && isAlive(b));
   assertEquals(game.round.phase, "playing");
-  until(game, () => game.round.phase === "over");
+  until(game, () => !isAlive(b));
   assert(b.car.y < SEA_LEVEL && a.car.y > SEA_LEVEL);
-  assertEquals(game.round.winner, a.id);
+  assertEquals(game.round.phase, "playing");
+  // There's no winning on the way down.
+  until(game, () => game.round.phase === "over");
+  assertEquals(game.round, { phase: "over", winner: null });
 });
 
 Deno.test("falling is the same off the inside and the outside", () => {
@@ -884,7 +914,7 @@ Deno.test("leaving hands over the win, and latecomers wait their turn", () => {
   run(game, 60);
   assertEquals(game.round.phase, "playing");
   game.leave(a);
-  game.tick();
+  run(game, DRAW_TICKS + 1);
   assertEquals(game.round.winner, b.id);
   until(game, () => game.round.phase === "playing");
   assert(isAlive(late));
