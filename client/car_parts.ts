@@ -29,7 +29,7 @@ const HELMET = 0xf2f4f6;
 const PLAIN = 0xffffff;
 
 export const WHEEL_RADIUS = 0.38;
-const WHEEL_WIDTH = 0.35;
+export const WHEEL_WIDTH = 0.35;
 export const WHEEL_X = 0.85;
 export const WHEEL_Z = 1.1;
 export type Position = [x: number, y: number, z: number];
