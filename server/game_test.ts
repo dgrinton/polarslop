@@ -1,5 +1,5 @@
 import { pointsFor } from "../shared/scoring.ts";
-import { COUNTDOWN_TICKS, isAlive } from "../shared/world.ts";
+import { COUNTDOWN_TICKS, isAlive, MAX_IN_VIEW } from "../shared/world.ts";
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Prediction } from "../client/prediction.ts";
 import {
@@ -20,6 +20,7 @@ import {
 import {
   ALL_WALLS,
   centreline,
+  distanceToHairpin,
   isOverRoad,
   isStanding,
   LAP_LENGTH,
@@ -327,6 +328,32 @@ Deno.test("a bot drifts round the hairpin, without touching the walls", () => {
     assert(driven > 2 * LAP_LENGTH, `${driven} m`);
     assert(sideways > 10, `only slid at ${sideways} m/s`);
   }
+});
+
+Deno.test("a bot strays from its line while it's off the screen", () => {
+  /** Metres from the middle on average, well away from the hairpins. */
+  const strayed = (fromLeader: number) => {
+    const game = sandbox();
+    const leader = game.join()!;
+    const bot = game.addBot()!;
+    const { car } = bot;
+    let total = 0, ticks = 0;
+    for (let i = 0; i < 60 * 120; i++) {
+      // Out over the sea, to keep out of the way.
+      leader.car = { ...spawnCar(), x: car.x + fromLeader, z: car.z };
+      leader.distance = bot.distance + 1;
+      game.tick();
+      const progress = progressAt(car.x, car.z);
+      const room = distanceToHairpin(progress);
+      if (room < STRAIGHT_HALF || room > 1.5 * STRAIGHT_HALF) continue;
+      total += Math.abs(car.x - centreline(progress).x);
+      ticks++;
+    }
+    assert(ticks > 0);
+    return total / ticks;
+  };
+  const seen = strayed(MAX_IN_VIEW - 5), unseen = strayed(MAX_IN_VIEW + 5);
+  assert(unseen > seen + 0.3, `${unseen} m, or ${seen} m on the screen`);
 });
 
 Deno.test("a bot that was drifting sets off straight in the next round", () => {
