@@ -7,7 +7,7 @@ import { createCarModel, sootAt } from "./car_model.ts";
 import { PIVOT } from "./car_parts.ts";
 import { debris, throwOff } from "./debris.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
-import { createWeaponModel, MOUNT } from "./weapon_models.ts";
+import { createWeaponModel, MOUNT, spinWeapon } from "./weapon_models.ts";
 import {
   ALL_WALLS,
   ARCH_HEIGHT,
@@ -490,6 +490,7 @@ export function createCarView(id: number) {
     update(pose: Pose, racer: Racer, dt: number) {
       const { car, input } = racer;
       showWeapon(isAlive(racer) ? racer.weapon : null);
+      if (weaponModel && input.fire) spinWeapon(weaponModel, dt);
       root.position.set(pose.x, pose.y + PIVOT, pose.z);
       root.rotation.set(pose.pitch, pose.heading, pose.roll);
       const speed = car.vx * Math.sin(car.heading) +

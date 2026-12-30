@@ -79,7 +79,7 @@ function surroundings() {
   return texture;
 }
 
-const envMap = surroundings();
+export const envMap = surroundings();
 const trimMaterial = new THREE.MeshStandardMaterial({
   vertexColors: true,
   roughness: 0.45,

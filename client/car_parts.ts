@@ -32,11 +32,11 @@ export const WHEEL_RADIUS = 0.38;
 const WHEEL_WIDTH = 0.35;
 export const WHEEL_X = 0.85;
 export const WHEEL_Z = 1.1;
-type Position = [x: number, y: number, z: number];
+export type Position = [x: number, y: number, z: number];
 type Point = [z: number, y: number];
 
 /** Ready to be merged with others: a plain list of triangles in one colour. */
-function part(
+export function part(
   geometry: THREE.BufferGeometry,
   color: number,
   [x, y, z]: Position = [0, 0, 0],
@@ -52,11 +52,16 @@ function part(
   return g;
 }
 
-const box = (size: Position, color: number, at: Position) =>
+export const box = (size: Position, color: number, at: Position) =>
   part(new THREE.BoxGeometry(...size), color, at);
 
 /** A cylinder lying along z. */
-const tube = (radius: number, length: number, color: number, at: Position) =>
+export const tube = (
+  radius: number,
+  length: number,
+  color: number,
+  at: Position,
+) =>
   part(
     new THREE.CylinderGeometry(radius, radius, length, 14).rotateX(Math.PI / 2),
     color,
@@ -64,7 +69,12 @@ const tube = (radius: number, length: number, color: number, at: Position) =>
   );
 
 /** A bar from one place to another. */
-function strut(from: Position, to: Position, radius: number, color: number) {
+export function strut(
+  from: Position,
+  to: Position,
+  radius: number,
+  color: number,
+) {
   const a = new THREE.Vector3(...from);
   const along = new THREE.Vector3(...to).sub(a);
   const g = new THREE.CylinderGeometry(radius, radius, along.length(), 6);

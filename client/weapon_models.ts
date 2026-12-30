@@ -1,114 +1,392 @@
 /**
- * Simple models that sit on a car's roof to show what it's carrying. MOUTHS in
- * weapons.ts has to match where things come out of them.
+ * What cars carry on their roofs. MOUTHS in weapons.ts has to match where
+ * things come out of them.
  */
 // @ts-types="@types/three"
 import * as THREE from "three";
+// @ts-types="@types/three/addons/utils/BufferGeometryUtils.js"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MINE_RADIUS, type Weapon } from "../shared/weapons.ts";
+import { envMap } from "./car_model.ts";
+import { box, part, type Position, strut, tube } from "./car_parts.ts";
 
 /** Where they sit on a car, from the ground under its middle. */
 export const MOUNT = { y: 1.3, z: -0.3 };
 
-const DARK = 0x2c3038;
-const STEEL = 0x8d96a3;
+const BLACK = 0x14161a;
+const GUNMETAL = 0x343a43;
+const STEEL = 0x9aa3ae;
+const BRASS = 0xc99a3c;
+const RED = 0xc42f1e;
+const YELLOW = 0xf2b61e;
+const ORANGE = 0xff6a1a;
+const OLIVE = 0x5f6d3c;
+const WOOD = 0x7d4a26;
+const WHITE = 0xe9edf1;
+const BLUE = 0x2f8fff;
 
-type Position = [x: number, y: number, z: number];
+const SIDES = [-1, 1];
+/** Evenly spaced angles, all the way round. */
+const around = (count: number) =>
+  Array.from({ length: count }, (_, i) => i * 2 * Math.PI / count);
 
-function part(geometry: THREE.BufferGeometry, color: number, at: Position) {
-  const m = new THREE.Mesh(
-    geometry,
-    new THREE.MeshStandardMaterial({ color, roughness: 0.5 }),
+/** Round and standing upright, with a radius for the top and the bottom. */
+const can = (
+  top: number,
+  bottom: number,
+  height: number,
+  color: number,
+  at: Position,
+  sides = 20,
+) => part(new THREE.CylinderGeometry(top, bottom, height, sides), color, at);
+
+/** Round and lying along z, with a radius for the front and the back. */
+const pipe = (
+  front: number,
+  back: number,
+  length: number,
+  color: number,
+  at: Position,
+) =>
+  part(
+    new THREE.CylinderGeometry(front, back, length, 20).rotateX(Math.PI / 2),
+    color,
+    at,
   );
-  m.position.set(...at);
-  m.castShadow = true;
-  return m;
+
+/** Round and lying along z, with rounded ends. */
+const tank = (radius: number, length: number, color: number, at: Position) =>
+  part(
+    new THREE.CapsuleGeometry(radius, length - 2 * radius, 6, 18)
+      .rotateX(Math.PI / 2),
+    color,
+    at,
+  );
+
+/** A ring about the z axis. */
+const ring = (radius: number, thick: number, color: number, at: Position) =>
+  part(new THREE.TorusGeometry(radius, thick, 8, 22), color, at);
+
+const ball = (radius: number, color: number, at: Position) =>
+  part(new THREE.SphereGeometry(radius, 16, 12), color, at);
+
+/** A bent hose through some places. */
+const hose = (radius: number, color: number, ...through: Position[]) =>
+  part(
+    new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3(
+        through.map((p) => new THREE.Vector3(...p)),
+      ),
+      14,
+      radius,
+      8,
+    ),
+    color,
+  );
+
+/** What holds them to the roof. */
+const rack = () => [
+  box([0.74, 0.04, 0.7], BLACK, [0, 0.05, 0]),
+  ...SIDES.flatMap((x) => [
+    box([0.06, 0.06, 0.94], GUNMETAL, [x * 0.36, 0.04, 0]),
+    ...SIDES.map((z) =>
+      can(0.035, 0.035, 0.03, STEEL, [x * 0.36, 0.085, z * 0.4], 6)
+    ),
+  ]),
+];
+
+interface Shapes {
+  solid: THREE.BufferGeometry[];
+  /** Lit from inside. */
+  glowing?: THREE.BufferGeometry[];
+  /** Turns about its own z axis while firing. */
+  spinning?: { shapes: THREE.BufferGeometry[]; at: Position };
 }
 
-const box = (size: Position, color: number, at: Position) =>
-  part(new THREE.BoxGeometry(...size), color, at);
-
-/** A cylinder standing upright. */
-const can = (radius: number, height: number, color: number, at: Position) =>
-  part(new THREE.CylinderGeometry(radius, radius, height, 14), color, at);
-
-/** A cylinder lying along z, the direction the car faces. */
-function tube(radius: number, length: number, color: number, at: Position) {
-  const m = can(radius, length, color, at);
-  m.rotation.x = Math.PI / 2;
-  return m;
-}
-
-function mortar() {
-  const barrel = can(0.26, 1.3, DARK, [0, 0.55, 0.15]);
-  const rim = can(0.32, 0.16, 0xff5a10, [0, 0.98, 0.58]);
-  barrel.rotation.x = rim.rotation.x = Math.PI / 4;
-  return [box([0.9, 0.16, 0.9], STEEL, [0, 0.08, 0]), barrel, rim];
-}
-
-function machinegun() {
-  return [
-    box([0.4, 0.36, 0.9], DARK, [0, 0.3, -0.1]),
-    box([0.35, 0.3, 0.4], 0x6f7a3a, [0.36, 0.28, -0.1]),
-    tube(0.06, 1.5, STEEL, [-0.1, 0.34, 1]),
-    tube(0.06, 1.5, STEEL, [0.1, 0.34, 1]),
+function mortar(): Shapes {
+  // Built lying along z with its mouth at the origin, then raised.
+  const raised = [
+    pipe(0.2, 0.22, 1.1, GUNMETAL, [0, 0, -0.55]),
+    pipe(0.27, 0.21, 0.16, BLACK, [0, 0, -0.08]),
+    ring(0.235, 0.035, ORANGE, [0, 0, -0.005]),
+    pipe(0.19, 0.19, 0.02, 0x050506, [0, 0, 0]),
+    ...[-0.32, -0.42].map((z) => ring(0.213, 0.018, STEEL, [0, 0, z])),
+    pipe(0.255, 0.255, 0.22, BLACK, [0, 0, -0.72]),
+    ball(0.225, GUNMETAL, [0, 0, -1.1]),
+  ].map((g) => g.rotateX(-Math.PI / 4).translate(0, 1.04, 0.64));
+  const shell = (x: number, z: number) => [
+    can(0.075, 0.075, 0.24, OLIVE, [x, 0.2, z], 14),
+    part(new THREE.ConeGeometry(0.075, 0.13, 14), ORANGE, [x, 0.385, z]),
   ];
+  return {
+    solid: [
+      ...rack(),
+      can(0.36, 0.4, 0.08, GUNMETAL, [0, 0.11, 0], 28),
+      ...around(8).map((a) =>
+        can(0.025, 0.025, 0.03, STEEL, [
+          Math.sin(a) * 0.33,
+          0.16,
+          Math.cos(a) * 0.33,
+        ], 6)
+      ),
+      ...SIDES.flatMap((x) => [
+        // The cradle, and the pistons that raise it.
+        strut([x * 0.29, 0.12, -0.16], [x * 0.29, 0.56, 0.12], 0.055, STEEL),
+        strut([x * 0.29, 0.12, 0.3], [x * 0.29, 0.56, 0.12], 0.04, STEEL),
+        strut([x * 0.2, 0.14, 0.36], [x * 0.2, 0.74, 0.4], 0.028, BRASS),
+        ball(0.07, BLACK, [x * 0.29, 0.56, 0.12]),
+      ]),
+      ...SIDES.flatMap((x) => shell(x * 0.33, -0.33)),
+      ...raised,
+    ],
+  };
 }
 
-function flamethrower() {
-  return [
-    tube(0.24, 1.1, 0xd8402c, [-0.28, 0.26, 0]),
-    tube(0.24, 1.1, 0xd8402c, [0.28, 0.26, 0]),
-    tube(0.1, 1.3, DARK, [0, 0.3, -0.9]),
-    tube(0.17, 0.25, 0xffa030, [0, 0.3, -1.55]),
+/** Where a minigun's barrels end, from the middle of the mount. */
+const MINIGUN_END = 1.75;
+
+function machinegun(): Shapes {
+  const y = 0.34;
+  const length = 1.2;
+  const barrels = [
+    ...around(6).flatMap((a) => {
+      const x = Math.sin(a) * 0.085;
+      const up = Math.cos(a) * 0.085;
+      return [
+        tube(0.027, length, STEEL, [x, up, length / 2]),
+        tube(0.018, 0.004, 0x050506, [x, up, length - 0.001]),
+      ];
+    }),
+    ...[0.12, 0.62, length - 0.08].map((z) =>
+      pipe(0.128, 0.128, 0.05, BLACK, [0, 0, z])
+    ),
+    tube(0.03, length - 0.1, GUNMETAL, [0, 0, length / 2 - 0.05]),
   ];
-}
-
-function oil() {
-  return [
-    can(0.42, 0.95, 0x17141d, [0, 0.48, 0]),
-    can(0.44, 0.22, 0xf2c21e, [0, 0.48, 0]),
-  ];
-}
-
-function flashbang() {
-  return [
-    can(0.3, 0.75, 0xf4f6f8, [0, 0.38, 0]),
-    can(0.31, 0.14, 0x3aa0ff, [0, 0.38, 0]),
-    can(0.14, 0.22, DARK, [0, 0.86, 0]),
-    box([0.1, 0.5, 0.06], STEEL, [0.24, 0.72, 0]),
-  ];
-}
-
-function shotgun() {
-  const arms = [0, 1, 2, 3].map((quarter) => {
-    const arm = new THREE.Group().add(
-      tube(0.13, 0.9, STEEL, [0, 0.3, 0.55]),
-      tube(0.16, 0.14, DARK, [0, 0.3, 1]),
-    );
-    arm.rotation.y = quarter * Math.PI / 2;
-    return arm;
-  });
-  return [box([0.5, 0.45, 0.5], 0x7a4a26, [0, 0.28, 0]), ...arms];
-}
-
-function mine() {
-  const spikes = [0, 1, 2, 3, 4, 5].map((i) => {
-    const angle = i * Math.PI / 3;
-    const reach = MINE_RADIUS * 0.8;
-    return can(0.07, 0.4, STEEL, [
-      Math.sin(angle) * reach,
-      0.2,
-      Math.cos(angle) * reach,
+  // A belt of bullets, from the box up to the gun.
+  const belt = Array.from({ length: 9 }, (_, i) => {
+    const a = i / 8 * Math.PI * 0.75;
+    return tube(0.022, 0.16, BRASS, [
+      0.35 - i * 0.026,
+      0.34 + Math.sin(a) * 0.15,
+      0.02,
     ]);
   });
-  return [
-    can(MINE_RADIUS, 0.25, DARK, [0, 0.13, 0]),
-    can(0.2, 0.2, 0xff2020, [0, 0.32, 0]),
-    ...spikes,
-  ];
+  return {
+    solid: [
+      ...rack(),
+      can(0.2, 0.24, 0.1, GUNMETAL, [0, 0.12, 0]),
+      ...SIDES.map((x) => box([0.05, 0.32, 0.22], STEEL, [x * 0.17, 0.28, 0])),
+      box([0.27, 0.27, 0.56], GUNMETAL, [0, y, -0.12]),
+      box([0.2, 0.05, 0.4], BLACK, [0, y + 0.15, -0.14]),
+      pipe(0.15, 0.17, 0.3, BLACK, [0, y, 0.3]),
+      ring(0.155, 0.02, STEEL, [0, y, 0.44]),
+      pipe(0.09, 0.06, 0.16, STEEL, [0, y, -0.46]),
+      box([0.24, 0.3, 0.42], OLIVE, [0.4, 0.23, -0.02]),
+      box([0.25, 0.04, 0.44], GUNMETAL, [0.4, 0.38, -0.02]),
+      box([0.02, 0.06, 0.2], YELLOW, [0.525, 0.24, -0.02]),
+      ...belt,
+    ],
+    spinning: { shapes: barrels, at: [0, y, MINIGUN_END - length] },
+  };
 }
 
-const BUILD: Record<Weapon, () => THREE.Object3D[]> = {
+function flamethrower(): Shapes {
+  const y = 0.3;
+  return {
+    solid: [
+      ...rack(),
+      ...SIDES.flatMap((x) => [
+        tank(0.2, 1.05, RED, [x * 0.235, 0.29, 0.02]),
+        ...[-0.22, 0.28].map((z) =>
+          ring(0.203, 0.017, STEEL, [x * 0.235, 0.29, z])
+        ),
+        box([0.12, 0.012, 0.2], YELLOW, [x * 0.235, 0.488, 0.03]),
+        // Valves, and hoses to the gun.
+        tube(0.05, 0.1, BRASS, [x * 0.235, 0.29, -0.54]),
+        hose(
+          0.032,
+          BLACK,
+          [x * 0.235, 0.29, -0.57],
+          [x * 0.22, 0.31, -0.7],
+          [x * 0.09, 0.32, -0.76],
+          [0, y, -0.86],
+        ),
+      ]),
+      tank(0.09, 0.6, STEEL, [0, 0.5, 0.05]),
+      ring(0.05, 0.014, BRASS, [0, 0.5, -0.27]),
+      box([0.16, 0.16, 0.26], GUNMETAL, [0, y, -0.66]),
+      tube(0.06, 0.8, GUNMETAL, [0, y, -1.12]),
+      // To keep the heat in.
+      ...[-0.9, -0.99, -1.08, -1.17, -1.26].map((z) =>
+        pipe(0.088, 0.088, 0.035, STEEL, [0, y, z])
+      ),
+      pipe(0.075, 0.15, 0.26, BLACK, [0, y, -1.53]),
+      ring(0.14, 0.02, STEEL, [0, y, -1.66]),
+      tube(0.018, 0.5, BRASS, [0, y - 0.13, -1.38]),
+    ],
+    glowing: [
+      pipe(0.08, 0.115, 0.01, ORANGE, [0, y, -1.665]),
+      ball(0.03, 0xffd060, [0, y - 0.13, -1.64]),
+    ],
+  };
+}
+
+function oil(): Shapes {
+  const y = 0.4;
+  const spout = -0.55;
+  return {
+    solid: [
+      ...rack(),
+      // A cradle, with a drum on its side.
+      ...[-0.27, 0.27].flatMap((z) =>
+        SIDES.map((x) =>
+          strut([x * 0.33, 0.07, z], [x * 0.24, 0.26, z], 0.04, STEEL)
+        )
+      ),
+      pipe(0.32, 0.32, 0.92, 0x23212b, [0, y, 0]),
+      ...[-0.45, -0.16, 0.16, 0.45].map((z) =>
+        ring(0.32, 0.02, BLACK, [0, y, z])
+      ),
+      pipe(0.325, 0.325, 0.2, YELLOW, [0, y, 0]),
+      ...around(10).map((a) =>
+        part(
+          new THREE.BoxGeometry(0.07, 0.012, 0.24).rotateY(0.6)
+            .translate(0, 0.325, 0).rotateZ(a),
+          BLACK,
+          [0, y, 0],
+        )
+      ),
+      // The tap that it pours from.
+      tube(0.075, 0.12, BRASS, [0, y - 0.16, -0.5]),
+      hose(
+        0.055,
+        GUNMETAL,
+        [0, y - 0.16, spout],
+        [0, y - 0.15, spout - 0.12],
+        [0, y - 0.24, spout - 0.2],
+      ),
+      strut([0, y - 0.1, spout], [0, y + 0.02, spout], 0.018, STEEL),
+      strut([-0.1, y + 0.02, spout], [0.1, y + 0.02, spout], 0.022, RED),
+      ball(0.05, 0x08070b, [0, y - 0.27, spout - 0.21]),
+    ],
+  };
+}
+
+function flashbang(): Shapes {
+  const holes = [0.3, 0.5, 0.7].flatMap((y, row) =>
+    around(6).map((a) =>
+      part(
+        new THREE.CylinderGeometry(0.045, 0.045, 0.02, 12)
+          .rotateX(Math.PI / 2).translate(0, 0, 0.198)
+          .rotateY(a + row * Math.PI / 6),
+        0x050506,
+        [0, y, 0],
+      )
+    )
+  );
+  return {
+    solid: [
+      ...rack(),
+      can(0.27, 0.31, 0.08, GUNMETAL, [0, 0.11, 0], 6),
+      can(0.2, 0.2, 0.62, WHITE, [0, 0.47, 0], 24),
+      ...holes,
+      can(0.235, 0.235, 0.07, BLACK, [0, 0.18, 0], 6),
+      can(0.235, 0.235, 0.07, BLACK, [0, 0.8, 0], 6),
+      can(0.08, 0.1, 0.12, STEEL, [0, 0.89, 0], 12),
+      box([0.12, 0.05, 0.12], GUNMETAL, [0, 0.97, 0]),
+      // The lever and the pin.
+      strut([0, 0.98, -0.02], [0, 0.95, -0.24], 0.025, STEEL),
+      strut([0, 0.95, -0.24], [0, 0.5, -0.27], 0.025, STEEL),
+      ring(0.075, 0.014, BRASS, [0.14, 0.93, 0]),
+      ...SIDES.map((x) =>
+        strut([x * 0.34, 0.07, 0], [x * 0.2, 0.4, 0], 0.03, STEEL)
+      ),
+    ],
+    glowing: [0.4, 0.6].map((y) =>
+      can(0.206, 0.206, 0.035, BLUE, [0, y, 0], 24)
+    ),
+  };
+}
+
+function shotgun(): Shapes {
+  const y = 0.3;
+  const arms = around(4).flatMap((quarter) =>
+    [
+      ...SIDES.flatMap((x) => [
+        tube(0.062, 0.86, GUNMETAL, [x * 0.066, y, 0.6]),
+        ring(0.062, 0.014, STEEL, [x * 0.066, y, 1.03]),
+        tube(0.046, 0.006, 0x050506, [x * 0.066, y, 1.03]),
+      ]),
+      box([0.05, 0.03, 0.7], BLACK, [0, y + 0.06, 0.62]),
+      box([0.2, 0.1, 0.34], WOOD, [0, y - 0.07, 0.56]),
+      ball(0.018, BRASS, [0, y + 0.09, 0.98]),
+    ].map((g) => g.rotateY(quarter))
+  );
+  return {
+    solid: [
+      ...rack(),
+      can(0.2, 0.26, 0.12, GUNMETAL, [0, 0.12, 0]),
+      can(0.27, 0.27, 0.24, BLACK, [0, y, 0], 8),
+      can(0.21, 0.27, 0.06, STEEL, [0, y + 0.15, 0], 8),
+      // Spare shells on top.
+      ...around(6).flatMap((a) => {
+        const [x, z] = [Math.sin(a) * 0.12, Math.cos(a) * 0.12];
+        return [
+          can(0.036, 0.036, 0.12, RED, [x, y + 0.24, z], 12),
+          can(0.038, 0.038, 0.035, BRASS, [x, y + 0.19, z], 12),
+        ];
+      }),
+      ...arms,
+    ],
+  };
+}
+
+/** This one also lies on the road. */
+function mine(): Shapes {
+  const r = MINE_RADIUS;
+  const outline = [
+    [0, 0.02],
+    [r * 0.82, 0.02],
+    [r * 0.92, 0.08],
+    [r * 0.92, 0.13],
+    [r * 0.78, 0.2],
+    [r * 0.45, 0.25],
+    [0, 0.26],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const spikes = around(8).flatMap((a) => [
+    part(
+      new THREE.ConeGeometry(0.05, 0.2, 10).translate(0, 0.1, 0)
+        .rotateX(0.7).translate(0, 0.17, r * 0.66).rotateY(a),
+      STEEL,
+    ),
+    part(
+      new THREE.CylinderGeometry(0.07, 0.085, 0.05, 10)
+        .rotateX(0.7).translate(0, 0.18, r * 0.67).rotateY(a),
+      BLACK,
+    ),
+  ]);
+  return {
+    solid: [
+      part(new THREE.LatheGeometry(outline, 28), GUNMETAL),
+      part(
+        new THREE.TorusGeometry(r * 0.93, 0.028, 8, 32).rotateX(Math.PI / 2),
+        YELLOW,
+        [0, 0.105, 0],
+      ),
+      ...spikes,
+      can(0.17, 0.2, 0.06, BLACK, [0, 0.27, 0]),
+    ],
+    glowing: [
+      part(
+        new THREE.SphereGeometry(0.125, 16, 8, 0, 2 * Math.PI, 0, Math.PI / 2),
+        0xff2418,
+        [0, 0.29, 0],
+      ),
+    ],
+  };
+}
+
+const BUILD: Record<Weapon, () => Shapes> = {
   mortar,
   machinegun,
   flamethrower,
@@ -118,14 +396,53 @@ const BUILD: Record<Weapon, () => THREE.Object3D[]> = {
   mine,
 };
 
+const solidMaterial = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.42,
+  metalness: 0.45,
+  envMap,
+  envMapIntensity: 0.8,
+});
+const glowingMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
+
+const SPINNING = "spinning";
+/** In radians per second. */
+const SPIN_SPEED = 28;
+
+function build({ solid, glowing, spinning }: Shapes) {
+  const add = (shapes: THREE.BufferGeometry[], material: THREE.Material) => {
+    const m = new THREE.Mesh(mergeGeometries(shapes), material);
+    m.castShadow = true;
+    model.add(m);
+    return m;
+  };
+  const model = new THREE.Group();
+  add(solid, solidMaterial);
+  if (glowing) add(glowing, glowingMaterial).castShadow = false;
+  if (spinning) {
+    const m = add(spinning.shapes, solidMaterial);
+    m.position.set(...spinning.at);
+    m.name = SPINNING;
+  }
+  return model;
+}
+
 /** Cars get copies of these, which share their geometry and materials. */
 const originals = new Map<Weapon, THREE.Group>();
 
 export function createWeaponModel(weapon: Weapon) {
   let original = originals.get(weapon);
   if (!original) {
-    original = new THREE.Group().add(...BUILD[weapon]());
+    original = build(BUILD[weapon]());
     originals.set(weapon, original);
   }
   return original.clone();
+}
+
+/** Turn whatever turns while a weapon fires. */
+export function spinWeapon(model: THREE.Object3D, dt: number) {
+  const part = model.getObjectByName(SPINNING);
+  if (part) {
+    part.rotation.z = (part.rotation.z + SPIN_SPEED * dt) % (2 * Math.PI);
+  }
 }
