@@ -86,6 +86,10 @@ port: 8000, or whatever you choose with `--port`. To share it over the internet,
 put it behind something that provides HTTPS and supports WebSockets, such as
 Caddy or Tailscale Funnel. In that case, leave out `--host`.
 
-There are no passwords or limits, so anyone with the address can join. Don't
+It can also be in a folder of a site, like `/polarslop/`, if the proxy takes that
+off the address. That's how it runs in the slop bucket, where all the games share
+your name and room.
+
+There are no passwords, so anyone with the address can join. Don't
 share a server started with `deno task dev`: it has `--debug` on, which lets any
 player reset the game.

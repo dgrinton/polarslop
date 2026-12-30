@@ -16,6 +16,9 @@ import { type Room, Rooms } from "./rooms.ts";
 
 const TICKS_PER_SNAPSHOT = 2;
 const MAX_CATCH_UP_TICKS = 10;
+const MAX_CONNECTIONS = 300;
+/** How long a client has to join a room. */
+const JOIN_MS = 10_000;
 /** Skip snapshots for a client whose connection has backed up this far. */
 const MAX_BUFFERED_BYTES = 32_000;
 
@@ -35,10 +38,16 @@ const rooms = new Rooms(() => {
   return game;
 });
 const sockets = new Map<Player, WebSocket>();
+/** Including those that haven't joined a room. */
+let connections = 0;
 
 function connect(socket: WebSocket) {
   const send = (m: ServerMessage) => socket.send(encode(m));
   let joined: { room: Room; player: Player } | null = null;
+  connections++;
+  const tooLate = setTimeout(() => {
+    if (!joined) socket.close();
+  }, JOIN_MS);
   const report = (what: string, { room, player }: NonNullable<typeof joined>) =>
     console.log(
       `${room.name}: ${player.name} ${what} (${sockets.size} online)`,
@@ -65,6 +74,8 @@ function connect(socket: WebSocket) {
     else if (message.type === "join") join(message.room, message.name);
   };
   socket.onclose = () => {
+    connections--;
+    clearTimeout(tooLate);
     if (!joined) return;
     rooms.leave(joined.room, joined.player);
     sockets.delete(joined.player);
@@ -111,6 +122,9 @@ Deno.serve({
   if (pathname === "/ws") {
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected a WebSocket", { status: 426 });
+    }
+    if (connections >= MAX_CONNECTIONS) {
+      return new Response("Too many connections", { status: 503 });
     }
     const { socket, response } = Deno.upgradeWebSocket(req, {
       idleTimeout: 10,

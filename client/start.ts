@@ -1,16 +1,24 @@
 /** The start screen. */
 import { fillScreen } from "./touch.ts";
-import { MAX_NAME_LENGTH, MAX_ROOM_LENGTH } from "../shared/protocol.ts";
+import {
+  cleanRoom,
+  MAX_NAME_LENGTH,
+  MAX_ROOM_LENGTH,
+} from "../shared/protocol.ts";
 
 const screenEl = document.getElementById("start") as HTMLFormElement;
 const nameEl = document.getElementById("name") as HTMLInputElement;
 const roomEl = document.getElementById("room") as HTMLInputElement;
-const NAME_KEY = "polarslop.name";
+const backEl = document.getElementById("back") as HTMLAnchorElement;
+/** Shared with the other games in the slop bucket, which are on the same site. */
+const NAME_KEY = "bucket.name";
+const OLD_NAME_KEY = "polarslop.name";
 
 /** Browsers can refuse to store anything, which only costs some typing. */
 function remembered() {
   try {
-    return localStorage.getItem(NAME_KEY) ?? "";
+    return localStorage.getItem(NAME_KEY) ??
+      localStorage.getItem(OLD_NAME_KEY) ?? "";
   } catch {
     return "";
   }
@@ -33,8 +41,12 @@ export interface Choices {
 /** Put the room in the address, for sharing it and for reloading the page. */
 export function showRoom(room: string) {
   const url = new URL(location.href);
-  url.searchParams.set("room", room);
+  if (room) url.searchParams.set("room", room);
+  else url.searchParams.delete("room");
   history.replaceState(null, "", url);
+  backEl.search = url.searchParams.has("room")
+    ? `?room=${encodeURIComponent(room)}`
+    : "";
 }
 
 function hide() {
@@ -81,7 +93,16 @@ export function start(
   nameEl.value = remembered();
   nameEl.select();
   roomEl.maxLength = MAX_ROOM_LENGTH;
-  roomEl.value = new URLSearchParams(location.search).get("room") ?? "";
+  roomEl.value = cleanRoom(
+    new URLSearchParams(location.search).get("room") ?? "",
+  );
+  showRoom(roomEl.value);
+  roomEl.addEventListener("change", () => {
+    roomEl.value = cleanRoom(roomEl.value);
+    showRoom(roomEl.value);
+  });
+  // On its own, it's not in the bucket.
+  backEl.hidden = location.pathname === "/";
   screenEl.addEventListener("submit", (e) => {
     e.preventDefault();
     if (screenEl.hidden) return;
