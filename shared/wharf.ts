@@ -5,7 +5,6 @@
  */
 import type { Surface } from "./body.ts";
 import {
-  isOverRoad,
   isStanding,
   LANE_WIDTH,
   type Rect,
@@ -14,9 +13,9 @@ import {
   surfaceAt,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
+  WALL_BOXES,
   WALL_THICKNESS,
   WALL_THINGS,
-  WALLS,
 } from "./track.ts";
 
 /** A box, with its sides along x and z. */
@@ -171,27 +170,11 @@ export const BOATS: readonly Boat[] = [
   { x: 32, z: 169, length: 14, width: 5.2, isAcross: true, deck: -4 },
 ];
 
-/** What a wall takes up, just outside the road. */
-function wallSolid(wall: number): Solid {
-  const { x1, z1, x2, z2 } = WALLS[wall];
-  const { height, depth, overhang = 0 } = WALL_THINGS[wall];
-  const isAlongX = z1 === z2;
-  const [x, z] = [(x1 + x2) / 2, (z1 + z2) / 2];
-  const way = isOverRoad(x + (isAlongX ? 0 : 0.1), z + (isAlongX ? 0.1 : 0))
-    ? -1
-    : 1;
-  const [dx, dz] = isAlongX ? [0, way * depth] : [way * depth, 0];
-  const [ox, oz] = isAlongX ? [overhang, 0] : [0, overhang];
-  return {
-    x1: Math.min(x1, x2, x1 + dx) - ox,
-    z1: Math.min(z1, z2, z1 + dz) - oz,
-    x2: Math.max(x1, x2, x1 + dx) + ox,
-    z2: Math.max(z1, z2, z1 + dz) + oz,
-    top: height,
-    wall,
-  };
-}
-export const WALL_SOLIDS: readonly Solid[] = WALLS.map((_, i) => wallSolid(i));
+export const WALL_SOLIDS: readonly Solid[] = WALL_BOXES.map((box, wall) => ({
+  ...box,
+  top: WALL_THINGS[wall].height,
+  wall,
+}));
 
 /** Everything with a flat top. Where they overlap, the first one counts. */
 const SOLIDS: readonly Solid[] = [
@@ -208,7 +191,7 @@ const SOLIDS: readonly Solid[] = [
   SHIP_BRIDGE,
   SHIP,
 ];
-/** Walls aren't included: they're flat, so that cars can lean on them. */
+/** Not walls, which come and go: sim.ts looks after those. */
 const WITH_SIDES = SOLIDS.filter((s) => !s.isFloor && s.wall === undefined);
 
 const isThere = ({ wall }: Solid, walls: Standing) =>

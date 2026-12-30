@@ -26,7 +26,7 @@ import {
   LANDING,
   LANE_HALF_LENGTH,
   LANE_WIDTH,
-  nearestOnWall,
+  nearestOn,
   POST_OFFSET,
   RAMP_HEIGHT,
   RAMP_LENGTH,
@@ -48,7 +48,7 @@ function run(car: Car, input: Input, ticks: number) {
 
 function touchesWall(car: Car) {
   return WALLS.some((w) => {
-    const { x, z } = nearestOnWall(w, car.x, car.z);
+    const { x, z } = nearestOn(w, car.x, car.z);
     return Math.hypot(x - car.x, z - car.z) < CAR_RADIUS + 1e-4;
   });
 }
@@ -390,7 +390,7 @@ Deno.test("every edge of the road is either a wall or a straight", () => {
       ) {
         if (isOverRoad(x + nx * 0.01, z + nz * 0.01)) continue;
         const walled = WALLS.some((w) => {
-          const p = nearestOnWall(w, x, z);
+          const p = nearestOn(w, x, z);
           return Math.hypot(p.x - x, p.z - z) < 1e-6;
         });
         assertEquals(walled, Math.abs(z) >= STRAIGHT_HALF, `at ${x}, ${z}`);

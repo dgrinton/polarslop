@@ -172,14 +172,37 @@ export const POSTS: readonly Rect[] = ARCHES.flatMap(({ x, z }) =>
     z2: z + POST_WIDTH / 2,
   }))
 );
-const POST_SIDES: readonly Segment[] = POSTS.flatMap((
-  { x1, z1, x2, z2 },
-) => [
+const sidesOf = ({ x1, z1, x2, z2 }: Rect): Segment[] => [
   { x1, z1, x2, z2: z1 },
   { x1, z1: z2, x2, z2 },
   { x1, z1, x2: x1, z2 },
   { x1: x2, z1, x2, z2 },
-]);
+];
+const POST_SIDES: readonly Segment[] = POSTS.flatMap(sidesOf);
+
+/** What a wall takes up, just outside the road. */
+function wallBox({ x1, z1, x2, z2 }: Segment, wall: number): Rect {
+  const { depth, overhang = 0 } = WALL_THINGS[wall];
+  const isAlongX = z1 === z2;
+  const [x, z] = [(x1 + x2) / 2, (z1 + z2) / 2];
+  const way = isOverRoad(x + (isAlongX ? 0 : 0.1), z + (isAlongX ? 0.1 : 0))
+    ? -1
+    : 1;
+  const [dx, dz] = isAlongX ? [0, way * depth] : [way * depth, 0];
+  const [ox, oz] = isAlongX ? [overhang, 0] : [0, overhang];
+  return {
+    x1: Math.min(x1, x2, x1 + dx) - ox,
+    z1: Math.min(z1, z2, z1 + dz) - oz,
+    x2: Math.max(x1, x2, x1 + dx) + ox,
+    z2: Math.max(z1, z2, z1 + dz) + oz,
+  };
+}
+/**
+ * In the same order as WALLS. When the walls beside it are missing, cars and
+ * shots can reach every side of one.
+ */
+export const WALL_BOXES: readonly Rect[] = WALLS.map(wallBox);
+const WALL_SIDES = WALL_BOXES.map(sidesOf);
 
 /** Which of the WALLS are standing, as one bit for each. */
 export type Standing = number;
@@ -254,14 +277,12 @@ export function surfaceAt(x: number, z: number) {
   return { y, normal: x < 0 ? LEFT_RAMP : RIGHT_RAMP, side };
 }
 
-/** The nearest point of a wall. */
-export function nearestOnWall(wall: Segment, x: number, z: number) {
-  const dx = wall.x2 - wall.x1;
-  const dz = wall.z2 - wall.z1;
-  const along = ((x - wall.x1) * dx + (z - wall.z1) * dz) /
-    (dx * dx + dz * dz);
-  const t = Math.max(0, Math.min(1, along));
-  return { x: wall.x1 + dx * t, z: wall.z1 + dz * t };
+/** The nearest point of a box or a wall. */
+export function nearestOn({ x1, z1, x2, z2 }: Rect, x: number, z: number) {
+  return {
+    x: Math.max(Math.min(x1, x2), Math.min(Math.max(x1, x2), x)),
+    z: Math.max(Math.min(z1, z2), Math.min(Math.max(z1, z2), z)),
+  };
 }
 
 /**
@@ -278,9 +299,9 @@ export function wallAlong(
   y = 0,
 ) {
   let nearest = Infinity;
-  const standing = WALLS.filter((_, i) =>
+  const standing = WALL_SIDES.filter((_, i) =>
     isStanding(walls, i) && y < WALL_THINGS[i].height
-  );
+  ).flat();
   for (const w of [...standing, ...y < ARCH_HEIGHT ? POST_SIDES : []]) {
     const ex = w.x2 - w.x1;
     const ez = w.z2 - w.z1;

@@ -22,13 +22,13 @@ import {
   ARCH_HEIGHT,
   gridSlot,
   isStanding,
-  nearestOnWall,
+  nearestOn,
   POSTS,
   SEA_LEVEL,
   type Standing,
   STRAIGHT_HALF,
+  WALL_BOXES,
   WALL_THINGS,
-  WALLS,
 } from "./track.ts";
 import { floatingAt, groundAt, solidsNear, STEP, wayOff } from "./wharf.ts";
 
@@ -332,21 +332,16 @@ function drive(
 /** Cars bounce off walls and other solid things, but can fly over them. */
 function hitWalls(car: Car, walls: Standing) {
   if (hasFallen(car)) return;
-  for (const [i, wall] of WALLS.entries()) {
+  for (const [i, box] of WALL_BOXES.entries()) {
     if (isStanding(walls, i) && car.y < WALL_THINGS[i].height - STEP) {
-      bounceOff(car, nearestOnWall(wall, car.x, car.z));
+      bounceOff(car, nearestOn(box, car.x, car.z));
     }
   }
   const solid = [
     ...car.y < ARCH_HEIGHT ? POSTS : [],
     ...solidsNear(car.x, car.y, car.z, CAR_RADIUS),
   ];
-  for (const { x1, z1, x2, z2 } of solid) {
-    bounceOff(car, {
-      x: Math.max(x1, Math.min(x2, car.x)),
-      z: Math.max(z1, Math.min(z2, car.z)),
-    });
-  }
+  for (const box of solid) bounceOff(car, nearestOn(box, car.x, car.z));
 }
 
 /** Given the nearest point of something solid. */

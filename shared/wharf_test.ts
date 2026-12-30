@@ -1,6 +1,12 @@
 import { assert, assertEquals } from "@std/assert";
 import { type Car, IDLE, isOut, spawnCar, stepCar } from "./sim.ts";
-import { ALL_WALLS, isOverRoad, STRAIGHT_HALF, WALLS } from "./track.ts";
+import {
+  ALL_WALLS,
+  isOverRoad,
+  STRAIGHT_HALF,
+  wallAlong,
+  WALLS,
+} from "./track.ts";
 import {
   BARRIERS,
   BOATS,
@@ -83,4 +89,25 @@ Deno.test("there's only something to land on where a wall is standing", () => {
   assertEquals(groundAt(x, z, 0), null);
   assert(!isOut(run(at({ x, z, y: top + 1 }), 120)));
   assert(isOut(run(at({ x, z, y: top + 1 }), 120, 0)));
+});
+
+Deno.test("every side of a wall stops cars and shots, not just the front", () => {
+  const start = 4;
+  WALL_SOLIDS.forEach(({ x1, z1, x2, z2 }, i) => {
+    const [x, z] = [(x1 + x2) / 2, (z1 + z2) / 2];
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const away = (dx !== 0 ? x2 - x1 : z2 - z1) / 2 + start;
+      const from = { x: x - dx * away, z: z - dz * away };
+      // On its own, as only the front can be reached with others beside it.
+      const only = 1 << i;
+      const shot = wallAlong(only, from.x, from.z, dx * away, dz * away);
+      assert(Math.abs(shot * away - start) < 0.01, `wall ${i} let a shot in`);
+      const car = at({ ...from, vx: dx * 25, vz: dz * 25 });
+      for (let t = 0; t < 40; t++) {
+        stepCar(car, IDLE, false, 1, only);
+        const isInside = car.x > x1 && car.x < x2 && car.z > z1 && car.z < z2;
+        assert(!isInside, `wall ${i} let a car in`);
+      }
+    }
+  });
 });
