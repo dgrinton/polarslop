@@ -1,4 +1,5 @@
 /** The start screen. */
+import { fillScreen } from "./touch.ts";
 import { MAX_NAME_LENGTH, MAX_ROOM_LENGTH } from "../shared/protocol.ts";
 
 const screenEl = document.getElementById("start") as HTMLFormElement;
@@ -65,6 +66,7 @@ export function start(
   onWatch: () => void,
 ) {
   const watch = () => {
+    fillScreen();
     setDemo(true);
     hide();
     onWatch();
@@ -81,6 +83,7 @@ export function start(
     const name = nameEl.value.trim();
     remember(name);
     hide();
+    fillScreen();
     onPlay({ name, room: roomEl.value });
   });
   if (new URLSearchParams(location.search).has("demo")) watch();

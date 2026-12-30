@@ -192,6 +192,7 @@ export function updateLobby(
   const isOver = round?.phase === "over";
   if (!isOver) hasSlid = false;
   const hasResults = isFinished || isOver && !isOpen;
+  document.body.classList.toggle("menu-open", !!game && isOpen);
   lobbyEl.hidden = !game || !(isLobby || hasResults || isOpen);
   if (!game || lobbyEl.hidden) return;
 

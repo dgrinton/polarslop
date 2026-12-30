@@ -1,4 +1,5 @@
 import { readPads } from "./gamepad.ts";
+import { readThumbs } from "./touch.ts";
 
 const held = new Set<string>();
 const pressHandlers = new Map<string, () => void>();
@@ -12,7 +13,8 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => held.delete(e.code));
 addEventListener("pointerdown", (e) => {
-  if (e.button === 0) held.add("Click");
+  // On a touch screen, there's a button for it.
+  if (e.button === 0 && e.pointerType !== "touch") held.add("Click");
 });
 addEventListener("pointerup", () => held.delete("Click"));
 addEventListener("blur", () => held.clear());
@@ -34,7 +36,7 @@ export interface Controls {
 
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
 
-/** The keyboard, mouse and any game controllers together. */
+/** The keyboard, mouse, touch screen and any game controllers together. */
 export function readControls(): Controls {
   const down = (...codes: string[]) => Number(codes.some((c) => held.has(c)));
   const throttle = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
@@ -46,7 +48,14 @@ export function readControls(): Controls {
     handbrake: down("Space", "ShiftLeft", "ShiftRight") === 1,
     fire: down("KeyF", "Enter", "Click") === 1,
   };
-  for (const pad of readPads()) {
+  const pads = readPads();
+  const thumbs = pads.length === 0 ? readThumbs() : null;
+  if (thumbs) {
+    controls.throttle = clamp(controls.throttle + thumbs.throttle);
+    controls.right = clamp(controls.right + thumbs.right);
+    controls.fire ||= thumbs.fire;
+  }
+  for (const pad of pads) {
     controls.throttle = clamp(controls.throttle + pad.throttle);
     controls.right = clamp(controls.right + pad.right);
     controls.up = clamp(controls.up + pad.up);

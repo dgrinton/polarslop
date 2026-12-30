@@ -14,6 +14,7 @@ import {
 import { offScreen } from "./camera.ts";
 import { readPads } from "./gamepad.ts";
 import type { Prediction } from "./prediction.ts";
+import { isTouch } from "./touch.ts";
 import { cssColor, TEAM_NAMES, teamColor } from "./colors.ts";
 
 const WEAPON_LABELS: Record<Weapon, string> = {
@@ -30,6 +31,8 @@ const LEFT_BEHIND = "Too far behind!";
 const MISSILE = "Missile incoming!";
 const STRANDED =
   "Upside down! Hope that something hits you, or outlast the others";
+/** The car revs by itself, so that needs some explaining. */
+const BOOST_HINT = "Hold Brake, and let go at 2 for a boost";
 const WARNINGS = [LEFT_BEHIND, MISSILE];
 
 const el = (id: string) => document.getElementById(id)!;
@@ -43,6 +46,7 @@ const reloadEl = el("reload");
 const barsEl = el("bars");
 const hintEl = el("hint");
 const pointerEl = el("pointer");
+const fireEl = el("touch-fire");
 const padHelpEl = el("pad-help");
 const sandboxHelpEl = el("sandbox-help");
 
@@ -90,7 +94,9 @@ function aimingHint({ world }: Prediction, me: Racer) {
   if (me.launching > 0) return `Launching in ${Math.ceil(me.launching / 60)}…`;
   if (me.lock >= LOCK_TICKS) return "Locked on: fire!";
   if (me.lock > 0) return "Locking on…";
-  return "You're out. Hold the target over a car (mouse, driving keys or stick)";
+  return isTouch()
+    ? "You're out. Drag the target over a car, and hold it there"
+    : "You're out. Hold the target over a car (mouse, driving keys or stick)";
 }
 
 /** Who could win the game by winning this round. */
@@ -124,10 +130,12 @@ export function updateHud(
   barsEl.hidden = speedEl.hidden = !me || !isAlive(me);
   const aiming = game && me && !isAlive(me) && round?.phase === "playing" &&
     game.world.locked === 0;
+  document.body.classList.toggle("aiming", !!me && !isAlive(me));
+  fireEl.classList.toggle("empty", !!me && isAlive(me) && !me.weapon);
   const stranded = me && isAlive(me) && isStranded(me.car);
   const counting = game && round?.phase === "playing" && game.world.locked > 0;
   const hint = counting
-    ? matchPoint(game, teams, goal)
+    ? matchPoint(game, teams, goal) || (isTouch() && me ? BOOST_HINT : "")
     : aiming
     ? aimingHint(game, me)
     : stranded

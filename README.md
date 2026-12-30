@@ -13,9 +13,9 @@ install.
 deno task dev --bots=3
 ```
 
-Then open <http://localhost:8000>, enter a name and press Join. Add or remove bots
-in the lobby, then start the game. A round needs at least two cars, so without
-bots or friends you'll just be practising.
+Then open <http://localhost:8000>, enter a name and press Join. Add or remove
+bots in the lobby, then start the game. A round needs at least two cars, so
+without bots or friends you'll just be practising.
 
 The host can also split the room into teams, and everyone picks theirs in the
 lobby. The last team with a car left wins, but you can still hurt your own.
@@ -32,11 +32,14 @@ To see how it's done, press "Watch the bots", or open
 <http://localhost:8000/?demo>. They play by themselves in your browser, so it
 doesn't take up a room.
 
-|           | Keyboard          | Controller         |
-| --------- | ----------------- | ------------------ |
-| Drive     | WASD or arrows    | Stick and triggers |
-| Handbrake | Space or Shift    | A or LB            |
-| Fire      | F, Enter or click | X or RB            |
+|           | Keyboard          | Controller         | Phone          |
+| --------- | ----------------- | ------------------ | -------------- |
+| Drive     | WASD or arrows    | Stick and triggers | ◀, ▶ and Brake |
+| Handbrake | Space or Shift    | A or LB            |                |
+| Fire      | F, Enter or click | X or RB            | Fire           |
+
+On a phone, the car accelerates by itself. For a boost, hold Brake, and let go
+as the countdown shows 2.
 
 Press P to show the frame rate, what's being drawn, and how the connection is.
 

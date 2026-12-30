@@ -1,8 +1,8 @@
 /**
  * Targeting reticles of knocked-out players, drawn flat on the screen. Ours is
- * moved by the mouse, the driving keys or a controller's stick. It's sent as an offset from the
- * nearest car, so that others see it over the same car whatever their delay or
- * the shape of their window.
+ * moved by the mouse, a finger, the driving keys or a controller's stick. It's
+ * sent as an offset from the nearest car, so that others see it over the same
+ * car whatever their delay or the shape of their window.
  */
 import { hasMissile, LOCK_RADIUS, LOCK_TICKS } from "../shared/missiles.ts";
 import { type Aim, DT, type Input } from "../shared/sim.ts";
@@ -29,7 +29,31 @@ const position = { x: 0, y: 0 };
 
 const clamp = (v: number) => Math.max(-LIMIT, Math.min(LIMIT, v));
 
+/** A finger would hide what it points at, so dragging anywhere will do. */
+let finger: { id: number; x: number; y: number } | null = null;
+/** So that it reaches everywhere without lifting the finger. */
+const DRAG_SPEED = 1.6;
+
+addEventListener("pointerdown", (e) => {
+  // Not on a button.
+  if (e.pointerType !== "touch" || !(e.target instanceof HTMLCanvasElement)) {
+    return;
+  }
+  finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+});
 addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch") {
+    if (finger?.id !== e.pointerId) return;
+    const { x, y } = finger;
+    position.x = clamp(
+      position.x + (e.clientX - x) / innerWidth * 2 * DRAG_SPEED,
+    );
+    position.y = clamp(
+      position.y - (e.clientY - y) / innerHeight * 2 * DRAG_SPEED,
+    );
+    finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    return;
+  }
   position.x = clamp(e.clientX / innerWidth * 2 - 1);
   position.y = clamp(1 - e.clientY / innerHeight * 2);
 });

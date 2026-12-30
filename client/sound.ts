@@ -28,6 +28,8 @@ function unlock() {
   ctx.resume();
 }
 addEventListener("pointerdown", unlock);
+// Putting a finger down doesn't count, but lifting it does.
+addEventListener("pointerup", unlock);
 addEventListener("keydown", unlock);
 
 // Nothing gets updated in a hidden tab, so don't let the engines drone on.

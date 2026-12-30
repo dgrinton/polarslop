@@ -12,6 +12,7 @@
     }
     canvas {
       display: block;
+      touch-action: none;
     }
     .hud {
       position: fixed;
@@ -408,6 +409,177 @@
       outline: 3px solid #fff;
       outline-offset: 2px;
     }
+    .touch .keys-only,
+    .touch #debug,
+    .touch.menu-open #status,
+    body:not(.touch) #touch,
+    :is(.starting, .in-lobby, .demo) #touch,
+    .aiming :is(#touch-steer, #touch-brake) {
+      display: none;
+    }
+    #touch {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #touch > div {
+      position: fixed;
+      touch-action: none;
+    }
+    /* Bigger than it looks, for thumbs that stray. */
+    #touch-steer {
+      left: 0;
+      bottom: 0;
+      display: flex;
+      gap: 10px;
+      padding: 40px 40px 20px 20px;
+    }
+    #touch-steer div,
+    #touch-brake,
+    #touch-fire {
+      display: grid;
+      place-items: center;
+      border: 2px solid #fffa;
+      background: #0d356680;
+      color: #fff;
+      font: 700 16px/1 system-ui, sans-serif;
+      text-shadow: 0 1px 3px #000a;
+    }
+    #touch-steer div {
+      width: 88px;
+      height: 88px;
+      border-radius: 18px;
+    }
+    #touch-steer svg {
+      width: 48px;
+      fill: #fff;
+    }
+    #touch-fire {
+      right: 20px;
+      bottom: 20px;
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      background: #e23b3b99;
+      font-size: 20px;
+    }
+    #touch-brake {
+      right: 134px;
+      bottom: 20px;
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+    }
+    #touch-fire.empty {
+      opacity: 0.4;
+    }
+    #touch .held {
+      background: #d9f1fbcc;
+      color: #0d3566;
+      text-shadow: none;
+    }
+    #touch .held svg {
+      fill: #0d3566;
+    }
+    #turn-phone {
+      display: none;
+      position: fixed;
+      top: 40%;
+      width: 100%;
+      color: #fff;
+      pointer-events: none;
+      text-align: center;
+      font: 700 22px/1.3 system-ui, sans-serif;
+      text-shadow: 0 1px 4px #000a;
+    }
+    /* Thumbs go at the bottom, so everything else goes at the top. */
+    .touch :is(#open-lobby, #leave-demo) {
+      margin-top: 0;
+      padding: 9px 16px;
+    }
+    .touch:not(.starting, .in-lobby) #volume-row {
+      display: none;
+    }
+    .touch #bars {
+      top: 64px;
+      bottom: auto;
+      width: 150px;
+    }
+    .touch #weapon {
+      font-size: 14px;
+    }
+    .touch #speed {
+      top: 124px;
+      bottom: auto;
+      font-size: 20px;
+    }
+    .touch #sound-help:not([hidden]) {
+      display: block;
+      margin-top: 110px;
+    }
+    .touch #status {
+      font-size: 12px;
+    }
+    .touch #hint {
+      left: 180px;
+      right: 280px;
+      width: auto;
+      bottom: auto;
+      top: 16px;
+      font-size: 16px;
+    }
+    .touch #banner {
+      font-size: 40px;
+    }
+    .touch #banner.warning {
+      bottom: 130px;
+      font-size: 26px;
+    }
+    .touch #lobby #players .team-picker button {
+      width: 34px;
+      height: 34px;
+    }
+    @media (orientation: portrait) {
+      .touch:not(.starting, .in-lobby) #turn-phone {
+        display: block;
+      }
+      .touch #hint {
+        top: 210px;
+        left: 20px;
+        right: 20px;
+      }
+      #touch-brake {
+        right: 32px;
+        bottom: 134px;
+      }
+    }
+    /* Side by side, when there's no space below the title. */
+    @media (max-height: 600px) and (min-width: 520px) {
+      #start:not([hidden]) {
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: min(10px, 2vh) 24px;
+        width: min(584px, 100% - 40px);
+      }
+      #start h1 {
+        grid-row: 1 / span 4;
+        align-self: center;
+        margin: 0;
+      }
+    }
+    @media (max-width: 480px) {
+      #start h1 {
+        margin: 0;
+      }
+    }
+    @media (max-height: 420px) {
+      #start :is(input, button) {
+        padding: 7px 12px;
+      }
+      #lobby:not([hidden]) {
+        gap: 8px;
+        padding: 12px 18px;
+      }
+    }
     </style>
   </head>
   <body class="starting">
@@ -596,6 +768,7 @@
       <button>Join</button>
       <button id="watch" type="button">Watch the bots</button>
     </form>
+    <div id="turn-phone">Turn your phone sideways</div>
     <div id="lobby" hidden>
       <h2 id="lobby-title"></h2>
       <div id="scores" hidden></div>
@@ -615,18 +788,36 @@
     <label id="volume-row">Volume
       <input id="volume" type="range" min="0" max="100" value="100"></label>
     <div id="names"></div>
+    <div id="touch">
+      <div id="touch-steer">
+        <div id="touch-left">
+          <svg viewBox="-10 -10 20 20">
+            <path d="M4 -7 L-6 0 L4 7 Z" />
+          </svg>
+        </div>
+        <div id="touch-right">
+          <svg viewBox="-10 -10 20 20">
+            <path d="M-4 -7 L6 0 L-4 7 Z" />
+          </svg>
+        </div>
+      </div>
+      <div id="touch-brake">Brake</div>
+      <div id="touch-fire">Fire</div>
+    </div>
     <div id="reticles"></div>
     <div id="flash"></div>
     <div id="help" class="hud">
       <div class="playing-only">
-      WASD / arrows: drive<br>Space / Shift: handbrake<br>F / Enter / click: fire
-      <span id="pad-help" hidden><br>Controller: stick to steer, triggers to go and brake,<br>A / LB: handbrake, X / RB: fire</span>
-      <div><button id="open-lobby" type="button">Menu (Esc)</button></div>
+        <div
+          class="keys-only">WASD / arrows: drive<br>Space / Shift: handbrake<br>F / Enter / click: fire</div>
+        <span id="pad-help"
+          hidden><br>Controller: stick to steer, triggers to go and brake,<br>A / LB: handbrake, X / RB: fire</span>
+        <div><button id="open-lobby" type="button">Menu<span class="keys-only"> (Esc)</span></button></div>
       </div>
       <div
-        class="demo-only"><button id="leave-demo" type="button">Leave demo (Esc)</button></div>
-      <div>P: frame rate</div>
-      <span id="sound-help">Click for sound</span>
+        class="demo-only"><button id="leave-demo" type="button">Leave demo<span class="keys-only"> (Esc)</span></button></div>
+      <div class="keys-only">P: frame rate</div>
+      <span id="sound-help">Click or tap for sound</span>
       <div id="debug" hidden>
         <div id="sandbox-help">E: explosion</div>
         <button id="kill" type="button">Kill me (K)</button>
