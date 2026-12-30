@@ -1,5 +1,5 @@
 import { pointsFor } from "../shared/scoring.ts";
-import { isAlive } from "../shared/world.ts";
+import { COUNTDOWN_TICKS, isAlive } from "../shared/world.ts";
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Prediction } from "../client/prediction.ts";
 import {
@@ -14,6 +14,7 @@ import {
   IDLE,
   type Input,
   isOut,
+  spawnCar,
   TOP_SPEED,
 } from "../shared/sim.ts";
 import {
@@ -326,6 +327,21 @@ Deno.test("a bot drifts round the hairpin, without touching the walls", () => {
     assert(driven > 2 * LAP_LENGTH, `${driven} m`);
     assert(sideways > 10, `only slid at ${sideways} m/s`);
   }
+});
+
+Deno.test("a bot that was drifting sets off straight in the next round", () => {
+  const game = sandbox();
+  const bot = game.addBot()!;
+  const isDrifting = () =>
+    bot.input.handbrake && bot.input.steer === 1 &&
+    Math.hypot(bot.car.vx, bot.car.vz) > 20;
+  for (let i = 0; i < 60 * 60 && !isDrifting(); i++) game.tick();
+  assert(isDrifting());
+  bot.car = spawnCar();
+  bot.distance = progressAt(bot.car.x, bot.car.z);
+  game.world.locked = COUNTDOWN_TICKS;
+  while (game.world.locked > 0) game.tick();
+  assert(distanceDriven(game, bot, 60 * 30) > LAP_LENGTH / 2);
 });
 
 Deno.test("armed bots pick up and use every weapon", () => {

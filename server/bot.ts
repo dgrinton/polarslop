@@ -141,7 +141,12 @@ export class Bot {
       return this.#haunt(racer, world);
     }
     this.#aim = null;
-    if (world.locked > 0) return this.#start(world.locked);
+    if (world.locked > 0) {
+      // Whatever it was doing when the last round ended, that's over.
+      this.#drift = null;
+      this.#stuck = this.#reversing = 0;
+      return this.#start(world.locked);
+    }
     this.#startAt = null;
     if (racer.blind > BLIND_FADE_TICKS) return { ...IDLE };
     const { car } = racer;
