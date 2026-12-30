@@ -444,8 +444,9 @@ export function createCarView(id: number) {
         color,
         health: isAlive(racer) ? racer.health : 0,
         steer: input.steer,
-        // The handbrake locks them.
-        rolled: input.handbrake ? 0 : speed * dt,
+        // Sliding counts too, or they'd stop while the car slides sideways.
+        rolled: Math.hypot(car.vx, car.vz) * (speed < 0 ? -dt : dt),
+        handbrake: input.handbrake,
       }, dt);
       model.placeWheels();
       for (const panel of lost) {

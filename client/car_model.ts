@@ -230,6 +230,8 @@ export interface CarState {
   steer: number;
   /** How far it rolled since last time, in metres. */
   rolled: number;
+  /** Locks the rear wheels. The front ones still roll, as they still steer. */
+  handbrake: boolean;
 }
 
 const WRECK_COLOR = 0x2b2826;
@@ -294,24 +296,29 @@ export function createCarModel(id: number) {
   }
 
   let steer = 0;
-  let angle = 0;
+  let frontAngle = 0;
+  let rearAngle = 0;
   let wobble = 0;
   return {
     root,
     /** Returns the panels that just came off. */
-    update({ health, color, steer: turn, rolled }: CarState, dt: number) {
+    update(
+      { health, color, steer: turn, rolled, handbrake }: CarState,
+      dt: number,
+    ) {
       coat.set(health > 0 ? color : WRECK_COLOR, sootAt(health));
       steer += (turn - steer) * (1 - Math.exp(-STEER_SPEED * dt));
       const roll = Math.max(
         -MAX_ROLL,
         Math.min(MAX_ROLL, rolled / WHEEL_RADIUS),
       );
-      angle = (angle + roll) % (2 * Math.PI);
+      frontAngle = (frontAngle + roll) % (2 * Math.PI);
+      if (!handbrake) rearAngle = (rearAngle + roll) % (2 * Math.PI);
       const most = MAX_WOBBLE_RATE * dt;
       const turned = Math.max(-most, Math.min(most, rolled / WHEEL_RADIUS));
       wobble = (wobble + turned) % (2 * Math.PI);
       wheels.forEach(({ mount, spinner, side, isFront }, i) => {
-        spinner.rotation.x = angle;
+        spinner.rotation.x = isFront ? frontAngle : rearAngle;
         const bend = bendAt(health, id, i);
         // Not all in step, nor all to the same side.
         const phase = wobble + i * 2;
