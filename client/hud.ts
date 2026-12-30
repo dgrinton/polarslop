@@ -32,7 +32,7 @@ const MISSILE = "Missile incoming!";
 const STRANDED =
   "Upside down! Hope that something hits you, or outlast the others";
 /** The car revs by itself, so that needs some explaining. */
-const BOOST_HINT = "Hold Brake, and let go at 2 for a boost";
+const BOOST_HINT = "Hold Brake, and let go at GO for a boost";
 const WARNINGS = [LEFT_BEHIND, MISSILE];
 
 const el = (id: string) => document.getElementById(id)!;
@@ -83,7 +83,6 @@ function banner(game: Prediction, round: Round) {
   if (me && fromLeader(world, me) > MAX_IN_VIEW) {
     return LEFT_BEHIND;
   }
-  if (me && me.boost > 0) return "BOOST!";
   return performance.now() < goUntil ? "GO!" : "";
 }
 

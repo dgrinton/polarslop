@@ -23,7 +23,6 @@ import {
 } from "../shared/weapons.ts";
 import {
   BOOST_WINDOW_TICKS,
-  COUNT_TICKS,
   COUNTDOWN_TICKS,
   fromLeader,
   isAlive,
@@ -1168,18 +1167,24 @@ Deno.test("debug controls do nothing unless they're turned on", () => {
   assertEquals(a.input.throttle, 1);
 });
 
-/** Accelerate from some point of the countdown, and maybe let go. */
+/**
+ * Accelerate from some point of the countdown, or after it, and maybe let go.
+ * The other car is much too early.
+ */
 function start(pressAt: number, releaseAt = -Infinity) {
   const game = new Game({ pickups: false });
   const [a, b] = [game.join()!, game.join()!];
   game.tick();
   let boost = 0;
-  for (let i = 0; i < COUNTDOWN_TICKS + 90; i++) {
-    // What the next tick will bring the countdown to.
-    const locked = game.world.locked - 1;
+  // What the next tick will bring the countdown to. It's negative afterwards.
+  let locked = game.world.locked;
+  while (--locked > -90) {
     const on = locked <= pressAt && locked > releaseAt;
     press(game, a, { ...IDLE, throttle: Number(on) });
-    press(game, b, { ...IDLE, throttle: Number(locked <= 0) });
+    press(game, b, {
+      ...IDLE,
+      throttle: 1,
+    });
     game.tick();
     boost = Math.max(boost, a.boost);
   }
@@ -1187,17 +1192,16 @@ function start(pressAt: number, releaseAt = -Infinity) {
   return { boosted: boost > 0, ahead: a.car.vz - b.car.vz };
 }
 
-Deno.test("accelerating close to the 2 gives a boost, for a while", () => {
-  const two = 2 * COUNT_TICKS;
+Deno.test("accelerating close to GO gives a boost, for a while", () => {
   for (const off of [-BOOST_WINDOW_TICKS, 0, BOOST_WINDOW_TICKS]) {
-    const { boosted, ahead } = start(two + off);
+    const { boosted, ahead } = start(off);
     assert(boosted && ahead > 1, `${off} ticks off`);
   }
-  for (const off of [-BOOST_WINDOW_TICKS - 1, BOOST_WINDOW_TICKS + 1, 99]) {
-    const { boosted, ahead } = start(two + off);
-    assert(!boosted && Math.abs(ahead) < 0.1, `${off} ticks off`);
+  for (const off of [-BOOST_WINDOW_TICKS - 1, BOOST_WINDOW_TICKS + 1, 60, 99]) {
+    const { boosted, ahead } = start(off);
+    assert(!boosted && ahead < 0.1, `${off} ticks off`);
   }
-  assert(!start(two, 10).boosted, "let go before the start");
+  assert(!start(8, 3).boosted, "let go before the start");
 });
 
 Deno.test("knocked-out bots don't aim at their own team", () => {
