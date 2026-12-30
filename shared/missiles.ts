@@ -88,6 +88,9 @@ const FUSE_TICKS = 15 * 60;
 export const hasMissile = (world: World, { id }: Racer) =>
   world.missiles.some((m) => m.owner === id);
 
+const isInReach = (world: World, target: Racer) =>
+  isAlive(target) && fromLeader(world, target) <= MAX_IN_VIEW + LOCK_LEEWAY;
+
 /** Let everyone who's out aim, and fire once locked on. */
 export function stepTargeting(world: World) {
   for (const r of world.racers) {
@@ -101,10 +104,7 @@ function aim(world: World, r: Racer) {
   const target = !isAlive(r) && world.locked === 0 && aim &&
       !hasMissile(world, r) &&
       Math.hypot(aim.right, aim.up) < LOCK_RADIUS
-    ? world.racers.find((t) =>
-      t.id === aim.car && isAlive(t) &&
-      fromLeader(world, t) <= MAX_IN_VIEW + LOCK_LEEWAY
-    )
+    ? world.racers.find((t) => t.id === aim.car && isInReach(world, t))
     : undefined;
   if (!target) {
     r.target = null;
@@ -119,10 +119,12 @@ function aim(world: World, r: Racer) {
 
 /**
  * Count down to the launch, then hold it until the target is on a straight.
- * It's off if the target's knocked out.
+ * It's off if the target's knocked out, or leaves the screen.
  */
 function prepareLaunch(world: World, r: Racer) {
-  const target = world.racers.find((t) => t.id === r.target && isAlive(t));
+  const target = world.racers.find((t) =>
+    t.id === r.target && isInReach(world, t)
+  );
   if (target) {
     if (r.launching > 1) r.launching--;
     if (r.launching > 1 || !isOnStraight(target)) return;

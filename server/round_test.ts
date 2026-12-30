@@ -1153,6 +1153,8 @@ Deno.test("missiles start well away from every car, and still arrive", () => {
       const { game, players: [a, b] } = startedRound();
       place(a, from);
       place(b, (from - gap + LAP_LENGTH) % LAP_LENGTH);
+      // Behind, even across the start of the lap: the target's in the lead.
+      b.distance = from - gap;
       game.receive(a, { type: "missile" });
       game.tick();
       const [m] = game.world.missiles;
@@ -1381,6 +1383,29 @@ Deno.test("nobody can lock on to a car that's far off the screen", () => {
     }
     assertEquals(ghost.target, locks ? target.id : null, `${gap} m`);
     assertEquals(ghost.lock > 0, locks);
+  }
+});
+
+Deno.test("a launch is called off if the target leaves the screen", () => {
+  for (const gap of [0, MAX_IN_VIEW + LOCK_LEEWAY + 5]) {
+    const { game, ghost, target, other, aim } = haunted(90, 3);
+    const hold = (gap: number) => {
+      place(other, 90 + gap);
+      place(target, 90);
+      game.tick();
+    };
+    for (let i = 0; i < LOCK_TICKS + 5 && ghost.launching === 0; i++) {
+      aim(0, fire);
+      hold(0);
+    }
+    assert(ghost.launching > 0);
+    let launched = false;
+    for (let i = 0; i < 120; i++) {
+      aim(0);
+      hold(gap);
+      launched ||= game.world.missiles.length > 0;
+    }
+    assertEquals(launched, gap === 0, `${gap} m`);
   }
 });
 
