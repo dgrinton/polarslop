@@ -35,6 +35,7 @@ import { updateSparks } from "./sparks.ts";
 import { resetCamera, showAround, updateCamera } from "./camera.ts";
 import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readControls } from "./input.ts";
+import { updateHelicopter } from "./helicopter.ts";
 import { updateLights } from "./lights.ts";
 import { enableLobby, updateLobby } from "./lobby.ts";
 import { flip, setMirrored } from "./mirror.ts";
@@ -59,6 +60,7 @@ import { updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
 import { updateTrails } from "./trails.ts";
 import { warmUp } from "./warm_up.ts";
+import { updateWrecks } from "./wrecks.ts";
 
 let game: Prediction | null = null;
 let round: Round | null = null;
@@ -245,7 +247,10 @@ function frame(now: number) {
   updateTrails(game, alpha, dt);
   updateParticles(dt);
   updateLobby(game, round, room, host, teams, goal, rounds);
-  if (!started || round?.phase === "lobby") {
+  const isInMenus = !started || round?.phase === "lobby";
+  updateWrecks(isInMenus, dt);
+  const helicopter = updateHelicopter(isInMenus, now / 1000);
+  if (isInMenus) {
     resetCamera();
     showAround(now / 1000);
     game?.teleported.clear();
@@ -259,7 +264,7 @@ function frame(now: number) {
   updateSpeedLines(game, dt);
   updateNames(game, alpha, dt);
   updateBadges(game, alpha);
-  updateSound(game, effects, alpha);
+  updateSound(game, effects, alpha, helicopter);
   updateHud(game, round, alpha, teams, goal, rounds);
   render();
   countFrame(now, began, game);

@@ -82,11 +82,22 @@ export const updateSlicks = objectPerItem<Slick>(
 /** Scorch marks last this long, and the oldest go first if there are too many. */
 const SCORCH_SECONDS = 45;
 const MOST_SCORCHES = 30;
+/** Besides those that stay: see leaveScorches. */
+const MOST_LEFT = 20;
 const SCORCH_RADIUS = 3.4;
 
-let scorches: { x: number; z: number; turn: number; age: number }[] = [];
+interface Scorch {
+  x: number;
+  z: number;
+  turn: number;
+  age: number;
+  /** Compared to the usual. */
+  size: number;
+}
+let scorches: Scorch[] = [];
+let left: Scorch[] = [];
 const ages = new THREE.InstancedBufferAttribute(
-  new Float32Array(MOST_SCORCHES),
+  new Float32Array(MOST_SCORCHES + MOST_LEFT),
   1,
 );
 const scorchMesh = new THREE.InstancedMesh(
@@ -129,7 +140,7 @@ const scorchMesh = new THREE.InstancedMesh(
         #include <colorspace_fragment>
       }`,
   }),
-  MOST_SCORCHES,
+  MOST_SCORCHES + MOST_LEFT,
 );
 scorchMesh.frustumCulled = false;
 scorchMesh.count = 0;
@@ -140,8 +151,13 @@ scene.add(scorchMesh);
 
 export function scorch(x: number, z: number) {
   if (!isOverRoad(x, z)) return;
-  scorches.push({ x, z, turn: Math.random() * 2 * Math.PI, age: 0 });
+  scorches.push({ x, z, turn: Math.random() * 2 * Math.PI, age: 0, size: 1 });
   scorches = scorches.slice(-MOST_SCORCHES);
+}
+
+/** Have these, and no others, stay for as long as they're wanted. */
+export function leaveScorches(marks: Omit<Scorch, "age">[]) {
+  left = marks.slice(0, MOST_LEFT).map((m) => ({ ...m, age: 0.2 }));
 }
 
 const mark = new THREE.Object3D();
@@ -149,11 +165,12 @@ const mark = new THREE.Object3D();
 export function updateScorches(dt: number) {
   for (const s of scorches) s.age += dt / SCORCH_SECONDS;
   scorches = scorches.filter((s) => s.age < 1);
-  scorchMesh.count = scorches.length;
-  scorches.forEach((s, i) => {
+  const all = [...left, ...scorches];
+  scorchMesh.count = all.length;
+  all.forEach((s, i) => {
     mark.position.set(s.x, 0.025, s.z);
     mark.rotation.y = s.turn;
-    mark.scale.setScalar(SCORCH_RADIUS);
+    mark.scale.setScalar(SCORCH_RADIUS * s.size);
     mark.updateMatrix();
     scorchMesh.setMatrixAt(i, mark.matrix);
     ages.setX(i, s.age);

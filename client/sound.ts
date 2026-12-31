@@ -9,7 +9,7 @@ import {
 import { isLaunched, planFlight } from "../shared/quadcopter.ts";
 import { CHARGE_TICKS, isFlaming } from "../shared/weapons.ts";
 import { COUNT_TICKS, type Effect, isAlive } from "../shared/world.ts";
-import { heardFrom } from "./camera.ts";
+import { heardFrom, heardInMenus } from "./camera.ts";
 import { Gearbox } from "./engine.ts";
 import type { Point } from "./framing.ts";
 import type { Prediction } from "./prediction.ts";
@@ -29,6 +29,12 @@ const WIND_VOLUME = 0.6;
 const CRASH_VOLUME = 0.8;
 const GRIND_VOLUME = 0.7;
 const SKID_VOLUME = 0.45;
+const HELICOPTER_VOLUME = 0.8;
+/** In metres per second. */
+const SPEED_OF_SOUND = 340;
+/** The real thing is hard to notice at the speed of a helicopter. */
+const DOPPLER = 3;
+const LONELY_VOLUME = 1.4;
 /** How quickly the wind picks up and dies down. */
 const WIND_SPEED = 3;
 let ctx: AudioContext | null = null;
@@ -118,12 +124,17 @@ let count = 0;
 let blind = 0;
 /** How strong it is, from 0 to 1. */
 let wind = 0;
+/** How far away the helicopter was last time, and how high it sounds. */
+let wasAway: number | null = null;
+let pitch = 1;
 let rubs = new Rubs();
 
 export function updateSound(
   current: Prediction | null,
   effects: Effect[],
   alpha: number,
+  /** Only there behind the menus. */
+  helicopter: Point | null,
 ) {
   // What's already there when we join makes no sound.
   const joined = current !== game && !!current?.racers.length;
@@ -146,6 +157,22 @@ export function updateSound(
       playVoices(game, playing, active, alpha, dt);
       playEngines(game, playing, alpha, dt);
     }
+  }
+  if (playing && helicopter) {
+    const { pan, volume, distance } = heardInMenus(helicopter);
+    // Higher as it comes closer, and lower as it leaves.
+    if (wasAway !== null && dt > 0) {
+      const leaving = (distance - wasAway) / dt;
+      pitch = 1 / (1 + DOPPLER * leaving / SPEED_OF_SOUND);
+    }
+    wasAway = distance;
+    const place = { pan, volume: volume * HELICOPTER_VOLUME };
+    sustain(active, "helicopter", () => playing.helicopter(), place, pitch);
+    const around = { pan: 0, volume: LONELY_VOLUME };
+    sustain(active, "lonely", () => playing.lonelyWind(), around);
+  } else {
+    wasAway = null;
+    pitch = 1;
   }
   for (const [id, { voice }] of machines) {
     if (playing && game?.racers.some((r) => r.id === id && isAlive(r))) {
@@ -238,6 +265,19 @@ function playEngines(
   }
 }
 
+/** Start a continuous sound, or carry on with it. */
+function sustain(
+  active: Set<string>,
+  key: string,
+  create: () => Voice,
+  place: Place,
+  effort?: number,
+) {
+  active.add(key);
+  if (!voices.has(key)) voices.set(key, create());
+  voices.get(key)!.update(place, effort);
+}
+
 function playVoices(
   game: Prediction,
   synth: Synth,
@@ -245,42 +285,41 @@ function playVoices(
   alpha: number,
   dt: number,
 ) {
-  const sustain = (
+  const play = (
     key: string,
     create: () => Voice,
     { pan, volume }: Place,
     loudness: number,
     effort?: number,
   ) => {
-    active.add(key);
-    if (!voices.has(key)) voices.set(key, create());
-    voices.get(key)!.update({ pan, volume: volume * loudness }, effort);
+    const heard = { pan, volume: volume * loudness };
+    sustain(active, key, create, heard, effort);
   };
 
   for (const r of game.racers) {
     if (!isAlive(r)) continue;
     const place = heardFrom(game.pose(r.id, alpha));
     if (isFlaming(game.world, r)) {
-      sustain(`flame${r.id}`, () => synth.flame(), place, FLAME_VOLUME);
+      play(`flame${r.id}`, () => synth.flame(), place, FLAME_VOLUME);
     }
     if (r.charge > 0) {
       const left = (CHARGE_TICKS - r.charge) * DT;
-      sustain(`charge${r.id}`, () => synth.charge(left), place, CHARGE_VOLUME);
+      play(`charge${r.id}`, () => synth.charge(left), place, CHARGE_VOLUME);
     }
     if (r.weapon === "quadcopter") {
       const effort = isLaunched(r) ? 2 : planFlight(game.world, r) ? 1 : 0;
       const make = () => synth.rotors();
-      sustain(`rotors${r.id}`, make, place, ROTOR_VOLUME, effort);
+      play(`rotors${r.id}`, make, place, ROTOR_VOLUME, effort);
     }
     if (r.boost > 0) {
-      sustain(`boost${r.id}`, () => synth.boost(), place, BOOST_VOLUME);
+      play(`boost${r.id}`, () => synth.boost(), place, BOOST_VOLUME);
     }
   }
   for (const { id, car } of game.racers) {
     const skid = skidOf(car);
     if (skid === 0) continue;
     const place = heardFrom(game.pose(id, alpha));
-    sustain(`skid${id}`, () => synth.skid(), place, skid * SKID_VOLUME);
+    play(`skid${id}`, () => synth.skid(), place, skid * SKID_VOLUME);
   }
   const { crashes, grinds } = rubs.update(game.racers, game.world.walls, dt);
   for (const { kind, at, force } of crashes) {
@@ -289,14 +328,14 @@ function playVoices(
   }
   for (const { key, kind, at, strength } of grinds) {
     const loudness = Math.sqrt(strength) * GRIND_VOLUME;
-    sustain(`grind ${key}`, () => synth.grind(kind), heardFrom(at), loudness);
+    play(`grind ${key}`, () => synth.grind(kind), heardFrom(at), loudness);
   }
   if (wind > 0.01) {
     const around = { pan: 0, volume: wind };
-    sustain("wind", () => synth.wind(), around, WIND_VOLUME);
+    play("wind", () => synth.wind(), around, WIND_VOLUME);
   }
   for (const m of game.inFlight(game.world.missiles, alpha)) {
-    sustain(
+    play(
       `missile${m.id}`,
       () => synth.missile(),
       heardFrom(m),

@@ -241,6 +241,16 @@ export const smoke = new Cloud({
   sizes: [0.25, 1.15],
 });
 
+/** Smoke that rises high above wrecks. */
+export const plume = new Cloud({
+  material: softMaterial(0.6, false),
+  isSoft: true,
+  most: 300,
+  seconds: 5,
+  rise: 1.9,
+  sizes: [0.5, 2.6],
+});
+
 export const fire = new Cloud({
   material: softMaterial(0.95, true),
   isSoft: true,
@@ -319,6 +329,7 @@ export function updateParticles(dt: number) {
   fire.update(dt);
   jet.update(dt);
   gust.update(dt);
+  plume.update(dt);
 }
 
 /** A random amount either side of zero. */

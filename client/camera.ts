@@ -2,6 +2,8 @@
  * The camera everyone shares: behind the group, turning with the track, and
  * just far enough back to fit the cars. It doesn't wait for stragglers, though.
  */
+// @ts-types="@types/three"
+import * as THREE from "three";
 import type { Car } from "../shared/sim.ts";
 import { centreline } from "../shared/track.ts";
 import { isAlive, leaderOf, MAX_IN_VIEW } from "../shared/world.ts";
@@ -204,16 +206,31 @@ const FULL_VOLUME_DISTANCE = 18;
 /** Pans a little wider than the true angle, for effect. */
 const PAN_WIDTH = 1.4;
 
-/** How something sounds from the camera. It may be behind us. */
+/** How something sounds this far away, and this far to the right. */
+function placeOf(distance: number, right: number): Place {
+  const pan = PAN_WIDTH * flip(right) / Math.max(1, distance);
+  return {
+    pan: Math.max(-1, Math.min(1, pan)),
+    volume: Math.min(1, FULL_VOLUME_DISTANCE / distance),
+  };
+}
+
+/** How something sounds during a game. It may be behind us. */
 export function heardFrom(point: Point): Place {
   if (heading === null || !position) return { pan: 0, volume: 0 };
   const dx = point.x - position.x;
   const dz = point.z - position.z;
   const distance = Math.hypot(dx, point.y - position.y, dz);
-  const right = flip(dz * Math.sin(heading) - dx * Math.cos(heading));
-  const pan = PAN_WIDTH * right / Math.max(1, distance);
-  return {
-    pan: Math.max(-1, Math.min(1, pan)),
-    volume: Math.min(1, FULL_VOLUME_DISTANCE / distance),
-  };
+  return placeOf(
+    distance,
+    dz * Math.sin(heading) - dx * Math.cos(heading),
+  );
+}
+
+/** The same behind the menus, where the camera isn't following any cars. */
+export function heardInMenus({ x, y, z }: Point) {
+  const away = new THREE.Vector3(x, y, z).sub(camera.position);
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+  const distance = away.length();
+  return { ...placeOf(distance, away.dot(right)), distance };
 }

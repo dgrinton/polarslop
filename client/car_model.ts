@@ -245,11 +245,13 @@ const createBodies = () => ({
 const bodies = new Map<number, ReturnType<typeof createBodies>>();
 
 const WHEELS_EACH = 4;
+/** Ids after those of players are for cars that are only scenery. */
+export const SPARE_CARS = 6;
 /** The wheels of all the cars, which are quicker to draw together. */
 export const wheelMesh = new THREE.InstancedMesh(
   WHEEL,
   trimMaterial,
-  MAX_PLAYERS * WHEELS_EACH,
+  (MAX_PLAYERS + SPARE_CARS) * WHEELS_EACH,
 );
 wheelMesh.castShadow = wheelMesh.receiveShadow = true;
 // Its bounds would only be worked out once, but cars go anywhere.

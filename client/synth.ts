@@ -18,7 +18,10 @@ export interface EngineVoice {
 
 /** A continuous sound. Call update for as long as it lasts. */
 export interface Voice {
-  /** effort is 0, 1, or 2 for a quadcopter that throws its car upwards. */
+  /**
+   * effort is 0, 1, or 2 for a quadcopter that throws its car upwards. For a
+   * helicopter, it's how high it sounds, compared to standing still.
+   */
   update(place: Place, effort?: number): void;
   stop(): void;
 }
@@ -33,6 +36,11 @@ const ROTOR_LEVEL: [number, number] = [0.22, 2.4];
 const SPOOL = 0.09;
 /** Once working, they keep that up for at least this many seconds. */
 const ROTOR_BURST = 0.35;
+/** How many blades of a helicopter pass each second. */
+const CHOPS = 14.6;
+/** Of its thuds and its engine, in hertz. */
+const THUD_TONE = 300;
+const TURBINE = 1240;
 const NOISE_SECONDS = 3;
 const MASTER_VOLUME = 0.8;
 /** Sums louder than this are cut off. */
@@ -677,6 +685,106 @@ export class Synth {
       },
       stop: () => voice.stop(),
     };
+  }
+
+  /** A helicopter: blades that chop the air. Far away, only the thuds carry. */
+  helicopter(): Voice {
+    const ctx = this.#ctx;
+    /** A short pulse for each blade that passes. */
+    const pulses = (sharpness: number) => {
+      const source = ctx.createOscillator();
+      const real = new Float32Array(sharpness + 1).fill(1);
+      real[0] = 0;
+      source.setPeriodicWave(
+        ctx.createPeriodicWave(real, new Float32Array(sharpness + 1)),
+      );
+      source.frequency.value = CHOPS;
+      return source;
+    };
+    const mix = ctx.createGain();
+    const thuds = pulses(14);
+    const deep = this.#filter("lowpass", THUD_TONE, 0.8);
+    const thudding = ctx.createGain();
+    thudding.gain.value = 1.3;
+    thuds.connect(deep).connect(thudding).connect(mix);
+    // Air, louder with each blade.
+    const chops = pulses(5);
+    const chopping = ctx.createGain();
+    chopping.gain.value = 0.55;
+    const air = this.#noiseSource(true);
+    const swish = this.#filter("lowpass", 700, 0.7);
+    const gate = ctx.createGain();
+    gate.gain.value = 0.3;
+    chops.connect(chopping).connect(gate.gain);
+    air.connect(swish).connect(gate).connect(mix);
+    const turbine = ctx.createOscillator();
+    turbine.type = "triangle";
+    turbine.frequency.value = TURBINE;
+    const whine = ctx.createGain();
+    whine.gain.value = 0;
+    turbine.connect(whine).connect(mix);
+    const voice = this.#voice([thuds, chops, air, turbine], mix);
+    return {
+      update: (place, pitch = 1) => {
+        const now = ctx.currentTime;
+        for (
+          const [param, usual] of [
+            [thuds.frequency, CHOPS],
+            [chops.frequency, CHOPS],
+            [deep.frequency, THUD_TONE],
+            [turbine.frequency, TURBINE],
+            [air.playbackRate, 1],
+          ] as const
+        ) param.setTargetAtTime(usual * pitch, now, 0.1);
+        const near = Math.min(1, place.volume);
+        swish.frequency.setTargetAtTime(350 + 2600 * near, now, 0.2);
+        whine.gain.setTargetAtTime(0.09 * near, now, 0.2);
+        voice.update(place);
+      },
+      stop: () => voice.stop(),
+    };
+  }
+
+  /** A cold wind over empty ice: a low moan, and a howl that comes and goes. */
+  lonelyWind(): Voice {
+    const ctx = this.#ctx;
+    const now = ctx.currentTime;
+    const mix = ctx.createGain();
+    mix.gain.setValueAtTime(0, now);
+    mix.gain.linearRampToValueAtTime(1, now + 3);
+    const air = this.#noiseSource(true);
+    const sources: AudioScheduledSourceNode[] = [air];
+    /** Slowly up and down. These never line up, so it doesn't repeat. */
+    const drift = (target: AudioParam, seconds: number, depth: number) => {
+      const wave = ctx.createOscillator();
+      wave.frequency.value = 1 / seconds;
+      const amount = ctx.createGain();
+      amount.gain.value = depth;
+      wave.connect(amount).connect(target);
+      sources.push(wave);
+    };
+    const low = this.#filter("lowpass", 230, 0.6);
+    const rumble = ctx.createGain();
+    rumble.gain.value = 0.5;
+    drift(rumble.gain, 13, 0.25);
+    air.connect(low).connect(rumble).connect(mix);
+    for (
+      const [note, level, slow, slower] of [
+        [330, 1.5, 9.7, 23],
+        [520, 1.1, 7.3, 17],
+        [910, 0.5, 5.9, 29],
+      ]
+    ) {
+      // Narrow enough to whistle.
+      const howl = this.#filter("bandpass", note, 11);
+      drift(howl.frequency, slow, note * 0.13);
+      drift(howl.frequency, slower, note * 0.16);
+      const swell = ctx.createGain();
+      swell.gain.value = level * 0.55;
+      drift(swell.gain, slow * 1.37, level * 0.45);
+      air.connect(howl).connect(swell).connect(mix);
+    }
+    return this.#voice(sources, mix);
   }
 
   /** Bodywork that scrapes along something, higher as it gets louder. */
