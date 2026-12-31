@@ -49,7 +49,7 @@ export const MAX_IN_VIEW = 35;
 /** Off screen, they have until this far away to recover before they're out. */
 export const MAX_BEHIND = 75;
 /** Extra engine power for a car that far away; less when closer. */
-const CATCH_UP_BOOST = 0.1;
+export const CATCH_UP_BOOST = 0.5;
 /** Nobody covers this much of a lap in one tick without cutting across. */
 const SHORTCUT = 10;
 

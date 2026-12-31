@@ -49,6 +49,7 @@ import {
   BOOST_THRUST,
   BOOST_TICKS,
   BOOST_WINDOW_TICKS,
+  CATCH_UP_BOOST,
   COUNTDOWN_TICKS,
   fromLeader,
   isAlive,
@@ -952,7 +953,8 @@ Deno.test("cars behind get a little more power, the leader none", () => {
   const alone = speedAfter(0);
   const far = speedAfter(MAX_BEHIND - 2);
   assert(speedAfter(30) > alone);
-  assert(far > alone * 1.05 && far < alone * 1.15, `${far / alone}`);
+  const gained = (far / alone - 1) / CATCH_UP_BOOST;
+  assert(gained > 0.5 && gained < 1.5, `${gained}`);
 });
 
 Deno.test("nobody is left behind while driving alone", () => {
