@@ -22,7 +22,8 @@ import { onPress } from "./input.ts";
 import { isMirrored } from "./mirror.ts";
 import type { Prediction } from "./prediction.ts";
 import { rememberSettings } from "./settings.ts";
-import { cssColor, TEAM_NAMES, teamColor } from "./colors.ts";
+import { cssColor, isColorblind, TEAM_NAMES, teamColor } from "./colors.ts";
+import { chooseColorblind, playerDot, teamBadge } from "./colorblind.ts";
 
 const el = (id: string) => document.getElementById(id)!;
 const lobbyEl = el("lobby");
@@ -40,6 +41,7 @@ const damageEl = el("damage") as HTMLInputElement;
 const knockbackEl = el("knockback") as HTMLInputElement;
 const sizeEl = el("size") as HTMLInputElement;
 const mirrorEl = el("mirror") as HTMLInputElement;
+const colorblindEl = el("colorblind") as HTMLInputElement;
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
 
@@ -136,6 +138,14 @@ mirrorEl.addEventListener("change", () => {
   shown = ""; // put it back if that's not allowed
 });
 
+colorblindEl.checked = isColorblind();
+colorblindEl.addEventListener("change", () => {
+  // Only for us, so the server needn't know.
+  chooseColorblind(colorblindEl.checked);
+  shown = "";
+  letGo();
+});
+
 const countButtons = TEAM_COUNTS.map((count) => {
   const button = document.createElement("button");
   button.type = "button";
@@ -153,6 +163,7 @@ function teamPicker(id: number, name: string, current: number, count: number) {
     const button = document.createElement("button");
     button.type = "button";
     button.style.background = teamColor(team);
+    button.append(...teamBadge(team, "#0d3566"));
     button.title = TEAM_NAMES[team];
     button.ariaLabel = `${name}: ${TEAM_NAMES[team]}`;
     button.ariaPressed = String(team === current);
@@ -179,6 +190,8 @@ const settingsText = (goal: number, suddenDeath: number, rules: Rules) =>
 
 interface Score {
   name: string;
+  /** Null if everyone's on their own. */
+  team: number | null;
   color: string;
   points: number;
   /** The part of those from the last round. */
@@ -214,12 +227,13 @@ function slide(fill: HTMLElement, from: number, to: number, end: number) {
 function scoreBars(scores: Score[], goal: number, slides: boolean) {
   const end = Math.max(goal, 1, ...scores.map((s) => Math.abs(s.points)));
   const rows = [...scores].sort((a, b) => b.points - a.points).map(
-    ({ name, color, points, gained, isClose }) => {
+    ({ name, team, color, points, gained, isClose }) => {
       const row = document.createElement("div");
       const label = document.createElement("div");
       label.className = "score-label";
       const nameEl = document.createElement("span");
       nameEl.textContent = name;
+      if (team !== null) nameEl.prepend(...teamBadge(team));
       label.append(nameEl, countPoints(points));
       const bar = document.createElement("div");
       bar.className = "score-bar";
@@ -327,6 +341,7 @@ export function updateLobby(
     const scores = teamCount > 0
       ? teams.map((points, team) => ({
         name: TEAM_NAMES[team],
+        team,
         color: teamColor(team),
         points,
         gained: players.filter((p) => p.team === team)
@@ -335,6 +350,7 @@ export function updateLobby(
       }))
       : players.map(({ id, name, points, gained }) => ({
         name: id === game.id ? `${name} (you)` : name,
+        team: null,
         color: cssColor(id),
         points,
         gained,
@@ -345,13 +361,11 @@ export function updateLobby(
   }
   listEl.replaceChildren(...players.map(({ id, name, isBot, team, points }) => {
     const row = document.createElement("li");
-    const dot = document.createElement("i");
-    dot.style.background = cssColor(id);
     const label = document.createElement("span");
     const notes = [id === game.id && "you", id === host && "host"]
       .filter(Boolean).join(", ");
     label.textContent = notes ? `${name} (${notes})` : name;
-    row.append(dot, label);
+    row.append(playerDot({ id, team }), label);
     if (isLobby && team !== null && (id === game.id || isBot && isHost)) {
       row.append(teamPicker(id, name, team, teamCount));
     }
@@ -383,6 +397,7 @@ export function updateLobby(
   el("teams-row").hidden = !isHost || !isLobby;
   el("mirror-row").hidden = !isHost || !isLobby;
   mirrorEl.checked = isMirrored();
+  el("colorblind-row").hidden = hasResults;
   countButtons.forEach((button, i) => {
     button.ariaPressed = String(TEAM_COUNTS[i] === teamCount);
   });

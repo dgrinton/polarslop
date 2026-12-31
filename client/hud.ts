@@ -21,6 +21,7 @@ import { readPads } from "./gamepad.ts";
 import type { Prediction } from "./prediction.ts";
 import { isTouch } from "./touch.ts";
 import { cssColor, TEAM_NAMES, teamColor } from "./colors.ts";
+import { playerDot, teamBadge } from "./colorblind.ts";
 
 const WEAPON_LABELS: Record<Weapon, string> = {
   mortar: "Mortar",
@@ -238,11 +239,9 @@ export function updateStatus(
     .filter(Boolean).join(" · ");
   const rowOf = (r: Racer) => {
     const row = document.createElement("div");
-    const dot = document.createElement("i");
-    dot.style.background = cssColor(r.id);
     const you = r.id === game.id ? " (you)" : "";
     row.append(
-      dot,
+      playerDot(r),
       `${r.name}${you} · ${Math.ceil(r.health)} hp · ${countPoints(r.points)}`,
     );
     row.classList.toggle("out", !isAlive(r));
@@ -254,7 +253,10 @@ export function updateStatus(
       const heading = document.createElement("div");
       heading.className = "team";
       heading.style.borderColor = teamColor(team);
-      heading.textContent = `${TEAM_NAMES[team]} · ${countPoints(points)}`;
+      heading.append(
+        ...teamBadge(team),
+        `${TEAM_NAMES[team]} · ${countPoints(points)}`,
+      );
       const members = game.racers.filter((r) => r.team === team);
       return [heading, ...members.map(rowOf)];
     });
