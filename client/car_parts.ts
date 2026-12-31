@@ -189,6 +189,9 @@ const CABIN = {
   bottom: [[0.68, 0.88, 0.72], [0.68, 0.88, -1.42]] as Position[],
   top: [[0.53, 1.25, 0.12], [0.53, 1.25, -0.82]] as Position[],
 };
+/** Where the doors end. The pillar between the side windows starts there. */
+const DOOR_FRONT = 0.6;
+const DOOR_BACK = -0.6;
 const mirrored = ([x, y, z]: Position): Position => [-x, y, z];
 
 function pane(...[p, q, r, s]: Position[]) {
@@ -237,7 +240,12 @@ function frame(): Shapes {
             PLAIN,
           )
         ),
-        strut([w * 0.68, 0.88, -0.35], [w * 0.53, 1.25, -0.35], 0.035, PLAIN),
+        strut(
+          [w * 0.68, 0.88, DOOR_BACK],
+          [w * 0.53, 1.25, DOOR_BACK + 0.05],
+          0.035,
+          PLAIN,
+        ),
         sidePanel(-1.66, -0.62, w * 0.74, 0.24),
       ]),
     ],
@@ -303,7 +311,13 @@ function frame(): Shapes {
 /** Everything that comes off. For the left and right, side is 1 or -1. */
 const door = (side: number): Shapes => ({
   paint: [
-    sidePanel(-0.6, 0.6, side * 0.8, 0.11),
+    sidePanel(DOOR_BACK, DOOR_FRONT, side * 0.8, 0.11),
+    // In to the window, or there would be a gap.
+    box([0.14, 0.05, DOOR_FRONT - DOOR_BACK], PLAIN, [
+      side * 0.71,
+      0.89,
+      (DOOR_FRONT + DOOR_BACK) / 2,
+    ]),
     box([0.2, 0.11, 0.12], PLAIN, [side * 0.8, 0.99, 0.5]), // mirror
   ],
   trim: [box([0.02, 0.035, 0.16], BLACK, [side * 0.86, 0.78, -0.42])],
