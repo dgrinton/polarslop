@@ -16,7 +16,7 @@ import {
   SHOTGUN_RANGE,
 } from "../shared/weapons.ts";
 import { type Effect, isAlive, type Mine } from "../shared/world.ts";
-import type { Prediction } from "./prediction.ts";
+import type { Pose, Prediction } from "./prediction.ts";
 import { carColor } from "./colors.ts";
 import { showBlink } from "./blink.ts";
 import { EXHAUSTS } from "./car_parts.ts";
@@ -311,24 +311,34 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
   updateBoosts(boosts);
 }
 
-// An arrow over our own car
+// Arrows over our own cars
 
-const marker = new THREE.Mesh(
-  new THREE.ConeGeometry(0.45, 0.9, 4).rotateX(Math.PI),
-  glow(0xffffff),
+const markerGeometry = new THREE.ConeGeometry(0.45, 0.9, 4).rotateX(Math.PI);
+
+const markerMaterials = Array.from(
+  { length: MAX_PLAYERS },
+  () => glow(0xffffff),
 );
-marker.layers.set(NOT_REFLECTED);
-scene.add(marker);
+
+const updateMarkers = objectPerItem<Pose & { id: number }>(
+  () => {
+    const marker = new THREE.Mesh(markerGeometry, markerMaterials[0]);
+    marker.layers.set(NOT_REFLECTED);
+    return marker;
+  },
+  (object, { id, x, y, z, size }) => {
+    const material = markerMaterials[id];
+    material.color.set(carColor(id));
+    (object as THREE.Mesh).material = material;
+    const t = performance.now() / 1000;
+    object.position.set(x, y + 2.9 * size + Math.sin(t * 5) * 0.15, z);
+    object.rotation.y = t * 2;
+  },
+);
 
 export function updateMarker(game: Prediction | null, alpha: number) {
-  const me = game?.me;
-  marker.visible = !!me && isAlive(me);
-  if (!marker.visible) return;
-  marker.material.color.set(carColor(me!.id));
-  const { x, y, z, size } = game!.pose(me!.id, alpha);
-  const t = performance.now() / 1000;
-  marker.position.set(x, y + 2.9 * size + Math.sin(t * 5) * 0.15, z);
-  marker.rotation.y = t * 2;
+  const ours = game?.locals.filter(isAlive) ?? [];
+  updateMarkers(ours.map(({ id }) => ({ ...game!.pose(id, alpha), id })));
 }
 
 // One-off effects that play and vanish

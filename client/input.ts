@@ -1,3 +1,4 @@
+import type { Hands } from "./devices.ts";
 import { readPads } from "./gamepad.ts";
 import { isMenuOpen } from "./menu_pad.ts";
 import { readThumbs } from "./touch.ts";
@@ -37,9 +38,10 @@ export interface Controls {
 
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
 
-/** The keyboard, mouse, touch screen and any game controllers together. */
-export function readControls(): Controls {
-  const down = (...codes: string[]) => Number(codes.some((c) => held.has(c)));
+/** Everything in these hands together. The keyboard includes mouse and touch. */
+export function readControls({ keyboard, pads: indices }: Hands): Controls {
+  const down = (...codes: string[]) =>
+    Number(keyboard && codes.some((c) => held.has(c)));
   const throttle = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
   const controls = {
     throttle,
@@ -49,8 +51,10 @@ export function readControls(): Controls {
     handbrake: down("Space", "ShiftLeft", "ShiftRight") === 1,
     fire: down("KeyF", "Enter", "Click") === 1,
   };
-  const pads = isMenuOpen() ? [] : readPads();
-  const thumbs = readPads().length === 0 ? readThumbs() : null;
+  const pads = isMenuOpen() ? [] : readPads(indices);
+  const thumbs = keyboard && readPads(indices).length === 0
+    ? readThumbs()
+    : null;
   if (thumbs) {
     controls.throttle = clamp(controls.throttle + thumbs.throttle);
     controls.right = clamp(controls.right + thumbs.right);

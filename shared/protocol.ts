@@ -9,11 +9,25 @@ export const MAX_NAME_LENGTH = 16;
 export const TEAM_COUNTS = [0, 2, 3, 4];
 export const MAX_ROOM_LENGTH = 24;
 
+/** Browsers see up to 4 controllers, and someone can use the keyboard. */
+export const MAX_GUESTS = 4;
+/** Enough for the inputs of all of them. */
+const MAX_MESSAGE_LENGTH = 2000;
+
+/** What somebody playing on the sender's computer is doing. */
+export interface GuestInput {
+  id: number;
+  input: Input;
+}
+
 export type ClientMessage =
   /** Always first. The server makes up a name or a room if they're empty. */
   | { type: "join"; name: string; room: string }
   /** One per client tick. seq goes up by one each time. */
-  | { type: "input"; seq: number; input: Input }
+  | { type: "input"; seq: number; input: Input; guests?: GuestInput[] }
+  /** Someone else plays along on the sender's computer, or stops doing so. */
+  | { type: "addGuest" }
+  | { type: "removeGuest"; id: number }
   /** From the host of a room: start the game, or go back to the lobby. */
   | { type: "start" }
   | { type: "lobby" }
@@ -34,7 +48,7 @@ export type ClientMessage =
   | { type: "allow"; weapon: Weapon; on: boolean }
   /** From the host, in the lobby: play in this many teams, or 0 for none. */
   | { type: "teams"; count: number }
-  /** In the lobby: join a team, or as the host, put a bot in one. */
+  /** In the lobby: join a team, or put a guest or, as the host, a bot in one. */
   | { type: "team"; id: number; team: number }
   /** For testing: clear the scores and start again. */
   | { type: "reset" }
@@ -112,6 +126,30 @@ function parseAim(aim: unknown): Aim | null {
     : null;
 }
 
+function parseInput(sent: unknown): Input | null {
+  const { throttle, steer, handbrake, fire, aim } = (sent ?? {}) as Partial<
+    Input
+  >;
+  if (!Number.isFinite(throttle) || !Number.isFinite(steer)) return null;
+  const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+  return {
+    throttle: clamp(throttle!),
+    steer: clamp(steer!),
+    handbrake: handbrake === true,
+    fire: fire === true,
+    aim: parseAim(aim),
+  };
+}
+
+function parseGuests(sent: unknown): GuestInput[] | null {
+  if (!Array.isArray(sent) || sent.length > MAX_GUESTS) return null;
+  const guests = sent.flatMap((guest) => {
+    const input = parseInput(guest?.input);
+    return input && Number.isInteger(guest.id) ? [{ id: guest.id, input }] : [];
+  });
+  return guests.length === sent.length ? guests : null;
+}
+
 /** On one line, without characters that are invisible or mess up the text. */
 function cleanName(name: string) {
   const visible = name.normalize("NFC").replace(/\s+/g, " ")
@@ -131,6 +169,7 @@ const SIMPLE_TYPES = [
   "start",
   "lobby",
   "addBot",
+  "addGuest",
   "reset",
   "kill",
   "missile",
@@ -139,7 +178,9 @@ const SIMPLE_TYPES = [
 
 /** Check a message from a client, which can't be trusted. */
 export function parseClientMessage(data: unknown): ClientMessage | null {
-  if (typeof data !== "string" || data.length > 500) return null;
+  if (typeof data !== "string" || data.length > MAX_MESSAGE_LENGTH) {
+    return null;
+  }
   let m;
   try {
     m = JSON.parse(data);
@@ -195,24 +236,18 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   if (m?.type === "removeBot") {
     return Number.isInteger(m.id) ? { type: "removeBot", id: m.id } : null;
   }
+  if (m?.type === "removeGuest") {
+    return Number.isInteger(m.id) ? { type: "removeGuest", id: m.id } : null;
+  }
   if (m?.type === "join") {
     return typeof m.name === "string" && typeof m.room === "string"
       ? { type: "join", name: cleanName(m.name), room: cleanRoom(m.room) }
       : null;
   }
   if (m?.type !== "input" || !Number.isSafeInteger(m.seq)) return null;
-  const { throttle, steer, handbrake, fire, aim } = m.input ?? {};
-  if (!Number.isFinite(throttle) || !Number.isFinite(steer)) return null;
-  const clamp = (v: number) => Math.max(-1, Math.min(1, v));
-  return {
-    type: "input",
-    seq: m.seq,
-    input: {
-      throttle: clamp(throttle),
-      steer: clamp(steer),
-      handbrake: handbrake === true,
-      fire: fire === true,
-      aim: parseAim(aim),
-    },
-  };
+  const input = parseInput(m.input);
+  if (!input) return null;
+  if (m.guests === undefined) return { type: "input", seq: m.seq, input };
+  const guests = parseGuests(m.guests);
+  return guests && { type: "input", seq: m.seq, input, guests };
 }

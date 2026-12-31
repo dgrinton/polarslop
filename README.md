@@ -17,6 +17,13 @@ Then open <http://localhost:8000>, enter a name and press Join. Add or remove
 bots in the lobby, then start the game. A round needs at least two cars, so
 without bots or friends you'll just be practising.
 
+Several people can share one computer and screen. Press "Add a human" in the lobby
+or the menu for each of the others, up to 4. They each get a controller, and you
+play with whatever is left: the keyboard, or the first controller if there are
+enough. To change that, press the button beside someone's name. If it swaps with
+somebody, they get the old one in return. Browsers only notice a controller once
+you press a button on it, and most see no more than 4.
+
 The host can also split the room into teams, and everyone picks theirs in the
 lobby. The last team with a car left wins, but you can still hurt your own. So
 your team mates have a coloured pad on the road under them, that only your team

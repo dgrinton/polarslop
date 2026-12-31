@@ -6,7 +6,7 @@
  */
 // @ts-types="@types/three"
 import { Euler, Quaternion } from "three";
-import type { Snapshot } from "../shared/protocol.ts";
+import type { GuestInput, Snapshot } from "../shared/protocol.ts";
 import type { Car, Input } from "../shared/sim.ts";
 import { ALL_WALLS } from "../shared/track.ts";
 import {
@@ -78,7 +78,7 @@ export class Prediction {
     locked: 0,
   };
   /** Our inputs that the server hasn't acknowledged. */
-  pending: { seq: number; input: Input }[] = [];
+  pending: { seq: number; input: Input; guests?: GuestInput[] }[] = [];
   /** Cars that jumped to a new place. The camera clears this. */
   teleported = new Set<number>();
 
@@ -104,6 +104,12 @@ export class Prediction {
     return this.racers.find((r) => r.id === this.id);
   }
 
+  /** Everyone playing on this computer: us, and then any guests. */
+  get locals() {
+    const { me } = this;
+    return me ? [me, ...this.racers.filter((r) => r.owner === this.id)] : [];
+  }
+
   /**
    * Ticks left of being blinded by a flashbang. Those who are only watching see
    * what the cars do.
@@ -113,20 +119,28 @@ export class Prediction {
   }
 
   /** Advance one tick. Returns what to send, or null if we have to wait. */
-  tick(input: Input) {
+  tick(input: Input, guests: GuestInput[] = []) {
     if (!this.me || this.pending.length >= MAX_PENDING) return null;
-    const entry = { seq: ++this.#seq, input };
+    const entry = {
+      seq: ++this.#seq,
+      input,
+      ...(guests.length > 0 ? { guests } : {}),
+    };
     this.pending.push(entry);
     // Not in replays, or it would count again in every one.
-    for (const id of this.#step(input)) this.teleported.add(id);
+    for (const id of this.#step(entry)) this.teleported.add(id);
     return entry;
   }
 
   /** Returns the cars that jumped. */
-  #step(input: Input) {
+  #step({ input, guests = [] }: Prediction["pending"][number]) {
     this.#rememberPlaces();
     const jumps = this.#jumps();
     this.me!.input = input;
+    for (const guest of guests) {
+      const racer = this.racers.find((r) => r.id === guest.id);
+      if (racer?.owner === this.id) racer.input = guest.input;
+    }
     this.#addEffects(stepWorld(this.world));
     return this.#cutJumps(jumps);
   }
@@ -222,7 +236,7 @@ export class Prediction {
     this.pending = this.pending.filter((p) => p.seq > snapshot.ack);
     if (!this.me || this.pending.length === 0) {
       this.#guessPlaces(lastWorld, lastShots);
-    } else for (const { input } of this.pending) this.#step(input);
+    } else for (const entry of this.pending) this.#step(entry);
 
     for (const racer of this.racers) {
       const { id } = racer;

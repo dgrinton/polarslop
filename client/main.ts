@@ -9,7 +9,7 @@ import { updateMenuPad } from "./menu_pad.ts";
 import { isLaunched, planFlight } from "../shared/quadcopter.ts";
 import { WEAPON_NAMES } from "../shared/weapons.ts";
 import { DT, IDLE, type Input } from "../shared/sim.ts";
-import { isAlive } from "../shared/world.ts";
+import { isAlive, type Racer } from "../shared/world.ts";
 import {
   showEffect,
   updateEffects,
@@ -20,6 +20,7 @@ import {
 } from "./effects.ts";
 import { updateColors } from "./colors.ts";
 import { Demo } from "./demo.ts";
+import { Devices } from "./devices.ts";
 import { updateDebris } from "./debris.ts";
 import { updateFaves } from "./fave.ts";
 import "./ice.ts";
@@ -38,6 +39,7 @@ import { updateSparks } from "./sparks.ts";
 import { resetCamera, showAround, updateCamera } from "./camera.ts";
 import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readControls } from "./input.ts";
+import { connectedPads } from "./gamepad.ts";
 import { updateHelicopter } from "./helicopter.ts";
 import { updateLights } from "./lights.ts";
 import { enableLobby, type Options, updateLobby } from "./lobby.ts";
@@ -46,7 +48,7 @@ import { updateNames } from "./names.ts";
 import { connect } from "./net.ts";
 import { countFrame, countUpdate } from "./performance.ts";
 import { Prediction } from "./prediction.ts";
-import { aimWith, updateReticles } from "./reticle.ts";
+import { aimWith, setMouseUser, updateReticles } from "./reticle.ts";
 import {
   type CarView,
   createCarView,
@@ -77,6 +79,9 @@ let rounds: Rounds = { number: 0, suddenDeath: 0 };
 /** We only just joined. */
 let isNew = false;
 let debug = false;
+const devices = new Devices();
+/** How many play along here. They come back with us if the connection drops. */
+let guests = 0;
 const debugEl = document.getElementById("debug")!;
 let accumulator = 0;
 const views = new Map<number, CarView>();
@@ -95,6 +100,7 @@ function receive(message: ServerMessage) {
     game = new Prediction(message.id);
     resetCamera();
     isNew = true;
+    for (let i = 0; i < guests; i++) send({ type: "addGuest" });
   } else if (game) {
     countUpdate();
     game.receive(message, accumulator / DT);
@@ -107,7 +113,7 @@ function receive(message: ServerMessage) {
 /** If we opened this room, rather than joined someone's, set it up as before. */
 function setUpRoom({ round, host, world }: Snapshot) {
   const isOurs = round.phase === "lobby" && host === game?.id &&
-    world.racers.every((r) => r.isBot || r.id === host);
+    world.racers.every((r) => r.isBot || r.id === host || r.owner === host);
   const settings = isOurs && rememberedSettings();
   if (!settings) return;
   const bots = world.racers.filter((r) => r.isBot).map((r) => r.id);
@@ -118,10 +124,20 @@ function setUpRoom({ round, host, world }: Snapshot) {
 function show(snapshot: Snapshot) {
   ({ round, pickups, host, teams, goal, rounds } = snapshot);
   options = snapshot;
+  shareDevices();
   setMirrored(snapshot.mirror);
   placeStartLine(snapshot.start);
   showWalls(snapshot.world.walls);
   showBanks(snapshot.world.walls);
+}
+
+/** Between everyone who plays on this computer. */
+function shareDevices() {
+  if (!game?.me) return;
+  const [me, ...others] = game.locals.map((r) => r.id);
+  guests = others.length;
+  devices.update(me, others, connectedPads());
+  setMouseUser(devices.mouseUser);
 }
 
 function disconnected() {
@@ -175,12 +191,12 @@ WEAPON_NAMES.forEach((weapon, i) =>
 );
 onPress("KeyE", () => debug && send({ type: "boom" }));
 
-function currentInput(game: Prediction): Input {
+function inputOf(racer: Racer, game: Prediction): Input {
   if (round?.phase === "lobby" || round?.phase === "finished") {
     return { ...IDLE };
   }
-  const controls = readControls();
-  if (game.me && !isAlive(game.me)) return aimWith(controls, game, 1);
+  const controls = readControls(devices.handsOf(racer.id));
+  if (!isAlive(racer)) return aimWith(racer.id, controls, game, 1);
   const { throttle, right, handbrake, fire } = controls;
   return { throttle, steer: -flip(right), handbrake, fire, aim: null };
 }
@@ -232,7 +248,11 @@ function frame(now: number) {
   while (accumulator >= DT) {
     if (demo) show(demo.tick());
     else {
-      const sent = game?.tick(currentInput(game));
+      const [me, ...others] = game?.locals ?? [];
+      const sent = me && game!.tick(
+        inputOf(me, game!),
+        others.map((r) => ({ id: r.id, input: inputOf(r, game!) })),
+      );
       if (sent) send({ type: "input", ...sent });
     }
     accumulator -= DT;
@@ -259,7 +279,17 @@ function frame(now: number) {
   emitSplashes(game, alpha);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
-  updateLobby(game, round, room, host, teams, goal, rounds, options);
+  updateLobby(
+    game,
+    round,
+    room,
+    host,
+    teams,
+    goal,
+    rounds,
+    options,
+    devices,
+  );
   const isInMenus = !started || round?.phase === "lobby";
   updateWrecks(isInMenus, dt);
   const helicopter = updateHelicopter(isInMenus, now / 1000);

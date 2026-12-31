@@ -1,7 +1,7 @@
 /**
- * Targeting reticles of knocked-out players, drawn flat on the screen. Ours is
- * moved by the mouse, a finger, the driving keys or a controller's stick. It's
- * sent as an offset from the nearest car, so that others see it over the same
+ * Targeting reticles of knocked-out players, drawn flat on the screen. Those of
+ * the players on this computer are moved by the mouse, a finger, the driving
+ * keys or a controller's stick. They're sent as an offset from the nearest car, so that others see it over the same
  * car whatever their delay or the shape of their window.
  */
 import { hasMissile, LOCK_RADIUS, LOCK_TICKS } from "../shared/missiles.ts";
@@ -24,8 +24,20 @@ const LOCKED_COLOR = "#ff2020";
  */
 const RADIUS = LOCK_RADIUS / 2;
 
-/** Ours, from -1 to 1 across the screen and up it. */
-const position = { x: 0, y: 0 };
+/** Of our own players, from -1 to 1 across the screen and up it. */
+const positions = new Map<number, { x: number; y: number }>();
+
+function positionOf(id: number) {
+  let position = positions.get(id);
+  if (!position) positions.set(id, position = { x: 0, y: 0 });
+  return position;
+}
+
+/** Who the mouse, or a finger, aims for. */
+let mouseUser: number | undefined;
+export function setMouseUser(id: number | undefined) {
+  mouseUser = id;
+}
 
 const clamp = (v: number) => Math.max(-LIMIT, Math.min(LIMIT, v));
 
@@ -42,6 +54,8 @@ addEventListener("pointerdown", (e) => {
   finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
 addEventListener("pointermove", (e) => {
+  if (mouseUser === undefined) return;
+  const position = positionOf(mouseUser);
   if (e.pointerType === "touch") {
     if (finger?.id !== e.pointerId) return;
     const { x, y } = finger;
@@ -58,12 +72,14 @@ addEventListener("pointermove", (e) => {
   position.y = clamp(1 - e.clientY / innerHeight * 2);
 });
 
-/** Move our reticle for a tick. */
+/** Move one of our players' reticle for a tick. */
 export function aimWith(
+  id: number,
   { right, up, fire }: Controls,
   game: Prediction,
   alpha: number,
 ): Input {
+  const position = positionOf(id);
   position.x = clamp(position.x + right * SPEED * DT);
   position.y = clamp(position.y + up * SPEED * DT);
   return {
@@ -71,23 +87,23 @@ export function aimWith(
     steer: 0,
     handbrake: false,
     fire,
-    aim: nearestCar(game, alpha),
+    aim: nearestCar(id, game, alpha),
   };
 }
 
-/** Our reticle's place, in half screen heights from the middle. */
-const ours = () => ({
-  right: position.x * innerWidth / innerHeight,
-  up: position.y,
-});
+/** Its place, in half screen heights from the middle. */
+function placeOfOurs(id: number): Place {
+  const { x, y } = positionOf(id);
+  return { right: x * innerWidth / innerHeight, up: y };
+}
 
 function carOnScreen(game: Prediction, id: number, alpha: number) {
   const { x, y, z } = game.pose(id, alpha);
   return onScreen({ x, y: y + CAR_MIDDLE, z });
 }
 
-function nearestCar(game: Prediction, alpha: number): Aim | null {
-  const { right, up } = ours();
+function nearestCar(id: number, game: Prediction, alpha: number): Aim | null {
+  const { right, up } = placeOfOurs(id);
   let best: Aim | null = null;
   let nearest = Infinity;
   for (const r of game.racers) {
@@ -162,7 +178,7 @@ function placeOf(game: Prediction, r: Racer, alpha: number) {
   const fired = r.launching > 0 || r.cooldown > 0 ||
     hasMissile(game.world, r);
   if (isAlive(r) || game.world.locked > 0 || fired) return null;
-  if (r.id === game.id) return ours();
+  if (game.locals.includes(r)) return placeOfOurs(r.id);
   const { aim } = r.input;
   const target = game.racers.find((c) => c.id === aim?.car && isAlive(c));
   const car = target && carOnScreen(game, target.id, alpha);

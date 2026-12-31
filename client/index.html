@@ -84,7 +84,7 @@
       opacity: 0;
       pointer-events: none;
     }
-    #weapon {
+    .weapon {
       white-space: nowrap;
       font-size: 18px;
       font-weight: 700;
@@ -105,6 +105,10 @@
       overflow: visible;
       pointer-events: none;
       filter: drop-shadow(0 0 2px #000a);
+    }
+    #hint,
+    #banner {
+      white-space: pre-line;
     }
     #hint {
       position: fixed;
@@ -128,7 +132,7 @@
       pointer-events: auto;
       cursor: pointer;
     }
-    #pointer {
+    #pointers svg {
       position: fixed;
       bottom: 80px;
       width: 44px;
@@ -137,9 +141,45 @@
       pointer-events: none;
       filter: drop-shadow(0 1px 3px #000a);
     }
-    #bars {
+    #panels {
       bottom: 84px;
+      display: flex;
+      gap: 20px;
+    }
+    #panels > div {
       width: 200px;
+    }
+    #panels .out {
+      visibility: hidden;
+    }
+    .unused {
+      display: none;
+    }
+    .driver {
+      width: max-content;
+      font-weight: 600;
+    }
+    /* Several people on one screen: all of their panels go along the bottom. */
+    .shared .driver {
+      border-bottom: 2px solid;
+    }
+    .shared #panels {
+      bottom: 28px;
+    }
+    .shared #panels > div {
+      width: 150px;
+    }
+    .shared #pointers svg {
+      bottom: 120px;
+    }
+    .shared #lobby:not([hidden]) {
+      width: 460px;
+    }
+    .shared.menu-open :is(#panels, #pointers, #hint, #banner) {
+      display: none;
+    }
+    .shared #hint {
+      bottom: 175px;
     }
     .bar {
       margin-top: 6px;
@@ -150,10 +190,10 @@
     .bar div {
       height: 10px;
     }
-    #health {
+    .health {
       background: #4ccb6a;
     }
-    #reload {
+    .reload {
       background: #f2b01e;
     }
     #help {
@@ -170,7 +210,7 @@
       font: 600 13px/1.4 system-ui, sans-serif;
       text-shadow: 0 1px 3px #000c;
     }
-    :is(.starting, .in-lobby) :is(.hud, #pointer) {
+    :is(.starting, .in-lobby) :is(.hud, #pointers) {
       display: none;
     }
     body:not(.demo) .demo-only,
@@ -262,6 +302,11 @@
     .pad :is(#start, #lobby) :is(button, input):focus {
       outline: 3px solid #fff;
       outline-offset: 2px;
+    }
+    #lobby #players .device {
+      white-space: nowrap;
+      background: #ffffff33;
+      color: #fff;
     }
     #lobby #players button {
       padding: 4px 10px;
@@ -536,12 +581,14 @@
     .touch:not(.starting, .in-lobby) #volume-row {
       display: none;
     }
-    .touch #bars {
+    .touch #panels {
       top: 64px;
       bottom: auto;
+    }
+    .touch #panels > div {
       width: 150px;
     }
-    .touch #weapon {
+    .touch .weapon {
       font-size: 14px;
     }
     .touch #speed {
@@ -807,7 +854,10 @@
       <h2 id="lobby-title"></h2>
       <div id="scores" hidden></div>
       <ul id="players"></ul>
-      <button id="add-bot" type="button">Add a bot</button>
+      <div class="buttons">
+        <button id="add-bot" type="button">Add a bot</button>
+        <button id="add-guest" type="button">Add a human</button>
+      </div>
       <div id="teams-row">Teams <div id="teams"></div></div>
       <label id="goal-row">Points to win (0: no end)
         <input id="goal" type="number" min="0"></label>
@@ -883,16 +933,22 @@
     <div id="performance" class="hud" hidden></div>
     <div id="banner"></div>
     <div id="hint"></div>
-    <svg id="pointer" viewBox="-10 -10 20 20" stroke="#fff" stroke-width="1.5">
-      <path d="M0 -8 L6 7 L0 3.5 L-6 7 Z" />
-    </svg>
-    <div id="bars" class="hud">
-      <div id="weapon"></div>
-      <div class="bar">
-        <div id="health"></div>
-      </div>
-      <div class="bar">
-        <div id="reload"></div>
+    <!-- One for each player on this computer. -->
+    <div id="pointers">
+      <svg viewBox="-10 -10 20 20" stroke="#fff" stroke-width="1.5">
+        <path d="M0 -8 L6 7 L0 3.5 L-6 7 Z" />
+      </svg>
+    </div>
+    <div id="panels" class="hud">
+      <div>
+        <div class="driver"></div>
+        <div class="weapon"></div>
+        <div class="bar">
+          <div class="health"></div>
+        </div>
+        <div class="bar">
+          <div class="reload"></div>
+        </div>
       </div>
     </div>
     <div id="speed" class="hud"></div>

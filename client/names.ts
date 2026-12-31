@@ -1,4 +1,7 @@
-/** Names above the other cars, which fade away once a round is under way. */
+/**
+ * Names above the other cars, and our own if several of us share the screen. They fade
+ * away once a round is under way.
+ */
 import { isAlive } from "../shared/world.ts";
 import { onScreen } from "./camera.ts";
 import type { Prediction } from "./prediction.ts";
@@ -22,9 +25,10 @@ export function updateNames(
   seconds = game && game.world.locked > 0 ? 0 : seconds + dt;
   const opacity = Math.min(1, 1 - (seconds - STAY_SECONDS) / FADE_SECONDS);
   container.style.opacity = String(Math.max(0, opacity));
+  const isShared = !!game && game.locals.length > 1;
   const shown = new Set<number>();
   for (const r of opacity > 0 ? game?.racers ?? [] : []) {
-    if (r.id === game!.id || !isAlive(r)) continue;
+    if (r.id === game!.id && !isShared || !isAlive(r)) continue;
     const { x, y, z, size } = game!.pose(r.id, alpha);
     const place = onScreen({ x, y: y + HEIGHT * size, z });
     if (!place) continue;

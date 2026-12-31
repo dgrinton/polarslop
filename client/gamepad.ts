@@ -62,8 +62,22 @@ export function readPad({ mapping, axes, buttons }: Pad): PadState | null {
   };
 }
 
-/** Every controller in use, unless we're in the background. */
-export function readPads(): PadState[] {
+/** By their index, which stays the same while they're connected. */
+function padsByIndex() {
+  const pads = new Map<number, PadState>();
+  for (const pad of navigator.getGamepads()) {
+    const state = pad && readPad(pad);
+    if (state) pads.set(pad.index, state);
+  }
+  return pads;
+}
+
+export const connectedPads = () => [...padsByIndex().keys()];
+
+/** Every controller in use, or only these. None if we're in the background. */
+export function readPads(only?: number[]): PadState[] {
   if (!document.hasFocus()) return [];
-  return navigator.getGamepads().flatMap((pad) => (pad && readPad(pad)) ?? []);
+  return [...padsByIndex()]
+    .filter(([index]) => only?.includes(index) ?? true)
+    .map(([, state]) => state);
 }

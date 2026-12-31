@@ -10,7 +10,7 @@ import {
   TEAM_COUNTS,
 } from "../shared/protocol.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
-import { type Weapon, WEAPON_NAMES } from "../shared/weapons.ts";
+import { WEAPON_NAMES } from "../shared/weapons.ts";
 import { RULE_LIMITS, type Rules, USUAL_RULES } from "../shared/world.ts";
 import {
   isMatchPoint,
@@ -21,12 +21,14 @@ import {
 } from "../shared/scoring.ts";
 import {
   countPoints,
+  nameOf,
   roundText,
   SUDDEN_DEATH,
-  WEAPON_LABELS,
   winnerText,
 } from "./hud.ts";
+import type { Devices } from "./devices.ts";
 import { onPress } from "./input.ts";
+import { MAX_GUESTS } from "../shared/protocol.ts";
 import { isMirrored } from "./mirror.ts";
 import type { Prediction } from "./prediction.ts";
 import { rememberSettings } from "./settings.ts";
@@ -40,6 +42,7 @@ const listEl = el("players");
 const noteEl = el("lobby-note");
 const openEl = el("open-lobby");
 const addEl = el("add-bot") as HTMLButtonElement;
+const addGuestEl = el("add-guest") as HTMLButtonElement;
 const startEl = el("start-game");
 const closeEl = el("close-lobby");
 const goalEl = el("goal") as HTMLInputElement;
@@ -106,6 +109,10 @@ addEl.addEventListener("click", () => {
   change({ type: "addBot" });
   letGo();
 });
+addGuestEl.addEventListener("click", () => {
+  send({ type: "addGuest" });
+  letGo();
+});
 // The start screen comes back, with the same room filled in.
 el("leave").addEventListener("click", () => location.reload());
 
@@ -154,9 +161,6 @@ endWallsEl.addEventListener("change", () => {
   change({ type: "endWalls", on: endWallsEl.checked });
   shown = "";
 });
-
-/** Without how to use it. */
-const nameOf = (weapon: Weapon) => WEAPON_LABELS[weapon].split(" (")[0];
 
 /** The page with the settings of the weapons, instead of everything else. */
 function showWeapons(open: boolean) {
@@ -342,6 +346,7 @@ export function updateLobby(
   goal: number,
   rounds: Rounds,
   options: Options,
+  devices: Devices,
 ) {
   const teamCount = teams.length;
   const wasLobby = isLobby;
@@ -360,8 +365,12 @@ export function updateLobby(
   const { rules } = game.world;
   const { endWalls, banned } = options;
   const isHost = !!game.me && host === game.id;
+  const { locals } = game;
+  const isShared = locals.length > 1;
   const players = game.racers.map((r) => ({
     id: r.id,
+    isGuest: r.owner === game.id,
+    device: isShared && locals.includes(r) ? devices.labelOf(r.id) : null,
     name: r.name,
     isBot: r.isBot,
     team: r.team,
@@ -420,7 +429,7 @@ export function updateLobby(
         isClose: isClose(points, players.filter((p) => p.team === team).length),
       }))
       : players.map(({ id, name, points, gained }) => ({
-        name: id === game.id ? `${name} (you)` : name,
+        name: id === game.id && !isShared ? `${name} (you)` : name,
         color: cssColor(id),
         points,
         gained,
@@ -429,24 +438,41 @@ export function updateLobby(
     scoresEl.replaceChildren(...scoreBars(scores, goal, isOver && !hasSlid));
     hasSlid = true;
   }
-  listEl.replaceChildren(...players.map(({ id, name, isBot, team, points }) => {
+  listEl.replaceChildren(...players.map((player) => {
+    const { id, name, isBot, isGuest, device, team, points } = player;
     const row = document.createElement("li");
     const label = document.createElement("span");
     const notes = [id === game.id && "you", id === host && "host"]
       .filter(Boolean).join(", ");
     label.textContent = notes ? `${name} (${notes})` : name;
     row.append(playerDot(id), label);
-    if (isLobby && team !== null && (id === game.id || isBot && isHost)) {
+    if (
+      isLobby && team !== null && (id === game.id || isGuest || isBot && isHost)
+    ) {
       row.append(teamPicker(id, name, team, teamCount));
     }
     if (!isLobby) row.append(countPoints(points));
-    if (isBot && isHost && !hasResults) {
+    if (device !== null && !hasResults) {
+      const change = document.createElement("button");
+      change.type = "button";
+      change.className = "device";
+      change.textContent = device;
+      change.title = "Change what they play with";
+      change.ariaLabel = `${name} plays with: ${device}. Change`;
+      change.addEventListener("click", () => {
+        devices.next(id);
+        letGo();
+      });
+      row.append(change);
+    }
+    if ((isGuest || isBot && isHost) && !hasResults) {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = "Remove";
       remove.ariaLabel = `Remove ${name}`;
       remove.addEventListener("click", () => {
-        change({ type: "removeBot", id });
+        if (isGuest) send({ type: "removeGuest", id });
+        else change({ type: "removeBot", id });
         letGo();
       });
       row.append(remove);
@@ -482,6 +508,10 @@ export function updateLobby(
     button.ariaPressed = String(TEAM_COUNTS[i] === teamCount);
   });
   addEl.disabled = players.length >= MAX_PLAYERS;
+  addGuestEl.hidden = hasResults;
+  // They can take a bot's place.
+  addGuestEl.disabled = locals.length > MAX_GUESTS ||
+    players.filter((p) => !p.isBot).length >= MAX_PLAYERS;
   startEl.hidden = !isHost || !(isLobby || isFinished);
   startEl.textContent = isFinished ? "Play again" : "Start";
   backEl.hidden = !isHost || isLobby;
@@ -495,7 +525,7 @@ export function updateLobby(
     ? isHost ? "" : `Waiting for ${hostName} to play again.`
     : !isLobby
     ? isHost
-      ? "New bots join in from the next round. To change anything else, go back to the lobby."
+      ? "New players join in from the next round. To change anything else, go back to the lobby."
       : ""
     : !isHost
     ? `${

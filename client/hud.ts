@@ -15,7 +15,7 @@ import {
   type Racer,
 } from "../shared/world.ts";
 import { offScreen } from "./camera.ts";
-import { readPads } from "./gamepad.ts";
+import { connectedPads } from "./gamepad.ts";
 import type { Prediction } from "./prediction.ts";
 import { isTouch } from "./touch.ts";
 import { cssColor, playerDot, TEAM_NAMES, teamColor } from "./colors.ts";
@@ -47,13 +47,10 @@ const el = (id: string) => document.getElementById(id)!;
 const speedEl = el("speed");
 const statusEl = el("status");
 const bannerEl = el("banner");
-const healthEl = el("health");
-const weaponEl = el("weapon");
 const flashEl = el("flash");
-const reloadEl = el("reload");
-const barsEl = el("bars");
+const panelsEl = el("panels");
 const hintEl = el("hint");
-const pointerEl = el("pointer");
+const pointersEl = el("pointers");
 const fireEl = el("touch-fire");
 const padHelpEl = el("pad-help");
 const sandboxHelpEl = el("sandbox-help");
@@ -61,29 +58,55 @@ const sandboxHelpEl = el("sandbox-help");
 let goUntil = 0;
 
 /** For the end of a round, or the game. */
-export function winnerText({ id, me, racers }: Prediction, round: Round) {
+export function winnerText(
+  { id, me, racers, locals }: Prediction,
+  round: Round,
+) {
+  // There's no "you" with several people looking.
+  const isShared = locals.length > 1;
   const what = round.isFinal ? "the game" : "the round";
   if (round.winningTeam !== undefined) {
-    return round.winningTeam === me?.team
+    return round.winningTeam === me?.team && !isShared
       ? `Your team wins ${what}!`
       : `${TEAM_NAMES[round.winningTeam]} wins ${what}`;
   }
   if (round.winner === null) return `Nobody wins ${what}`;
-  if (round.winner === id) return `You win ${what}!`;
+  if (round.winner === id && !isShared) return `You win ${what}!`;
   const name = racers.find((r) => r.id === round.winner)?.name;
   return `${name ?? "Someone who left"} wins ${what}`;
 }
 
+/**
+ * A line for each different text, that says who it's for if several of us share
+ * the screen.
+ */
+function lines(
+  { locals }: Prediction,
+  racers: Racer[],
+  textFor: (r: Racer) => string,
+) {
+  const names = new Map<string, string[]>();
+  for (const r of racers) {
+    const text = textFor(r);
+    if (text) names.set(text, [...names.get(text) ?? [], r.name]);
+  }
+  return [...names].map(([text, who]) =>
+    locals.length > 1 ? `${who.join(", ")}: ${text}` : text
+  ).join("\n");
+}
+
 function banner(game: Prediction, round: Round) {
-  const { me, world } = game;
+  const { locals, world } = game;
   // The results say who won.
   if (["lobby", "over", "finished"].includes(round.phase)) return "";
-  if (round.phase === "waiting") return me && !isAlive(me) ? "Respawning" : "";
+  if (round.phase === "waiting") {
+    return locals.length > 0 && !locals.some(isAlive) ? "Respawning" : "";
+  }
   if (world.locked > 0) {
     goUntil = performance.now() + GO_SECONDS * 1000;
     return String(Math.ceil(world.locked / COUNT_TICKS));
   }
-  if (me && !isAlive(me)) return "";
+  if (locals.length > 0 && !locals.some(isAlive)) return "";
   return performance.now() < goUntil ? "GO!" : "";
 }
 
@@ -96,7 +119,7 @@ function aimingHint({ world }: Prediction, me: Racer) {
   }
   if (me.lock >= LOCK_TICKS) return "Locked on: fire!";
   if (me.lock > 0) return "Locking on…";
-  return isTouch()
+  return isTouch() && me.owner === null
     ? "You're out. Drag the target over a car, and hold it there"
     : "You're out. Hold the target over a car (mouse, driving keys or stick)";
 }
@@ -131,68 +154,114 @@ export function updateHud(
 ) {
   const me = game?.me;
   const driver = game && driverOf(game);
+  const locals = game?.locals ?? [];
+  const isRacing = game && round && game.world.locked === 0 &&
+    ["waiting", "playing"].includes(round.phase);
   const text = game && round ? banner(game, round) : "";
   if (bannerEl.textContent !== text) bannerEl.textContent = text;
-  barsEl.hidden = !me || !isAlive(me);
-  speedEl.hidden = !driver || !isAlive(driver);
+  document.body.classList.toggle("shared", locals.length > 1);
+  // Everyone's own panel says it then.
+  speedEl.hidden = !driver || !isAlive(driver) || locals.length > 1;
   if (driver) {
     const { vx, vz } = driver.car;
     speedEl.textContent = `${Math.round(Math.hypot(vx, vz) * 3.6)} km/h`;
   }
-  const aiming = game && me && !isAlive(me) && round?.phase === "playing" &&
-    game.world.locked === 0;
   document.body.classList.toggle("aiming", !!me && !isAlive(me));
   fireEl.classList.toggle(
     "empty",
     !!me && isAlive(me) && !me.weapon,
   );
-  const stranded = me && isAlive(me) && isStranded(me.car);
   const counting = game && round?.phase === "playing" && game.world.locked > 0;
   const hint = counting
     ? [isSuddenDeath(rounds) && SUDDEN_DEATH, matchPoint(game, teams, goal)]
       .filter(Boolean).join(" · ") || (isTouch() && me ? BOOST_HINT : "")
-    : aiming
-    ? aimingHint(game, me)
-    : stranded
-    ? me.weapon === "mortar"
-      ? STRANDED_MORTAR
-      : me.weapon === "quadcopter"
-      ? ""
-      : STRANDED
+    : isRacing
+    ? lines(game, locals, (r) => hintFor(game, r, round))
     : "";
   if (hintEl.textContent !== hint) hintEl.textContent = hint;
-  padHelpEl.hidden = readPads().length === 0;
+  padHelpEl.hidden = connectedPads().length === 0;
   sandboxHelpEl.hidden = round?.phase !== "waiting";
   flashEl.style.opacity = String(
     Math.min(1, (game?.blind ?? 0) / BLIND_FADE_TICKS),
   );
-  const away = game && me && isAlive(me)
-    ? offScreen(game.pose(me.id, alpha))
-    : null;
-  pointerEl.style.display = away ? "" : "none";
-  if (!me) return;
-  if (away) {
-    pointerEl.style.left = `${away.across * 100}%`;
-    pointerEl.style.transform = `rotate(${away.facing}rad)`;
-    pointerEl.style.fill = cssColor(me.id);
-  }
-  healthEl.style.width = `${me.health / MAX_HEALTH * 100}%`;
-  showWeapon(me);
+  updatePointers(game, locals, alpha);
+  showPanels(locals);
 }
 
-function showWeapon({ weapon, ammo, reload, charge }: Racer) {
-  weaponEl.textContent = weapon
-    ? `${WEAPON_LABELS[weapon]} · ${ammoText(weapon, ammo)}`
-    : "No weapon";
-  const full = weapon ? WEAPONS[weapon].reload : 0;
-  const ready = !weapon
-    ? 0
-    : charge > 0
+/** What to do for someone who's out, or on their roof. */
+function hintFor(game: Prediction, r: Racer, round: Round) {
+  if (!isAlive(r)) return round.phase === "playing" ? aimingHint(game, r) : "";
+  if (!isStranded(r.car) || r.weapon === "quadcopter") return "";
+  return r.weapon === "mortar" ? STRANDED_MORTAR : STRANDED;
+}
+
+/** The first of these is in the page. The others are copies of it. */
+function copies(container: HTMLElement) {
+  const original = container.firstElementChild!;
+  return (count: number) => {
+    while (container.children.length < count) {
+      container.append(original.cloneNode(true));
+    }
+    [...container.children].forEach((child, i) =>
+      child.classList.toggle("unused", i >= count)
+    );
+    return [...container.children] as HTMLElement[];
+  };
+}
+const pointersFor = copies(pointersEl);
+const panelsFor = copies(panelsEl);
+
+/** Under the edge of the screen, for each of our cars that's off it. */
+function updatePointers(
+  game: Prediction | null,
+  locals: Racer[],
+  alpha: number,
+) {
+  const away = locals.filter(isAlive).flatMap((r) => {
+    const place = offScreen(game!.pose(r.id, alpha));
+    return place ? [{ id: r.id, ...place }] : [];
+  });
+  const pointers = pointersFor(away.length);
+  away.forEach(({ id, across, facing }, i) => {
+    pointers[i].style.left = `${across * 100}%`;
+    pointers[i].style.transform = `rotate(${facing}rad)`;
+    pointers[i].style.fill = cssColor(id);
+  });
+}
+
+/** Weapon and health of everyone playing on this computer. */
+function showPanels(locals: Racer[]) {
+  const isShared = locals.length > 1;
+  const panels = panelsFor(locals.length);
+  locals.forEach((r, i) => {
+    const part = (name: string) =>
+      panels[i].querySelector<HTMLElement>(`.${name}`)!;
+    panels[i].classList.toggle("out", !isAlive(r));
+    part("driver").textContent = isShared ? r.name : "";
+    part("driver").style.borderColor = cssColor(r.id);
+    part("health").style.width = `${r.health / MAX_HEALTH * 100}%`;
+    const { text, ready } = weaponState(r, isShared);
+    part("weapon").textContent = text;
+    part("reload").style.width = `${ready * 100}%`;
+  });
+}
+
+/** Without how to use it. */
+export const nameOf = (weapon: Weapon) => WEAPON_LABELS[weapon].split(" (")[0];
+
+function weaponState(
+  { weapon, ammo, reload, charge }: Racer,
+  isShort: boolean,
+) {
+  if (!weapon) return { text: "No weapon", ready: 0 };
+  const label = isShort ? nameOf(weapon) : WEAPON_LABELS[weapon];
+  const full = WEAPONS[weapon].reload;
+  const ready = charge > 0
     ? charge / CHARGE_TICKS
     : full
     ? Math.max(0, 1 - reload / full)
     : 1;
-  reloadEl.style.width = `${ready * 100}%`;
+  return { text: `${label} · ${ammoText(weapon, ammo)}`, ready };
 }
 
 /** Shots left, or percent of fuel or battery. */

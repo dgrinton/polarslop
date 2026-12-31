@@ -239,6 +239,7 @@ function playEngines(
   alpha: number,
   dt: number,
 ) {
+  const { locals } = game;
   for (const r of game.racers) {
     if (!isAlive(r)) continue;
     const { id, car, input } = r;
@@ -263,7 +264,7 @@ function playEngines(
     }, dt);
 
     const { pan, volume } = heardFrom(game.pose(id, alpha));
-    const isOwn = id === game.id;
+    const isOwn = locals.includes(r);
     const place = {
       pan,
       volume: volume * ENGINE_VOLUME * (isOwn ? OWN_ENGINE : 1),

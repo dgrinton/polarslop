@@ -1,6 +1,6 @@
 /**
  * Coloured pads on the road under our team mates, so that we know who not to
- * hit. Everyone only sees those of their own team. Unlike a mortar's target,
+ * hit. That includes ourselves, if several of us share the screen. Everyone only sees those of their own team. Unlike a mortar's target,
  * which is made of rings and spins, they're filled in, and turn with the cars.
  */
 // @ts-types="@types/three"
@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { CAR_LENGTH, CAR_WIDTH } from "../shared/body.ts";
 import { hasFallen } from "../shared/sim.ts";
 import { areFriends, isAlive } from "../shared/world.ts";
-import { teamColor } from "./colors.ts";
+import { TEAM_NAMES, teamColor } from "./colors.ts";
 import { glow } from "./effects.ts";
 import { objectPerItem } from "./objects.ts";
 import type { Pose, Prediction } from "./prediction.ts";
@@ -41,22 +41,26 @@ function flat(outside: number, inside?: number) {
 
 const padGeometry = flat(GAP);
 const edgeGeometry = flat(GAP + EDGE, GAP);
-// They're all in our team's colour.
-const padMaterial = glow(0xffffff, 0.6);
+const padMaterials = TEAM_NAMES.map((_, team) => {
+  const material = glow(0xffffff, 0.6);
+  material.color.set(teamColor(team));
+  return material;
+});
 const edgeMaterial = glow(0xffffff, 0.9);
 
 function createPad() {
   const pad = new THREE.Group().add(
-    new THREE.Mesh(padGeometry, padMaterial),
+    new THREE.Mesh(padGeometry, padMaterials[0]),
     new THREE.Mesh(edgeGeometry, edgeMaterial),
   );
   pad.traverse((o) => o.layers.set(NOT_REFLECTED));
   return pad;
 }
 
-const updatePads = objectPerItem<Pose & { id: number }>(
+const updatePads = objectPerItem<Pose & { id: number; team: number }>(
   createPad,
-  (object, { x, y, z, heading, size }) => {
+  (object, { x, y, z, heading, size, team }) => {
+    (object.children[0] as THREE.Mesh).material = padMaterials[team];
     object.position.set(x, Math.max(0, y) + HEIGHT, z);
     object.rotation.y = heading;
     object.scale.set(size, 1, size);
@@ -64,12 +68,16 @@ const updatePads = objectPerItem<Pose & { id: number }>(
 );
 
 export function updateTeammates(game: Prediction | null, alpha: number) {
-  const me = game?.me;
-  const mates = me
-    ? game!.racers.filter((r) =>
-      r !== me && areFriends(r, me) && isAlive(r) && !hasFallen(r.car)
-    )
-    : [];
-  if (me && me.team !== null) padMaterial.color.set(teamColor(me.team));
-  updatePads(mates.map(({ id }) => ({ ...game!.pose(id, alpha), id })));
+  const { racers = [], locals = [] } = game ?? {};
+  const mates = racers.filter((r) =>
+    locals.some((l) => l !== r && areFriends(l, r)) && isAlive(r) &&
+    !hasFallen(r.car)
+  );
+  updatePads(
+    mates.map(({ id, team }) => ({
+      ...game!.pose(id, alpha),
+      id,
+      team: team!,
+    })),
+  );
 }

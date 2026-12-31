@@ -1,5 +1,11 @@
 /** The authoritative game. Knows nothing about sockets or clocks. */
-import type { ClientMessage, Round, Snapshot } from "../shared/protocol.ts";
+import {
+  type ClientMessage,
+  type GuestInput,
+  MAX_GUESTS,
+  type Round,
+  type Snapshot,
+} from "../shared/protocol.ts";
 import {
   hasFallen,
   IDLE,
@@ -81,7 +87,7 @@ const STARVED_LIMIT = 30;
 const QUEUE_CHECK_TICKS = 120;
 
 export interface Player extends Racer {
-  queue: { seq: number; input: Input }[];
+  queue: { seq: number; input: Input; guests?: GuestInput[] }[];
   received: number;
   ack: number;
   starved: number;
@@ -196,7 +202,12 @@ export class Game {
 
   /** The person who has been here longest. */
   get host(): Player | undefined {
-    return this.players.find((p) => !p.isBot);
+    return this.players.find((p) => !p.isBot && p.owner === null);
+  }
+
+  /** Those who play on the same computer as someone. */
+  #guestsOf(player: Player) {
+    return this.players.filter((p) => p.owner === player.id);
   }
 
   /** Takes a bot's place if need be. Returns null when full of people. */
@@ -216,6 +227,7 @@ export class Game {
       id,
       name: name || DEFAULT_NAMES[id],
       isBot: false,
+      owner: null,
       team: this.#smallestTeam(),
       slot,
       car: this.#newCar(slot),
@@ -287,15 +299,27 @@ export class Game {
     return player;
   }
 
+  /** Someone to play on the same computer. Takes a bot's place if need be. */
+  addGuest(owner: Player) {
+    if (this.#guestsOf(owner).length >= MAX_GUESTS) return null;
+    const guest = this.join();
+    if (guest) guest.owner = owner.id;
+    return guest;
+  }
+
+  /** Their guests go with them. */
   leave(player: Player) {
-    this.world.racers = this.players.filter((p) => p !== player);
+    this.world.racers = this.players.filter((p) =>
+      p !== player && p.owner !== player.id
+    );
   }
 
   receive(player: Player, message: ClientMessage) {
     if (message.type === "input") {
       if (message.seq <= player.received) return;
       player.received = message.seq;
-      player.queue.push({ seq: message.seq, input: message.input });
+      const { seq, input, guests } = message;
+      player.queue.push({ seq, input, guests });
       if (player.queue.length > MAX_QUEUE) player.queue.shift();
     } else if (message.type === "join") return;
     else if (message.type === "addBot") {
@@ -303,6 +327,10 @@ export class Game {
     } else if (message.type === "removeBot") {
       const bot = this.players.find((p) => p.isBot && p.id === message.id);
       if (bot && player === this.host) this.leave(bot);
+    } else if (message.type === "addGuest") this.addGuest(player);
+    else if (message.type === "removeGuest") {
+      const guest = this.#guestsOf(player).find((p) => p.id === message.id);
+      if (guest) this.leave(guest);
     } else if (message.type === "goal") {
       if (player === this.host && this.round.phase === "lobby") {
         this.goal = message.points;
@@ -340,7 +368,7 @@ export class Game {
     } else if (message.type === "team") {
       const { id, team } = message;
       const member = this.players.find((p) => p.id === id);
-      const allowed = member === player ||
+      const allowed = member === player || member?.owner === player.id ||
         member?.isBot && player === this.host;
       if (member && allowed && this.round.phase === "lobby") {
         if (team >= 0 && team < this.teams.length) member.team = team;
@@ -380,11 +408,12 @@ export class Game {
     if (this.#wantsReset) this.#reset();
     this.#updateRound();
     for (const p of this.players) {
-      if (this.#isStopped) {
-        this.#takeInput(p);
-        p.input = { ...IDLE };
-      } else if (p.bot) p.input = p.bot.drive(p, this.pickups, this.world);
-      else this.#takeInput(p);
+      if (p.bot && !this.#isStopped) {
+        p.input = p.bot.drive(p, this.pickups, this.world);
+      } else if (!p.bot && p.owner === null) this.#takeInput(p);
+    }
+    if (this.#isStopped) {
+      for (const p of this.players) p.input = { ...IDLE };
     }
     this.#effects.push(...stepWorld(this.world));
     if (this.round.phase === "playing") this.#dropStragglers();
@@ -624,6 +653,7 @@ export class Game {
    * Use exactly one input per tick, so nobody can speed up by sending more.
    * If none has arrived, the last one is held; the late input then stays
    * queued, which builds up just enough buffer to absorb network jitter.
+   * Their guests' inputs come along with it.
    */
   #takeInput(p: Player) {
     p.shortestQueue = Math.min(p.shortestQueue, p.queue.length);
@@ -635,10 +665,15 @@ export class Game {
     const next = p.queue.shift();
     if (next) {
       p.input = next.input;
+      for (const guest of this.#guestsOf(p)) {
+        const sent = next.guests?.find((g) => g.id === guest.id);
+        guest.input = sent?.input ?? { ...IDLE };
+      }
       p.ack = next.seq;
       p.starved = 0;
     } else if (++p.starved > STARVED_LIMIT) {
       p.input = { ...IDLE };
+      for (const guest of this.#guestsOf(p)) guest.input = { ...IDLE };
     }
   }
 
@@ -691,7 +726,7 @@ const countSides = (players: Player[]) =>
 
 /** Leaves out the server's own data about a player. */
 function publicState(p: Player): Racer {
-  const { id, name, isBot, team, car, input, health, distance } = p;
+  const { id, name, isBot, owner, team, car, input, health, distance } = p;
   const { points, gained } = p;
   const {
     weapon,
@@ -711,6 +746,7 @@ function publicState(p: Player): Racer {
     id,
     name,
     isBot,
+    owner,
     team,
     car,
     input,

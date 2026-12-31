@@ -58,6 +58,8 @@ export interface Racer {
   id: number;
   name: string;
   isBot: boolean;
+  /** Whose computer they're playing on, if they're somebody's guest. */
+  owner: number | null;
   /** From 0, or null if everyone is on their own. */
   team: number | null;
   car: Car;
