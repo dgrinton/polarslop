@@ -13,6 +13,7 @@ import { MAX_PLAYERS } from "../shared/track.ts";
 import { WEAPON_NAMES } from "../shared/weapons.ts";
 import { RULE_LIMITS, type Rules, USUAL_RULES } from "../shared/world.ts";
 import {
+  DEFAULT_SUDDEN_DEATH,
   isMatchPoint,
   isSuddenDeath,
   MAX_GOAL,
@@ -52,8 +53,8 @@ const knockbackEl = el("knockback") as HTMLInputElement;
 const sizeEl = el("size") as HTMLInputElement;
 const mirrorEl = el("mirror") as HTMLInputElement;
 const endWallsEl = el("end-walls") as HTMLInputElement;
-const weaponsEl = el("open-weapons");
 const allWeaponsEl = el("all-weapons");
+const advancedEl = el("advanced");
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
 
@@ -65,6 +66,8 @@ let isLobby = false;
 /** Someone won the game, and the host decides what's next. */
 let isFinished = false;
 let isOpen = false;
+/** The host is looking at all of the settings. */
+let isAdvanced = false;
 /** What the list shows, to only change it when needed. */
 let shown = "";
 /** The scores have slid to where they are since the round ended. */
@@ -162,19 +165,6 @@ endWallsEl.addEventListener("change", () => {
   shown = "";
 });
 
-/** The page with the settings of the weapons, instead of everything else. */
-function showWeapons(open: boolean) {
-  lobbyEl.classList.toggle("in-weapons", open);
-}
-weaponsEl.addEventListener("click", () => {
-  showWeapons(true);
-  el("close-weapons").focus();
-});
-el("close-weapons").addEventListener("click", () => {
-  showWeapons(false);
-  weaponsEl.focus();
-});
-
 const weaponBoxes = WEAPON_NAMES.map((weapon) => {
   const label = document.createElement("label");
   const box = document.createElement("input");
@@ -186,6 +176,11 @@ const weaponBoxes = WEAPON_NAMES.map((weapon) => {
   label.append(nameOf(weapon), box);
   el("weapon-list").append(label);
   return box;
+});
+
+advancedEl.addEventListener("click", () => {
+  isAdvanced = !isAdvanced;
+  shown = "";
 });
 
 /** Allow every weapon, or none if they all are already. */
@@ -227,8 +222,7 @@ function teamPicker(id: number, name: string, current: number, count: number) {
 export function enableLobby(sendMessage: typeof send) {
   send = sendMessage;
   onPress("Escape", () => {
-    if (isLobby) showWeapons(false);
-    else if (!isFinished) toggle();
+    if (!isLobby && !isFinished) toggle();
   });
 }
 
@@ -353,7 +347,9 @@ export function updateLobby(
   isLobby = round?.phase === "lobby";
   isFinished = round?.phase === "finished";
   if (wasLobby !== isLobby || isFinished) isOpen = false;
-  if (!isLobby || host !== game?.id) showWeapons(false);
+  const hasSettings = isLobby && !!game?.me && host === game.id;
+  lobbyEl.classList.toggle("with-settings", hasSettings);
+  lobbyEl.classList.toggle("advanced", hasSettings && isAdvanced);
   document.body.classList.toggle("in-lobby", isLobby);
   const isOver = round?.phase === "over";
   if (!isOver) hasSlid = false;
@@ -480,26 +476,24 @@ export function updateLobby(
     return row;
   }));
   addEl.hidden = !isHost || hasResults;
-  el("goal-row").hidden = !isHost || !isLobby;
   if (document.activeElement !== goalEl) goalEl.value = String(goal);
-  el("sudden-death-row").hidden = !isHost || !isLobby;
   if (document.activeElement !== suddenEl) {
     suddenEl.value = String(rounds.suddenDeath);
   }
-  el("size-row").hidden = !isHost || !isLobby;
   for (const [rule, input] of RULE_INPUTS) {
     if (document.activeElement !== input) input.value = String(rules[rule]);
   }
-  el("teams-row").hidden = !isHost || !isLobby;
-  el("mirror-row").hidden = !isHost || !isLobby;
   mirrorEl.checked = isMirrored();
-  el("end-walls-row").hidden = !isHost || !isLobby;
   endWallsEl.checked = endWalls;
-  weaponsEl.hidden = !isHost || !isLobby;
-  const left = WEAPON_NAMES.length - banned.length;
-  weaponsEl.textContent = `Weapons (${
-    banned.length === 0 ? "all" : left === 0 ? "none" : left
-  })…`;
+  // So that nothing hidden comes as a surprise.
+  const isUsual = rounds.suddenDeath === DEFAULT_SUDDEN_DEATH &&
+    Object.entries(USUAL_RULES).every(([rule, percent]) =>
+      rules[rule as keyof Rules] === percent
+    ) && !isMirrored() && !endWalls && banned.length === 0;
+  advancedEl.textContent = isAdvanced
+    ? "Hide advanced options"
+    : `Advanced options${isUsual ? "" : " (changed)"}…`;
+  advancedEl.ariaExpanded = String(isAdvanced);
   weaponBoxes.forEach((box, i) =>
     box.checked = !banned.includes(WEAPON_NAMES[i])
   );

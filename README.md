@@ -33,7 +33,7 @@ The host can also change how much damage weapons do, and how hard they throw car
 about, from 0 to 300% of the usual, and how big the cars are, from 50 to 200%.
 
 The host can choose which weapons are in the boxes, too. Without any, there are no
-boxes. All that is under "Weapons" in the lobby.
+boxes.
 
 The walls at the ends of the track change every round. With "Always wall in the
 ends", which is also up to the host, those round the far side are always there,

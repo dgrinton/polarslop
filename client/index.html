@@ -240,14 +240,29 @@
       font-size: 24px;
       overflow-wrap: anywhere;
     }
-    /* Another page of the lobby, instead of everything else. */
-    #weapons-page,
-    #lobby.in-weapons > :not(#weapons-page) {
-      display: none !important;
+    /* The host can open every setting at once, next to the players. */
+    #lobby.advanced:not([hidden]) {
+      width: 1080px;
     }
-    #lobby.in-weapons > #weapons-page {
-      display: grid !important;
-      gap: 14px;
+    #lobby:not(.with-settings) .host-only,
+    #lobby:not(.advanced) .advanced-only {
+      display: none;
+    }
+    #lobby-columns {
+      display: grid;
+      gap: 14px 32px;
+      align-items: start;
+    }
+    .advanced #lobby-columns {
+      grid-template-columns: 1.45fr 1.1fr 0.7fr;
+    }
+    #lobby-columns > div {
+      display: grid;
+      gap: 12px;
+    }
+    #lobby h3 {
+      margin: 0;
+      font-size: 18px;
     }
     #weapon-list {
       display: grid;
@@ -382,7 +397,7 @@
     .score-scale span:last-child {
       text-align: right;
     }
-    :is(#teams-row, #goal-row, #sudden-death-row, #damage-row, #knockback-row, #size-row, #mirror-row, #end-walls-row, #weapon-list label):not([hidden]) {
+    :is(#lobby .row, #weapon-list label) {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -650,6 +665,14 @@
         margin: 0;
       }
     }
+    @media (max-width: 960px) {
+      #lobby.advanced:not([hidden]) {
+        width: 460px;
+      }
+      .advanced #lobby-columns {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
     @media (max-height: 420px) {
       #start :is(input, button) {
         padding: 7px 12px;
@@ -853,39 +876,45 @@
     <div id="lobby" hidden>
       <h2 id="lobby-title"></h2>
       <div id="scores" hidden></div>
-      <ul id="players"></ul>
-      <div class="buttons">
-        <button id="add-bot" type="button">Add a bot</button>
-        <button id="add-guest" type="button">Add a human</button>
+      <div id="lobby-columns">
+        <div>
+          <ul id="players"></ul>
+          <div class="buttons">
+            <button id="add-bot" type="button">Add a bot</button>
+            <button id="add-guest" type="button">Add a human</button>
+          </div>
+        </div>
+        <div class="host-only">
+          <h3 class="advanced-only">Rules</h3>
+          <div class="row">Teams <div id="teams"></div></div>
+          <label class="row">Points to win (0: no end)
+            <input id="goal" type="number" min="0"></label>
+          <label class="row advanced-only">Rounds until sudden death (0: never)
+            <input id="sudden-death" type="number" min="0"></label>
+          <label class="row advanced-only">Car size (%)
+            <input id="size" type="number" step="10"></label>
+          <label class="row advanced-only">Weapon damage (%)
+            <input id="damage" type="number" min="0" step="10"></label>
+          <label class="row advanced-only">Weapon knockback (%)
+            <input id="knockback" type="number" min="0" step="10"></label>
+          <label class="row advanced-only">Mirror mode
+            <input id="mirror" type="checkbox"></label>
+          <label class="row advanced-only">Always wall in the ends
+            <input id="end-walls" type="checkbox"></label>
+        </div>
+        <div class="advanced-only">
+          <h3>Weapons</h3>
+          <div id="weapon-list"></div>
+          <button id="all-weapons" type="button">Select none</button>
+        </div>
       </div>
-      <div id="teams-row">Teams <div id="teams"></div></div>
-      <label id="goal-row">Points to win (0: no end)
-        <input id="goal" type="number" min="0"></label>
-      <label id="sudden-death-row">Rounds until sudden death (0: never)
-        <input id="sudden-death" type="number" min="0"></label>
-      <label id="size-row">Car size (%)
-        <input id="size" type="number" step="10"></label>
-      <label
-        id="mirror-row">Mirror mode <input id="mirror" type="checkbox"></label>
-      <label id="end-walls-row">Always wall in the ends
-        <input id="end-walls" type="checkbox"></label>
-      <button id="open-weapons" type="button">Weapons…</button>
+      <button id="advanced" class="host-only" type="button"></button>
       <div id="lobby-note"></div>
       <div id="lobby-buttons" class="buttons">
         <button id="leave" type="button">Leave</button>
         <button id="back-to-lobby" type="button">Back to lobby</button>
         <button id="close-lobby" type="button">Close</button>
         <button id="start-game" type="button">Start</button>
-      </div>
-      <div id="weapons-page">
-        <h2>Weapons</h2>
-        <button id="all-weapons" type="button">Select none</button>
-        <div id="weapon-list"></div>
-        <label id="damage-row">Weapon damage (%)
-          <input id="damage" type="number" min="0" step="10"></label>
-        <label id="knockback-row">Weapon knockback (%)
-          <input id="knockback" type="number" min="0" step="10"></label>
-        <button id="close-weapons" type="button">Back</button>
       </div>
     </div>
     <label id="volume-row">Volume
