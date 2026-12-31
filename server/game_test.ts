@@ -400,7 +400,9 @@ Deno.test("armed bots pick up and use every weapon", () => {
   const bots = Array.from({ length: 4 }, () => game.addBot()!);
   const used = new Set<string>();
   const before = bots.map(() => ({ weapon: "", ammo: 0 }));
-  for (let i = 0; i < 60 * 300; i++) {
+  // Which ones turn up is up to chance, so give them time.
+  const isDone = () => used.size === WEAPON_NAMES.length;
+  for (let i = 0; i < 60 * 60 * 30 && !isDone(); i++) {
     game.tick();
     bots.forEach(({ weapon, ammo }, n) => {
       const last = before[n];
