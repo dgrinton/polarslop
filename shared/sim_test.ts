@@ -3,6 +3,8 @@ import {
   CENTRE_HEIGHT,
   dot,
   type Ground,
+  INERTIA,
+  MAX_SPIN,
   orientationOf,
   type Surface,
 } from "./body.ts";
@@ -757,4 +759,36 @@ Deno.test("bends are like the straights, with more grip outside them", () => {
     }
     assert(outside > 0);
   }
+});
+
+Deno.test("cars that hit each other never gain energy", () => {
+  const energy = ({ vx, vz, yawRate, pitchRate, rollRate }: Car) => {
+    // Spins get cut to the limit as soon as the car moves.
+    const spin = Math.hypot(yawRate, pitchRate, rollRate);
+    const part = Math.min(1, MAX_SPIN / Math.max(spin, 1e-9)) ** 2;
+    const [pitching, yawing, rolling] = INERTIA;
+    return (vx ** 2 + vz ** 2 +
+      part * (pitching * pitchRate ** 2 + yawing * yawRate ** 2 +
+          rolling * rollRate ** 2)) / 2;
+  };
+  let hits = 0;
+  for (let speed = 5; speed <= 60; speed += 5) {
+    for (const other of [0, 0.5, -1]) {
+      for (let heading = 0; heading < 2 * Math.PI; heading += Math.PI / 8) {
+        for (const x of [-1.5, -0.7, 0, 0.7, 1.5]) {
+          const a = { ...spawnCar(), x: 0, z: 0, heading: 0, vz: speed };
+          const b = { ...spawnCar(), x, z: 2.2, heading };
+          b.vx = Math.sin(heading) * speed * other;
+          b.vz = Math.cos(heading) * speed * other;
+          const before = energy(a) + energy(b);
+          const { vz } = a;
+          collide(a, b);
+          if (a.vz !== vz) hits++;
+          const gained = energy(a) + energy(b) - before;
+          assert(gained < 1e-6, `${gained} at ${[speed, other, heading, x]}`);
+        }
+      }
+    }
+  }
+  assert(hits > 100);
 });

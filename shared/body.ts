@@ -94,7 +94,7 @@ const MAX_DEPTH = 0.8;
  * In radians per second. Any faster, and a corner that catches the ground
  * throws the car sky-high.
  */
-const MAX_SPIN = 10;
+export const MAX_SPIN = 10;
 /** Bodywork moving slower than this, all told, comes to rest. */
 const REST_SPEED = 0.25;
 

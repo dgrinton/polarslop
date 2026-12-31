@@ -140,7 +140,11 @@ export const CAR_RADIUS = 1.4;
 export const BUMPER_OFFSET = 0.85;
 export const BUMPER_RADIUS = 0.95;
 export const CAR_HEIGHT = 1.2;
-const CAR_BOUNCE = 1.5;
+/**
+ * How fast cars part, compared to how fast they met. From about 0.8, spinning
+ * them as well would add energy.
+ */
+const CAR_BOUNCE = 0.8;
 
 /**
  * How low cars hit each other, relative to their centres: exaggerated, to roll
