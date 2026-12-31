@@ -252,6 +252,11 @@
       outline: 3px solid #fff;
       outline-offset: 2px;
     }
+    /* Whatever a controller has chosen. */
+    .pad :is(#start, #lobby) :is(button, input):focus {
+      outline: 3px solid #fff;
+      outline-offset: 2px;
+    }
     #lobby #players button {
       padding: 4px 10px;
       font-size: 14px;
@@ -840,7 +845,7 @@
         <div
           class="keys-only">WASD / arrows: drive<br>Space / Shift: handbrake<br>F / Enter / click: fire</div>
         <span id="pad-help"
-          hidden><br>Controller: stick to steer, triggers to go and brake,<br>A / LB: handbrake, X / RB: fire</span>
+          hidden><br>Controller: stick to steer, triggers to go and brake,<br>A / LB: handbrake, X / RB: fire, Start: menu</span>
         <div><button id="open-lobby" type="button">Menu<span class="keys-only"> (Esc)</span></button></div>
       </div>
       <div

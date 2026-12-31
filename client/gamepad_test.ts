@@ -14,6 +14,9 @@ const REST = {
   throttle: 0,
   handbrake: false,
   fire: false,
+  accept: false,
+  back: false,
+  menu: false,
 };
 
 Deno.test("a controller at rest does nothing, even if its sticks drift", () => {
@@ -40,6 +43,23 @@ Deno.test("triggers, buttons and the D-pad work in both layouts", () => {
     assertEquals([state.handbrake, state.fire], [true, true]);
   }
   assertEquals(pad("standard", [0, 0, 0, 0], [6])!.throttle, -1);
+});
+
+Deno.test("the menu button is in a different place in each layout", () => {
+  for (
+    const [mapping, axes, menu] of [
+      ["standard", 4, 9],
+      ["", 8, 7],
+    ] as const
+  ) {
+    const at = (button: number) => pad(mapping, Array(axes).fill(0), [button])!;
+    assertEquals([at(menu).menu, at(0).accept, at(1).back], [true, true, true]);
+    assertEquals([at(0).menu, at(menu).accept, at(menu).back], [
+      false,
+      false,
+      false,
+    ]);
+  }
 });
 
 Deno.test("things that aren't controllers are ignored", () => {

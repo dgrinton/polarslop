@@ -5,6 +5,7 @@ import type {
   Snapshot,
 } from "../shared/protocol.ts";
 import type { Rounds } from "../shared/scoring.ts";
+import { updateMenuPad } from "./menu_pad.ts";
 import { WEAPON_NAMES } from "../shared/weapons.ts";
 import { DT, IDLE, type Input } from "../shared/sim.ts";
 import { isAlive } from "../shared/world.ts";
@@ -207,6 +208,7 @@ function frame(now: number) {
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   accumulator += dt;
+  updateMenuPad(dt);
   while (accumulator >= DT) {
     if (demo) show(demo.tick());
     else {

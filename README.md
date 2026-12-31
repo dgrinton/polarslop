@@ -53,6 +53,10 @@ rounds, press "Watch one bot drive alone", or open
 | Handbrake | Space or Shift    | A or LB            |                |
 | Fire      | F, Enter or click | X or RB            | Fire           |
 
+Controllers work in the menus too: move with the stick or the D-pad, press A to
+choose and B to go back. Left and right change numbers. Start opens the menu.
+You still need a keyboard to type a name, and a click or a key press for sound.
+
 On a phone, the car accelerates by itself. For a boost, hold Brake, and let go
 as the countdown reaches GO.
 

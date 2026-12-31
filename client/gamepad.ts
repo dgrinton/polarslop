@@ -8,6 +8,10 @@ export interface PadState {
   throttle: number;
   handbrake: boolean;
   fire: boolean;
+  /** In menus: A, B, and the button that opens them. */
+  accept: boolean;
+  back: boolean;
+  menu: boolean;
 }
 
 type Pad = Pick<Gamepad, "mapping" | "axes"> & {
@@ -26,11 +30,13 @@ function withoutDeadZone(value: number) {
 export function readPad({ mapping, axes, buttons }: Pad): PadState | null {
   const down = (i: number) => buttons[i]?.pressed ?? false;
   let left: number, right: number, dpadRight: number, dpadUp: number;
+  let menu: number;
   if (mapping === "standard") {
     left = buttons[6]?.value ?? 0;
     right = buttons[7]?.value ?? 0;
     dpadRight = Number(down(15)) - Number(down(14));
     dpadUp = Number(down(12)) - Number(down(13));
+    menu = 9;
   } else if (axes.length === 8) {
     // Browsers don't know every model. This is how Linux itself lays out Xbox
     // controllers, with triggers from -1 to 1, or 0 until first touched.
@@ -39,6 +45,7 @@ export function readPad({ mapping, axes, buttons }: Pad): PadState | null {
     right = trigger(axes[5]);
     dpadRight = axes[6];
     dpadUp = -axes[7];
+    menu = 7;
   } else return null;
 
   const clamp = (v: number) => Math.max(-1, Math.min(1, v));
@@ -49,6 +56,9 @@ export function readPad({ mapping, axes, buttons }: Pad): PadState | null {
     throttle: right - left,
     handbrake: down(0) || down(4),
     fire: down(2) || down(5),
+    accept: down(0),
+    back: down(1),
+    menu: down(menu),
   };
 }
 

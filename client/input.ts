@@ -1,4 +1,5 @@
 import { readPads } from "./gamepad.ts";
+import { isMenuOpen } from "./menu_pad.ts";
 import { readThumbs } from "./touch.ts";
 
 const held = new Set<string>();
@@ -48,8 +49,8 @@ export function readControls(): Controls {
     handbrake: down("Space", "ShiftLeft", "ShiftRight") === 1,
     fire: down("KeyF", "Enter", "Click") === 1,
   };
-  const pads = readPads();
-  const thumbs = pads.length === 0 ? readThumbs() : null;
+  const pads = isMenuOpen() ? [] : readPads();
+  const thumbs = readPads().length === 0 ? readThumbs() : null;
   if (thumbs) {
     controls.throttle = clamp(controls.throttle + thumbs.throttle);
     controls.right = clamp(controls.right + thumbs.right);
