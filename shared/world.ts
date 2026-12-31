@@ -150,6 +150,15 @@ export type Effect =
     | { kind: "shotgun"; heading: number; pitch: number; roll: number }
   );
 
+/** What the host can change about weapons, as percentages of the usual. */
+export interface Rules {
+  damage: number;
+  /** How hard they throw cars about. */
+  knockback: number;
+}
+export const USUAL_RULES: Rules = { damage: 100, knockback: 100 };
+export const MAX_RULE = 300;
+
 /** R lets the server attach its own data to each racer. */
 export interface World<R extends Racer = Racer> {
   racers: R[];
@@ -159,6 +168,7 @@ export interface World<R extends Racer = Racer> {
   missiles: Missile[];
   /** Which walls are standing. Changes every round. */
   walls: Standing;
+  rules: Rules;
   /** Ticks left of the countdown, during which nobody can drive or shoot. */
   locked: number;
 }

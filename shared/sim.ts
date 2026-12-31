@@ -632,14 +632,25 @@ export function thrust(car: Car, acceleration: number) {
   );
 }
 
-/** Throw a car up and away from a blast. Returns the strength felt, 0 to 1. */
-export function applyExplosion(car: Car, x: number, y: number, z: number) {
+/**
+ * Throw a car up and away from a blast, this many times as hard as usual.
+ * Returns the strength felt, 0 to 1, which doesn't depend on that.
+ */
+export function applyExplosion(
+  car: Car,
+  x: number,
+  y: number,
+  z: number,
+  knockback = 1,
+) {
   if (hasFallen(car)) return 0;
   const dx = car.x - x;
   const dz = car.z - z;
   const dist = Math.hypot(dx, car.y - y, dz);
   if (dist >= BLAST_RADIUS) return 0;
   const strength = 1 - dist / BLAST_RADIUS;
+  if (knockback === 0) return strength;
+  const push = strength * knockback;
 
   const fx = Math.sin(car.heading);
   const fz = Math.cos(car.heading);
@@ -648,11 +659,11 @@ export function applyExplosion(car: Car, x: number, y: number, z: number) {
   const ax = flat > 0.01 ? dx / flat : -fx;
   const az = flat > 0.01 ? dz / flat : -fz;
 
-  car.vx += ax * BLAST_OUT * strength;
-  car.vz += az * BLAST_OUT * strength;
-  car.vy = Math.max(car.vy, 0) + BLAST_UP * strength;
+  car.vx += ax * BLAST_OUT * push;
+  car.vz += az * BLAST_OUT * push;
+  car.vy = Math.max(car.vy, 0) + BLAST_UP * push;
 
-  topple(car, ax, az, BLAST_SPIN * strength);
+  topple(car, ax, az, BLAST_SPIN * push);
   return strength;
 }
 

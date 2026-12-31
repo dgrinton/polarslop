@@ -47,6 +47,7 @@ import {
   MAX_HEALTH,
   MAX_IN_VIEW,
   MIN_HEALTH,
+  USUAL_RULES,
 } from "../shared/world.ts";
 import {
   ALL_WALLS,
@@ -285,6 +286,58 @@ Deno.test("the flamethrower burns behind the car only", () => {
   target.car.z = shooter.car.z - 5;
   run(game, 9);
   assert(target.health < MAX_HEALTH - 5);
+});
+
+Deno.test("the host decides how strong weapons are, in the lobby", () => {
+  const game = new Game({ lobby: true });
+  const [host, other] = [game.join()!, game.join()!];
+  const set = (p: Player, percent: number) =>
+    game.receive(p, { type: "rule", rule: "damage", percent });
+  set(other, 10);
+  assertEquals(game.world.rules, USUAL_RULES);
+  set(host, 50);
+  assertEquals(game.world.rules, { ...USUAL_RULES, damage: 50 });
+  game.play();
+  set(host, 70);
+  assertEquals(game.world.rules.damage, 50);
+});
+
+Deno.test("damage and knockback scale with the rules, for every weapon", () => {
+  /** How a car fares right after being hit. */
+  const hit = (weapon: Weapon, damage: number, knockback: number) => {
+    const { game, shooter, target } = duel(weapon);
+    game.world.rules = { damage, knockback };
+    const gap = weapon === "flamethrower" ? -5 : weapon === "shotgun" ? 4 : 15;
+    target.car.z = shooter.car.z + gap;
+    until(game, () => {
+      press(game, shooter, fire);
+      return target.health < MAX_HEALTH || Math.abs(target.car.vz) > 0.1 ||
+        !shooter.weapon && game.world.shells.length === 0;
+    });
+    return {
+      lost: MAX_HEALTH - target.health,
+      speed: Math.hypot(target.car.vx, target.car.vy, target.car.vz),
+    };
+  };
+  for (
+    const weapon of [
+      "mortar",
+      "machinegun",
+      "flamethrower",
+      "shotgun",
+      "laser",
+    ] as const
+  ) {
+    const usual = hit(weapon, 100, 100);
+    assert(usual.lost > 0, weapon);
+    const gentle = hit(weapon, 50, 0);
+    assertAlmostEquals(gentle.lost, usual.lost / 2, 1e-6, weapon);
+    assert(gentle.speed < 0.2, `${weapon}: ${gentle.speed} m/s`);
+    const harmless = hit(weapon, 0, 200);
+    assertEquals(harmless.lost, 0, weapon);
+    if (weapon === "flamethrower") continue;
+    assert(harmless.speed > usual.speed * 1.5, weapon);
+  }
 });
 
 Deno.test("firing a flamethrower backwards pushes the car forwards", () => {

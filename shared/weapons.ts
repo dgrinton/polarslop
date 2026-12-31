@@ -177,9 +177,18 @@ export function nextShotId(racer: Racer) {
 }
 
 /** Never knocks anyone out by itself. */
-function hurt(racer: Racer, damage: number) {
+function hurt({ rules }: World, racer: Racer, usual: number) {
+  const damage = usual * rules.damage / 100;
   if (racer.health <= MIN_HEALTH) return;
   racer.health = Math.max(MIN_HEALTH, racer.health - damage);
+}
+
+/** How hard weapons throw cars about, compared to the usual. */
+const knockbackOf = ({ rules }: World) => rules.knockback / 100;
+
+/** Throw a car upwards, unless it's in the air already. */
+function hop(car: Car, speed: number) {
+  if (!isAirborne(car)) car.vy = Math.max(car.vy, speed);
 }
 
 /** Cars other than the shooter that can be hit, at about the same height. */
@@ -287,9 +296,10 @@ function fireBullet(world: World, racer: Racer, effects: Effect[]) {
   const heading = aimGun(world, racer) + spread;
   const hit = castRay(world, racer, { ...car, heading });
   if (hit.target) {
-    hurt(hit.target, BULLET_DAMAGE);
-    hit.target.car.vx += Math.sin(heading) * BULLET_PUSH;
-    hit.target.car.vz += Math.cos(heading) * BULLET_PUSH;
+    hurt(world, hit.target, BULLET_DAMAGE);
+    const push = BULLET_PUSH * knockbackOf(world);
+    hit.target.car.vx += Math.sin(heading) * push;
+    hit.target.car.vz += Math.cos(heading) * push;
   } else if (hit.distance === GUN_RANGE) {
     // Bullets fly over mines, until they come down at the end of their range.
     setOffMines(world, { ...hit, y: 0 }, MINE_TRIGGER_DISTANCE, effects);
@@ -315,7 +325,7 @@ function burn(world: World, racer: Racer) {
   thrust(car, FLAME_THRUST);
   for (const target of targets(world, racer)) {
     if (isInFlame(world, car, target.car)) {
-      hurt(target, FLAME_DAMAGE);
+      hurt(world, target, FLAME_DAMAGE);
     }
   }
   if (isAirborne(car)) return;
@@ -372,11 +382,13 @@ function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
     const hit = shotgunHit(world, car, target.car);
     if (!hit) continue;
     const { ax, az, strength } = hit;
-    hurt(target, SHOTGUN_DAMAGE * strength);
-    target.car.vx += ax * SHOTGUN_PUSH * strength;
-    target.car.vz += az * SHOTGUN_PUSH * strength;
-    if (!isAirborne(target.car)) target.car.vy = SHOTGUN_HOP;
-    topple(target.car, ax, az, SHOTGUN_SPIN * strength);
+    hurt(world, target, SHOTGUN_DAMAGE * strength);
+    const knockback = knockbackOf(world);
+    const push = SHOTGUN_PUSH * strength * knockback;
+    target.car.vx += ax * push;
+    target.car.vz += az * push;
+    hop(target.car, SHOTGUN_HOP * knockback);
+    topple(target.car, ax, az, SHOTGUN_SPIN * strength * knockback);
   }
   const { heading, pitch, roll } = car;
   effects.push({
@@ -439,11 +451,12 @@ function fireLaser(world: World, racer: Racer, effects: Effect[]) {
   const ax = Math.sin(car.heading);
   const az = Math.cos(car.heading);
   for (const target of laserHits(world, racer)) {
-    hurt(target, LASER_DAMAGE);
-    target.car.vx += ax * LASER_PUSH;
-    target.car.vz += az * LASER_PUSH;
-    if (!isAirborne(target.car)) target.car.vy = LASER_HOP;
-    topple(target.car, ax, az, LASER_SPIN);
+    hurt(world, target, LASER_DAMAGE);
+    const knockback = knockbackOf(world);
+    target.car.vx += ax * LASER_PUSH * knockback;
+    target.car.vz += az * LASER_PUSH * knockback;
+    hop(target.car, LASER_HOP * knockback);
+    topple(target.car, ax, az, LASER_SPIN * knockback);
   }
   effects.push({
     kind: "laser",
@@ -690,7 +703,8 @@ export function explode(
   { id, x, y, z }: { id: number; x: number; y: number; z: number },
 ): Effect {
   for (const r of world.racers) {
-    hurt(r, applyExplosion(r.car, x, y, z) * BLAST_DAMAGE);
+    const strength = applyExplosion(r.car, x, y, z, knockbackOf(world));
+    hurt(world, r, strength * BLAST_DAMAGE);
   }
   return { kind: "boom", id, x, y, z };
 }

@@ -2,7 +2,13 @@
 import { type Weapon, WEAPON_NAMES } from "./weapons.ts";
 import { MAX_GOAL, MAX_SUDDEN_DEATH, type Rounds } from "./scoring.ts";
 import type { Aim, Input } from "./sim.ts";
-import type { Effect, World } from "./world.ts";
+import {
+  type Effect,
+  MAX_RULE,
+  type Rules,
+  USUAL_RULES,
+  type World,
+} from "./world.ts";
 
 export const MAX_NAME_LENGTH = 16;
 /** How many teams there can be. 0 is everyone for themselves. */
@@ -24,6 +30,8 @@ export type ClientMessage =
   | { type: "goal"; points: number }
   /** From the host, in the lobby: rounds until sudden death, or 0 for never. */
   | { type: "suddenDeath"; rounds: number }
+  /** From the host, in the lobby: how strong weapons are. */
+  | { type: "rule"; rule: keyof Rules; percent: number }
   /** From the host, in the lobby: swap left and right on the track, or not. */
   | { type: "mirror"; on: boolean }
   /** From the host, in the lobby: play in this many teams, or 0 for none. */
@@ -146,6 +154,12 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
     return Number.isInteger(m.rounds) && m.rounds >= 0 &&
         m.rounds <= MAX_SUDDEN_DEATH
       ? { type: "suddenDeath", rounds: m.rounds }
+      : null;
+  }
+  if (m?.type === "rule") {
+    return Object.hasOwn(USUAL_RULES, m.rule) && Number.isInteger(m.percent) &&
+        m.percent >= 0 && m.percent <= MAX_RULE
+      ? { type: "rule", rule: m.rule, percent: m.percent }
       : null;
   }
   if (m?.type === "mirror") {

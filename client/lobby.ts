@@ -9,6 +9,7 @@ import {
   TEAM_COUNTS,
 } from "../shared/protocol.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
+import { MAX_RULE, type Rules, USUAL_RULES } from "../shared/world.ts";
 import {
   isMatchPoint,
   isSuddenDeath,
@@ -35,6 +36,8 @@ const startEl = el("start-game");
 const closeEl = el("close-lobby");
 const goalEl = el("goal") as HTMLInputElement;
 const suddenEl = el("sudden-death") as HTMLInputElement;
+const damageEl = el("damage") as HTMLInputElement;
+const knockbackEl = el("knockback") as HTMLInputElement;
 const mirrorEl = el("mirror") as HTMLInputElement;
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
@@ -113,6 +116,16 @@ onNumber(
   MAX_SUDDEN_DEATH,
   (rounds) => ({ type: "suddenDeath", rounds }),
 );
+onNumber(
+  damageEl,
+  MAX_RULE,
+  (percent) => ({ type: "rule", rule: "damage", percent }),
+);
+onNumber(
+  knockbackEl,
+  MAX_RULE,
+  (percent) => ({ type: "rule", rule: "knockback", percent }),
+);
 
 mirrorEl.addEventListener("change", () => {
   change({ type: "mirror", on: mirrorEl.checked });
@@ -150,9 +163,13 @@ export function enableLobby(sendMessage: typeof send) {
   onPress("Escape", () => !isLobby && !isFinished && toggle());
 }
 
-const settingsText = (goal: number, suddenDeath: number) =>
+const settingsText = (goal: number, suddenDeath: number, rules: Rules) =>
   (goal > 0 ? `First to ${goal} points.` : "No end.") +
   (suddenDeath > 0 ? ` Sudden death after ${suddenDeath} rounds.` : "") +
+  (rules.damage !== USUAL_RULES.damage ? ` Damage ${rules.damage}%.` : "") +
+  (rules.knockback !== USUAL_RULES.knockback
+    ? ` Knockback ${rules.knockback}%.`
+    : "") +
   (isMirrored() ? " Mirror mode." : "");
 
 interface Score {
@@ -254,6 +271,7 @@ export function updateLobby(
   lobbyEl.hidden = !game || !(isLobby || hasResults || isOpen);
   if (!game || lobbyEl.hidden) return;
 
+  const { rules } = game.world;
   const isHost = !!game.me && host === game.id;
   const players = game.racers.map((r) => ({
     id: r.id,
@@ -275,6 +293,7 @@ export function updateLobby(
     goal,
     rounds,
     isMirrored(),
+    rules,
     round,
   ]);
   if (now === shown) return;
@@ -286,6 +305,7 @@ export function updateLobby(
       goal,
       suddenDeath: rounds.suddenDeath,
       mirror: isMirrored(),
+      rules,
     });
   }
 
@@ -351,6 +371,14 @@ export function updateLobby(
   if (document.activeElement !== suddenEl) {
     suddenEl.value = String(rounds.suddenDeath);
   }
+  el("damage-row").hidden = !isHost || !isLobby;
+  if (document.activeElement !== damageEl) {
+    damageEl.value = String(rules.damage);
+  }
+  el("knockback-row").hidden = !isHost || !isLobby;
+  if (document.activeElement !== knockbackEl) {
+    knockbackEl.value = String(rules.knockback);
+  }
   el("teams-row").hidden = !isHost || !isLobby;
   el("mirror-row").hidden = !isHost || !isLobby;
   mirrorEl.checked = isMirrored();
@@ -375,7 +403,7 @@ export function updateLobby(
       : ""
     : !isHost
     ? `${
-      settingsText(goal, rounds.suddenDeath)
+      settingsText(goal, rounds.suddenDeath, rules)
     } Waiting for ${hostName} to start the game.`
     : players.length < 2
     ? "On your own, you can only practise."

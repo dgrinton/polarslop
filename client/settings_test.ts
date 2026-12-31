@@ -3,6 +3,7 @@ import { Game } from "../server/game.ts";
 import { parseClientMessage } from "../shared/protocol.ts";
 import { DEFAULT_SUDDEN_DEATH } from "../shared/scoring.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
+import { MAX_RULE, USUAL_RULES } from "../shared/world.ts";
 import { parseSettings, type Settings, setUp } from "./settings.ts";
 
 Deno.test("a new room gets the host's settings, however many bots it has", () => {
@@ -17,6 +18,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
         goal: 5,
         suddenDeath: 4,
         mirror: true,
+        rules: { damage: 50, knockback: 200 },
       };
       const ids = game.players.filter((p) => p.isBot).map((p) => p.id);
       for (const message of setUp(settings, ids)) {
@@ -25,6 +27,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
       assertEquals(game.players.filter((p) => p.isBot).length, bots);
       assertEquals([game.teams.length, game.goal, game.mirror], [2, 5, true]);
       assertEquals(game.rounds.suddenDeath, 4);
+      assertEquals(game.world.rules, settings.rules);
       const blue = game.players.filter((p) => p.team === 0).length;
       assertEquals(blue, Math.ceil((bots + 1) / 2));
     }
@@ -32,7 +35,14 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
 });
 
 Deno.test("only sensible settings are remembered", () => {
-  const good = { bots: 3, teams: 2, goal: 10, suddenDeath: 5, mirror: false };
+  const good = {
+    bots: 3,
+    teams: 2,
+    goal: 10,
+    suddenDeath: 5,
+    mirror: false,
+    rules: { damage: 0, knockback: MAX_RULE },
+  };
   assertEquals(parseSettings(JSON.stringify(good)), good);
   const bad = [
     { ...good, bots: MAX_PLAYERS },
@@ -41,14 +51,17 @@ Deno.test("only sensible settings are remembered", () => {
     { ...good, goal: -1 },
     { ...good, suddenDeath: 1.5 },
     { ...good, mirror: undefined },
+    { ...good, rules: { damage: 50 } },
+    { ...good, rules: { damage: 50, knockback: MAX_RULE + 1 } },
     null,
   ];
   for (const b of bad) assertEquals(parseSettings(JSON.stringify(b)), null);
-  // From before there was sudden death.
-  const { suddenDeath: _, ...old } = good;
+  // From before there was sudden death, or rules to change.
+  const { suddenDeath: _, rules: __, ...old } = good;
   assertEquals(parseSettings(JSON.stringify(old)), {
     ...old,
     suddenDeath: DEFAULT_SUDDEN_DEATH,
+    rules: USUAL_RULES,
   });
   for (const text of [null, "", "{"]) assertEquals(parseSettings(text), null);
 });

@@ -257,7 +257,9 @@
       font-size: 14px;
     }
     #goal,
-    #sudden-death {
+    #sudden-death,
+    #damage,
+    #knockback {
       box-sizing: border-box;
       width: 72px;
       padding: 8px;
@@ -323,7 +325,7 @@
     .score-scale span:last-child {
       text-align: right;
     }
-    :is(#teams-row, #goal-row, #sudden-death-row, #mirror-row):not([hidden]) {
+    :is(#teams-row, #goal-row, #sudden-death-row, #damage-row, #knockback-row, #mirror-row):not([hidden]) {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -798,6 +800,10 @@
         <input id="goal" type="number" min="0"></label>
       <label id="sudden-death-row">Rounds until sudden death (0: never)
         <input id="sudden-death" type="number" min="0"></label>
+      <label id="damage-row">Weapon damage (%)
+        <input id="damage" type="number" min="0" step="10"></label>
+      <label id="knockback-row">Weapon knockback (%)
+        <input id="knockback" type="number" min="0" step="10"></label>
       <label
         id="mirror-row">Mirror mode <input id="mirror" type="checkbox"></label>
       <div id="lobby-note"></div>

@@ -9,7 +9,12 @@ import { Euler, Quaternion } from "three";
 import type { Snapshot } from "../shared/protocol.ts";
 import type { Car, Input } from "../shared/sim.ts";
 import { ALL_WALLS } from "../shared/track.ts";
-import { type Effect, stepWorld, type World } from "../shared/world.ts";
+import {
+  type Effect,
+  stepWorld,
+  USUAL_RULES,
+  type World,
+} from "../shared/world.ts";
 
 type Shot = { id: number; x: number; y: number; z: number };
 
@@ -49,6 +54,7 @@ export class Prediction {
     mines: [],
     missiles: [],
     walls: ALL_WALLS,
+    rules: USUAL_RULES,
     locked: 0,
   };
   /** Our inputs that the server hasn't acknowledged. */

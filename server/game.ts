@@ -34,6 +34,7 @@ import {
   MAX_IN_VIEW,
   type Racer,
   stepWorld,
+  USUAL_RULES,
   type World,
 } from "../shared/world.ts";
 import { Bot } from "./bot.ts";
@@ -111,6 +112,7 @@ export class Game {
     mines: [],
     missiles: [],
     walls: ALL_WALLS,
+    rules: USUAL_RULES,
     locked: 0,
   };
   round: Round;
@@ -290,6 +292,11 @@ export class Game {
     } else if (message.type === "suddenDeath") {
       if (player === this.host && this.round.phase === "lobby") {
         this.rounds.suddenDeath = message.rounds;
+      }
+    } else if (message.type === "rule") {
+      if (player === this.host && this.round.phase === "lobby") {
+        const { rule, percent } = message;
+        this.world.rules = { ...this.world.rules, [rule]: percent };
       }
     } else if (message.type === "mirror") {
       if (player === this.host && this.round.phase === "lobby") {

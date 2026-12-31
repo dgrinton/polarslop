@@ -9,6 +9,7 @@ import {
   MAX_SUDDEN_DEATH,
 } from "../shared/scoring.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
+import { MAX_RULE, type Rules, USUAL_RULES } from "../shared/world.ts";
 
 export interface Settings {
   bots: number;
@@ -16,6 +17,7 @@ export interface Settings {
   goal: number;
   suddenDeath: number;
   mirror: boolean;
+  rules: Rules;
 }
 
 const KEY = "polarslop.settings";
@@ -26,12 +28,21 @@ const isUpTo = (n: unknown, most: number) =>
 /** Null if there are none, or they don't make sense (any more). */
 export function parseSettings(text: string | null): Settings | null {
   try {
-    const { bots, teams, goal, mirror, suddenDeath = DEFAULT_SUDDEN_DEATH } =
-      JSON.parse(text ?? "");
+    const {
+      bots,
+      teams,
+      goal,
+      mirror,
+      // These came later, so they may be missing.
+      suddenDeath = DEFAULT_SUDDEN_DEATH,
+      rules: { damage, knockback } = USUAL_RULES,
+    } = JSON.parse(text ?? "");
     const isValid = isUpTo(bots, MAX_PLAYERS - 1) && isUpTo(goal, MAX_GOAL) &&
       isUpTo(suddenDeath, MAX_SUDDEN_DEATH) &&
+      isUpTo(damage, MAX_RULE) && isUpTo(knockback, MAX_RULE) &&
       TEAM_COUNTS.includes(teams) && typeof mirror === "boolean";
-    return isValid ? { bots, teams, goal, suddenDeath, mirror } : null;
+    const rules = { damage, knockback };
+    return isValid ? { bots, teams, goal, suddenDeath, mirror, rules } : null;
   } catch {
     return null;
   }
@@ -56,7 +67,7 @@ export function rememberSettings(settings: Settings) {
 
 /** What the host has to send to set up a room, given the bots already in it. */
 export function setUp(
-  { bots, teams, goal, suddenDeath, mirror }: Settings,
+  { bots, teams, goal, suddenDeath, mirror, rules }: Settings,
   botIds: number[],
 ): ClientMessage[] {
   return [
@@ -70,5 +81,7 @@ export function setUp(
     { type: "goal", points: goal },
     { type: "suddenDeath", rounds: suddenDeath },
     { type: "mirror", on: mirror },
+    { type: "rule", rule: "damage", percent: rules.damage },
+    { type: "rule", rule: "knockback", percent: rules.knockback },
   ];
 }
