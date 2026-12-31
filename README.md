@@ -54,6 +54,7 @@ On a phone, the car accelerates by itself. For a boost, hold Brake, and let go
 as the countdown reaches GO.
 
 Press P to show the frame rate, what's being drawn, and how the connection is.
+The version is at the bottom left: the number of commits, and the last one.
 
 - It's icy: brake early for the turns, steer in, then use the gas to swing the
   back round. The handbrake is for tight spins.

@@ -47,6 +47,11 @@
       opacity: 0.45;
       text-decoration: line-through;
     }
+    #version {
+      bottom: 3px;
+      font-size: 11px;
+      opacity: 0.7;
+    }
     #volume-row {
       position: fixed;
       right: 20px;
@@ -860,6 +865,8 @@
       </div>
     </div>
     <div id="speed" class="hud"></div>
+    <!-- The server fills this in. -->
+    <div id="version" class="hud">{version}</div>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

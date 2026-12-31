@@ -24,6 +24,13 @@ const FILES: Record<string, [path: string, type: string]> = {
   "/main.js": ["dist/main.js", "text/javascript; charset=utf-8"],
 };
 
+/** The page, saying which version this is if the build could tell. */
+async function readPage(path: string) {
+  const version = await Deno.readTextFile("client/dist/version.txt")
+    .catch(() => "");
+  return (await Deno.readTextFile(path)).replace("{version}", version);
+}
+
 const rooms = new Rooms(() => {
   const game = new Game({
     lobby: true,
@@ -122,7 +129,10 @@ Deno.serve({
   const file = FILES[pathname];
   if (!file) return new Response("Not found", { status: 404 });
   try {
-    const body = await Deno.readFile(`client/${file[0]}`);
+    const path = `client/${file[0]}`;
+    const body = pathname === "/"
+      ? await readPage(path)
+      : await Deno.readFile(path);
     return new Response(body, {
       headers: { "content-type": file[1], "cache-control": "no-store" },
     });
