@@ -390,6 +390,28 @@ export class Synth {
     }
   }
 
+  /** The snake: a long hiss, and a rattle under it. */
+  snake(place: Place) {
+    this.#hiss(place, 2, 1.5, "highpass", [3200, 4600], { attack: 0.12 });
+    this.#hiss(place, 2.4, 1.3, "bandpass", [5200 * vary(0.1), 2600], {
+      attack: 0.06,
+      q: 1.5,
+    });
+    for (let i = 0; i < 22; i++) {
+      this.#hiss(place, 1.1, 0.03, "bandpass", [2300 * vary(0.1), 1700], {
+        delay: i * 0.045,
+        q: 4,
+      });
+    }
+  }
+
+  /** And its head running into a car. */
+  bite(place: Place) {
+    this.#tone(place, 1.4, 0.25, "sine", [170 * vary(0.1), 45]);
+    this.#hiss(place, 1.8, 0.16, "lowpass", [2600, 300]);
+    this.#hiss(place, 1.2, 0.4, "highpass", [4200, 3000], { attack: 0.03 });
+  }
+
   /** Air rushing in where a car was, and a zap as it's somewhere else. */
   blink(place: Place) {
     for (const detune of [1, 1.5, 2.02]) {

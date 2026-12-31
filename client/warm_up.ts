@@ -14,6 +14,7 @@ import { createLaserSample } from "./laser.ts";
 import { createSlick } from "./marks.ts";
 import { createMissile } from "./projectiles.ts";
 import { camera, scene } from "./scene.ts";
+import { createSnakeModel } from "./snake.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 
 /** Too small to see, but still drawn. */
@@ -32,6 +33,7 @@ export function warmUp(render: () => void) {
     createLaserSample(),
     createBlinkSample(),
     createFaveModel().root,
+    createSnakeModel().root,
     ...createSamples(),
   );
   samples.scale.setScalar(TINY);

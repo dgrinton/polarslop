@@ -16,6 +16,7 @@ import {
   stepCar,
   thrust,
 } from "./sim.ts";
+import { type Snake, stepSnakes } from "./snake.ts";
 import { stepMissiles, stepTargeting } from "./missiles.ts";
 import { isDrivable, LAP_LENGTH, progressAt, type Standing } from "./track.ts";
 import {
@@ -162,6 +163,9 @@ export type Effect =
     /** Fave jumping, and coming down. */
     | { kind: "roar" }
     | { kind: "stomp" }
+    /** The snake leaving, and its head running into a car. */
+    | { kind: "hiss" }
+    | { kind: "bite" }
     | { kind: "bullet" | "laser"; toX: number; toY: number; toZ: number }
     /** From one place to another, by a car of this size, at this speed. */
     | {
@@ -205,6 +209,8 @@ export interface World<R extends Racer = Racer> {
   missiles: Missile[];
   /** Any Faves that have been fired, until they've come down and gone. */
   faves: Fave[];
+  /** Any snakes on the loose. */
+  snakes: Snake[];
   /** Which walls are standing. Changes every round. */
   walls: Standing;
   rules: Rules;
@@ -322,6 +328,7 @@ export function stepWorld(world: World): Effect[] {
     }
   }
   stepFaves(world, effects);
+  stepSnakes(world, effects);
   for (const r of racers) if (isAlive(r)) trackDistance(r);
   forgiveLaps(world);
   stepSlicks(world);

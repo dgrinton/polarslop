@@ -27,6 +27,7 @@ import {
 } from "./track.ts";
 import { blink } from "./blink.ts";
 import { launchFave } from "./fave.ts";
+import { launchSnake } from "./snake.ts";
 import { isLaunched, launch } from "./quadcopter.ts";
 import {
   type Effect,
@@ -52,6 +53,7 @@ export const WEAPONS = {
   quadcopter: { ammo: 200, reload: 0 },
   fave: { ammo: 1, reload: 0 },
   blink: { ammo: 1, reload: 0 },
+  snake: { ammo: 1, reload: 0 },
 } as const;
 export type Weapon = keyof typeof WEAPONS;
 export const WEAPON_NAMES = Object.keys(WEAPONS) as Weapon[];
@@ -196,6 +198,7 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
   else if (weapon === "shotgun") fireShotgun(world, racer, effects);
   else if (weapon === "fave") launchFave(world, racer, effects);
   else if (weapon === "blink") blink(world, racer, effects);
+  else if (weapon === "snake") launchSnake(world, racer, effects);
   else {for (const r of [...world.racers, ...world.missiles]) {
       r.blind = BLIND_TICKS;
     }}

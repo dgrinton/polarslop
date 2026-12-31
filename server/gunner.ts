@@ -1,6 +1,7 @@
 /** Who a bot would hit if it fired now, so that it can pick its moment. */
 import { blinkHits } from "../shared/blink.ts";
 import { LEAP_REACH, preyOf } from "../shared/fave.ts";
+import { nextAhead } from "../shared/snake.ts";
 import { distanceToHairpin, progressAt } from "../shared/track.ts";
 import {
   aimGun,
@@ -23,6 +24,8 @@ const DROP_ASIDE = 5;
 /** Flashbangs are for when an opponent is this close to a turn, or to us. */
 const FLASH_TURN = 120;
 const FLASH_NEAR = 60;
+/** Snakes are for whoever is next on the track, if they're this close. */
+const SNAKE_REACH = 60;
 
 export const areFriends = (a: Racer, b: Racer) =>
   a.team !== null && a.team === b.team;
@@ -57,6 +60,10 @@ function inLine(world: World, racer: Racer): Racer[] {
   if (weapon === "blink") {
     const hits = blinkHits(world, racer);
     return others.filter((r) => hits.includes(r));
+  }
+  if (weapon === "snake") {
+    const next = nextAhead(world, progressAt(car.x, car.z), racer.id);
+    return next && next.gap < SNAKE_REACH ? [next.racer] : [];
   }
   if (weapon === "fave") {
     const prey = preyOf(world, racer);

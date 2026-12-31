@@ -120,6 +120,7 @@ export class Game {
     mines: [],
     missiles: [],
     faves: [],
+    snakes: [],
     walls: ALL_WALLS,
     rules: USUAL_RULES,
     locked: 0,
@@ -430,6 +431,7 @@ export class Game {
       shells: [],
       missiles: [],
       faves: [],
+      snakes: [],
       locked: 0,
     });
     this.#pickups?.reset();

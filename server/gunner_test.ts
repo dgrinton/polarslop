@@ -24,6 +24,7 @@ const PLACES: [Weapon, number][] = [
   ["mine", -15],
   ["oil", -15],
   ["blink", BLINK_DISTANCE],
+  ["snake", 20],
 ];
 
 /** A bot with a weapon, and another car that is always as far ahead of it. */

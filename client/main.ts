@@ -23,6 +23,7 @@ import { Demo } from "./demo.ts";
 import { updateDebris } from "./debris.ts";
 import { updateFaves } from "./fave.ts";
 import "./ice.ts";
+import { updateSnakes } from "./snake.ts";
 import { updateSnow } from "./snow.ts";
 import { updateSpeedLines } from "./speed_lines.ts";
 import { emitPowder, showBanks } from "./banks.ts";
@@ -205,6 +206,7 @@ function updateViews(alpha: number, dt: number) {
   updateMines(game?.world.mines ?? []);
   updateMissiles(game?.inFlight(game.world.missiles, alpha) ?? []);
   updateFaves(game, alpha, dt);
+  updateSnakes(game, alpha);
   updatePickups(pickups);
   updateWeapons(game, alpha);
   updateMarker(game, alpha);

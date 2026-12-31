@@ -26,6 +26,7 @@ import { onMirror } from "./mirror.ts";
 import { objectPerItem } from "./objects.ts";
 import { fire, NOISE, smoke } from "./particles.ts";
 import { NOT_REFLECTED, scene } from "./scene.ts";
+import { showBite } from "./snake.ts";
 import { addSpark, burst } from "./sparks.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 
@@ -520,7 +521,8 @@ function fireShotgun(effect: Extract<Effect, { kind: "shotgun" }>) {
 export function showEffect(effect: Effect) {
   if (effect.kind === "boom") explode(effect);
   else if (effect.kind === "stomp") showStomp(effect);
-  else if (effect.kind === "roar") return;
+  else if (effect.kind === "bite") showBite(effect);
+  else if (effect.kind === "roar" || effect.kind === "hiss") return;
   else if (effect.kind === "bullet") {
     shoot(effect, { x: effect.toX, y: effect.toY, z: effect.toZ });
   } else if (effect.kind === "shotgun") fireShotgun(effect);

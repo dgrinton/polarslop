@@ -206,6 +206,8 @@ function playOneShots(
     else if (e.kind === "roar") synth?.roar(place);
     else if (e.kind === "bullet") synth?.bullet(place);
     else if (e.kind === "laser") synth?.laser(place);
+    else if (e.kind === "hiss") synth?.snake(place);
+    else if (e.kind === "bite") synth?.bite(place);
     else if (e.kind === "blink") synth?.blink(place);
     else synth?.shotgun(place);
   }

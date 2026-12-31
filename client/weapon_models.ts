@@ -614,8 +614,8 @@ function blink(): Shapes {
   };
 }
 
-/** All but Fave, which is drawn by fave.ts rather than as a part of the car. */
-const BUILD: Record<Exclude<Weapon, "fave">, () => Shapes> = {
+/** All but Fave and the snake, which have files of their own. */
+const BUILD: Record<Exclude<Weapon, "fave" | "snake">, () => Shapes> = {
   mortar,
   machinegun,
   flamethrower,
@@ -698,7 +698,7 @@ function build({ solid, glowing, spinning, rotors }: Shapes) {
 const originals = new Map<Weapon, THREE.Group>();
 
 export function createWeaponModel(weapon: Weapon) {
-  if (weapon === "fave") return null;
+  if (weapon === "fave" || weapon === "snake") return null;
   let original = originals.get(weapon);
   if (!original) {
     original = build(BUILD[weapon]());

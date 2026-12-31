@@ -64,6 +64,8 @@ const WHEELS: Vec[] = [
 ];
 /** From the front of the body to the back. */
 export const CAR_LENGTH = 3.4;
+/** From the outside of the wheels on one side to the other. */
+export const CAR_WIDTH = 2.05;
 /** How far the springs give under the weight of the car. */
 const SAG = 0.1;
 const SPRING = GRAVITY / WHEELS.length / SAG;
@@ -79,7 +81,7 @@ export const HULL: readonly Vec[] = [
   ...box(0.85, [-0.25, 0.25], [-CAR_LENGTH / 2, CAR_LENGTH / 2]), // body
   ...box(0.65, [0.7], [-1.05, 0.45]), // roof
   ...box(0.9, [0.65], [-1.8]), // spoiler
-  ...box(1.025, [-0.4, 0.1], [-1.1, 1.1]), // outsides of the wheels
+  ...box(CAR_WIDTH / 2, [-0.4, 0.1], [-1.1, 1.1]), // outsides of the wheels
   [0, -0.25, -1.2],
   [0, -0.25, 0],
   [0, -0.25, 1.2],
