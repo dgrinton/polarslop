@@ -18,6 +18,7 @@ import {
 import { type Effect, isAlive, type Mine } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
 import { carColor } from "./colors.ts";
+import { showBlink } from "./blink.ts";
 import { EXHAUSTS } from "./car_parts.ts";
 import { showStomp } from "./fave.ts";
 import { scorch } from "./marks.ts";
@@ -523,6 +524,7 @@ export function showEffect(effect: Effect) {
   else if (effect.kind === "bullet") {
     shoot(effect, { x: effect.toX, y: effect.toY, z: effect.toZ });
   } else if (effect.kind === "shotgun") fireShotgun(effect);
+  else if (effect.kind === "blink") showBlink(effect);
 }
 
 export function updateEffects(dt: number) {

@@ -163,11 +163,14 @@ function debugAction(
 debugAction("KeyR", "reset", "reset");
 debugAction("KeyK", "kill", "kill");
 debugAction("KeyM", "missile", "missile");
+/** The top row of the keyboard, from 1. */
+const WEAPON_KEYS = [
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => `Digit${n}`),
+  "Minus",
+  "Equal",
+];
 WEAPON_NAMES.forEach((weapon, i) =>
-  onPress(
-    `Digit${(i + 1) % 10}`,
-    () => debug && send({ type: "weapon", weapon }),
-  )
+  onPress(WEAPON_KEYS[i], () => debug && send({ type: "weapon", weapon }))
 );
 onPress("KeyE", () => debug && send({ type: "boom" }));
 

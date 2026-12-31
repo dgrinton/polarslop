@@ -25,6 +25,7 @@ import {
   surfaceAt,
   wallAlong,
 } from "./track.ts";
+import { blink } from "./blink.ts";
 import { launchFave } from "./fave.ts";
 import { isLaunched, launch } from "./quadcopter.ts";
 import {
@@ -50,6 +51,7 @@ export const WEAPONS = {
   laser: { ammo: 1, reload: 0 },
   quadcopter: { ammo: 200, reload: 0 },
   fave: { ammo: 1, reload: 0 },
+  blink: { ammo: 1, reload: 0 },
 } as const;
 export type Weapon = keyof typeof WEAPONS;
 export const WEAPON_NAMES = Object.keys(WEAPONS) as Weapon[];
@@ -92,7 +94,7 @@ export const mortarDistance = (car: Sized) =>
 export const MORTAR_MIN_RANGE = 8;
 export const MORTAR_MAX_RANGE = 55;
 const MORTAR_AIM = 20 * Math.PI / 180;
-const BLAST_DAMAGE = 160; // at the centre
+export const BLAST_DAMAGE = 160; // at the centre
 
 export const GUN_RANGE = 70; // also the length of the laser sight
 const BULLET_DAMAGE = 5.6;
@@ -193,6 +195,7 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
   else if (weapon === "mine") dropMine(world, racer);
   else if (weapon === "shotgun") fireShotgun(world, racer, effects);
   else if (weapon === "fave") launchFave(world, racer, effects);
+  else if (weapon === "blink") blink(world, racer, effects);
   else {for (const r of [...world.racers, ...world.missiles]) {
       r.blind = BLIND_TICKS;
     }}

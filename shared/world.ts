@@ -3,6 +3,7 @@
  * to predict what the server will say, so the same rules apply as in sim.ts:
  * no clocks and no randomness.
  */
+import { BLINK_DISTANCE, BLINKING_TICKS, makeRoom } from "./blink.ts";
 import { type Fave, stepFaves } from "./fave.ts";
 import { stepQuadcopter } from "./quadcopter.ts";
 import {
@@ -78,6 +79,10 @@ export interface Racer {
   tipped: number;
   /** Ticks left of being blinded by a flashbang. */
   blind: number;
+  /** Times they've blinked ever, to tell that from driving there. */
+  blinks: number;
+  /** Ticks left of going through other cars, after blinking. */
+  blinking: number;
   /** Metres driven along the lap since the start line of the first lap. */
   distance: number;
   /** When knocked out: the car being aimed at, and for how many ticks. */
@@ -158,6 +163,19 @@ export type Effect =
     | { kind: "roar" }
     | { kind: "stomp" }
     | { kind: "bullet" | "laser"; toX: number; toY: number; toZ: number }
+    /** From one place to another, by a car of this size, at this speed. */
+    | {
+      kind: "blink";
+      toX: number;
+      toY: number;
+      toZ: number;
+      vx: number;
+      vz: number;
+      heading: number;
+      pitch: number;
+      roll: number;
+      size: number;
+    }
     | { kind: "shotgun"; heading: number; pitch: number; roll: number }
   );
 
@@ -224,11 +242,14 @@ function trackDistance(racer: Racer) {
   if (hasFallen(racer.car)) return;
   const moved = progressAt(x, z) - racer.distance;
   const step = moved - Math.round(moved / LAP_LENGTH) * LAP_LENGTH;
+  // Blinking takes them further, but that's fair.
+  const most = SHORTCUT +
+    (racer.blinking === BLINKING_TICKS ? BLINK_DISTANCE : 0);
   // Over the gap it may yet fall, so wait and see where it lands.
-  if (Math.abs(step) > SHORTCUT && !isDrivable(x, z)) return;
+  if (Math.abs(step) > most && !isDrivable(x, z)) return;
   // Being thrown across the gap onto a later part of the lap doesn't count as
   // having driven there: it puts the car most of a lap behind instead.
-  racer.distance += step > SHORTCUT ? step - LAP_LENGTH : step;
+  racer.distance += step > most ? step - LAP_LENGTH : step;
 }
 
 /**
@@ -276,6 +297,7 @@ export function stepWorld(world: World): Effect[] {
   for (const [i, r] of racers.entries()) {
     if (r.oiled > 0) r.oiled--;
     if (r.blind > 0) r.blind--;
+    if (r.blinking > 0) r.blinking--;
     // Wrecks still slide and get blown about, but nobody is driving.
     const input = world.locked > 0 || !isAlive(r) ? IDLE : r.input;
     const power = 1 + CATCH_UP_BOOST * Math.min(1, behind[i] / MAX_BEHIND);
@@ -292,7 +314,11 @@ export function stepWorld(world: World): Effect[] {
   }
   for (let i = 0; i < racers.length; i++) {
     for (let j = i + 1; j < racers.length; j++) {
-      collide(racers[i].car, racers[j].car);
+      const [a, b] = [racers[i], racers[j]];
+      if (a.blinking === 0 && b.blinking === 0) collide(a.car, b.car);
+      // Whoever blinked last stays where they are.
+      else if (a.blinking >= b.blinking) makeRoom(a.car, b.car);
+      else makeRoom(b.car, a.car);
     }
   }
   stepFaves(world, effects);

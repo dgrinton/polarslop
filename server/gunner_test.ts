@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { MAX_HEALTH, MAX_IN_VIEW } from "../shared/world.ts";
+import { BLINK_DISTANCE } from "../shared/blink.ts";
 import {
   FLAME_RANGE,
   giveWeapon,
@@ -22,6 +23,7 @@ const PLACES: [Weapon, number][] = [
   ["laser", MAX_IN_VIEW - 5],
   ["mine", -15],
   ["oil", -15],
+  ["blink", BLINK_DISTANCE],
 ];
 
 /** A bot with a weapon, and another car that is always as far ahead of it. */

@@ -310,12 +310,15 @@ export const sameHeight = (
   b: Pick<Car, "y" | "size">,
 ) => Math.abs(a.y - b.y) <= CAR_HEIGHT * (a.size + b.size) / 2;
 
-/** Push two overlapping cars apart and bounce them off each other. */
-export function collide(a: Car, b: Car) {
-  if (hasFallen(a) || hasFallen(b) || !sameHeight(a, b)) return;
+/**
+ * Where two cars overlap, if they do: how deep, the direction from a to b, and
+ * which of their bumpers it is.
+ */
+export function overlapOf(a: Car, b: Car) {
+  if (hasFallen(a) || hasFallen(b) || !sameHeight(a, b)) return null;
   const sizes = a.size + b.size;
   const reach = (BUMPER_OFFSET + BUMPER_RADIUS) * sizes;
-  if (Math.hypot(b.x - a.x, b.z - a.z) >= reach) return;
+  if (Math.hypot(b.x - a.x, b.z - a.z) >= reach) return null;
 
   // Find the closest pair of bumpers.
   let gap = Infinity, nx = 1, nz = 0, onA = 0, onB = 0;
@@ -330,7 +333,14 @@ export function collide(a: Car, b: Car) {
     }
   }
   const overlap = BUMPER_RADIUS * sizes - gap;
-  if (overlap <= 0) return;
+  return overlap > 0 ? { overlap, nx, nz, onA, onB } : null;
+}
+
+/** Push two overlapping cars apart and bounce them off each other. */
+export function collide(a: Car, b: Car) {
+  const found = overlapOf(a, b);
+  if (!found) return;
+  const { overlap, nx, nz, onA, onB } = found;
 
   a.x -= nx * overlap / 2;
   a.z -= nz * overlap / 2;

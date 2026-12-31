@@ -390,6 +390,22 @@ export class Synth {
     }
   }
 
+  /** Air rushing in where a car was, and a zap as it's somewhere else. */
+  blink(place: Place) {
+    for (const detune of [1, 1.5, 2.02]) {
+      this.#tone(place, 0.4, 0.3, "sawtooth", [
+        190 * detune * vary(0.02),
+        1900 * detune,
+      ], { attack: 0.02 });
+    }
+    this.#hiss(place, 1.2, 0.3, "bandpass", [500, 6000], {
+      attack: 0.05,
+      q: 2,
+    });
+    this.#tone(place, 1.3, 0.3, "sine", [230, 40], { delay: 0.24 });
+    this.#hiss(place, 1, 0.12, "highpass", [3500, 1800], { delay: 0.24 });
+  }
+
   mortar(place: Place) {
     // Hollow, like the tube that it is.
     this.#tone(place, 1.5, 0.34, "sine", [240 * vary(0.05), 62]);

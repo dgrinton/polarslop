@@ -11,6 +11,7 @@ import type { Car, Input } from "../shared/sim.ts";
 import { ALL_WALLS } from "../shared/track.ts";
 import {
   type Effect,
+  type Racer,
   stepWorld,
   USUAL_RULES,
   type World,
@@ -29,7 +30,7 @@ const POSITIONS = ["x", "y", "z"] as const;
 
 /** Corrections fade at this rate per second... */
 const SMOOTHING = 10;
-/** ...unless the car respawned, or is further off than this. */
+/** ...unless the car respawned or blinked, or is further off than this. */
 const TELEPORT_DISTANCE = 10;
 /** With this many ticks unanswered (2 s), stop and wait for the server. */
 const MAX_PENDING = 120;
@@ -37,6 +38,9 @@ const MAX_PENDING = 120;
 /** An effect this close to where we showed it needn't be shown again. */
 const SAME_EFFECT_DISTANCE = 4;
 const REMEMBERED_EFFECTS = 300;
+
+/** Changes when a car is suddenly somewhere else, rather than driving there. */
+const jumpsOf = ({ spawned, blinks }: Racer) => `${spawned} ${blinks}`;
 
 /** What to add to a predicted pose. */
 interface Correction {
@@ -104,14 +108,30 @@ export class Prediction {
     if (!this.me || this.pending.length >= MAX_PENDING) return null;
     const entry = { seq: ++this.#seq, input };
     this.pending.push(entry);
-    this.#step(input);
+    // Not in replays, or it would count again in every one.
+    for (const id of this.#step(input)) this.teleported.add(id);
     return entry;
   }
 
+  /** Returns the cars that jumped. */
   #step(input: Input) {
     this.#rememberPlaces();
+    const jumps = this.#jumps();
     this.me!.input = input;
     this.#addEffects(stepWorld(this.world));
+    return this.#cutJumps(jumps);
+  }
+
+  #jumps() {
+    return new Map(this.racers.map((r) => [r.id, jumpsOf(r)]));
+  }
+
+  /** Don't slide cars that jumped since then to their new places. */
+  #cutJumps(before: Map<number, string>) {
+    const jumped = this.racers.filter((r) => jumpsOf(r) !== before.get(r.id))
+      .map((r) => r.id);
+    for (const id of jumped) this.#previous.delete(id);
+    return jumped;
   }
 
   /** Call before a tick, to draw what's in between. */
@@ -133,10 +153,11 @@ export class Prediction {
    */
   #guessPlaces(before: World, shots: Shot[]) {
     const cars = new Map<number, Car>();
-    for (const { id, car, spawned } of this.racers) {
+    for (const racer of this.racers) {
+      const { id, car } = racer;
       const last = before.racers.find((r) => r.id === id);
       const previous = this.#previous.get(id);
-      if (!last || !previous || last.spawned !== spawned) continue;
+      if (!last || !previous || jumpsOf(last) !== jumpsOf(racer)) continue;
       cars.set(id, { ...previous, ...stepBack(car, last.car, previous) });
     }
     const places = new Map<number, Shot>();
@@ -181,7 +202,7 @@ export class Prediction {
     const shown = new Map(
       this.racers.map((r) => [r.id, this.pose(r.id, alpha)]),
     );
-    const spawned = new Map(this.racers.map((r) => [r.id, r.spawned]));
+    const jumps = this.#jumps();
     const lastWorld = this.world;
     const lastShots = this.#shots;
     const shownShots = this.inFlight(lastShots, alpha);
@@ -194,7 +215,8 @@ export class Prediction {
       this.#guessPlaces(lastWorld, lastShots);
     } else for (const { input } of this.pending) this.#step(input);
 
-    for (const { id, spawned: latest } of this.racers) {
+    for (const racer of this.racers) {
+      const { id } = racer;
       const before = shown.get(id);
       if (!before) continue;
       const after = this.pose(id, alpha);
@@ -205,7 +227,7 @@ export class Prediction {
         turn: facing(before).multiply(facing(after).invert()),
       };
       if (
-        latest === spawned.get(id) &&
+        jumpsOf(racer) === jumps.get(id) &&
         Math.hypot(error.x, error.y, error.z) < TELEPORT_DISTANCE
       ) {
         this.#errors.set(id, error);
@@ -227,16 +249,11 @@ export class Prediction {
    */
   watch(advance: () => Snapshot) {
     this.#rememberPlaces();
-    const spawned = new Map(this.racers.map((r) => [r.id, r.spawned]));
+    const jumps = this.#jumps();
     const snapshot = advance();
     this.world = snapshot.world;
     this.#addEffects(snapshot.effects);
-    for (const r of this.racers) {
-      if (r.spawned === spawned.get(r.id)) continue;
-      // Don't slide them to their new places.
-      this.#previous.delete(r.id);
-      this.teleported.add(r.id);
-    }
+    for (const id of this.#cutJumps(jumps)) this.teleported.add(id);
     return snapshot;
   }
 

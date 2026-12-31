@@ -4,6 +4,7 @@
  * other cars. Off the screen it has to guess where it is, as people do. Once
  * it's knocked out, it fires missiles at opponents.
  */
+import { blinkTo } from "../shared/blink.ts";
 import { LOCK_TICKS } from "../shared/missiles.ts";
 import {
   brakingDistance,
@@ -383,6 +384,10 @@ export class Bot {
     }
     // It works by itself, and firing it would use it up.
     if (racer.weapon === "quadcopter") return false;
+    if (racer.weapon === "blink") {
+      const { x, z } = blinkTo(world, racer.car);
+      if (!isOverRoad(x, z)) return false;
+    }
     this.#holding++;
     // On its roof, a mortar might get it back on its wheels.
     const shot = racer.weapon === "mortar" && isStranded(racer.car)

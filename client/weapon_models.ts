@@ -25,6 +25,8 @@ const WOOD = 0x7d4a26;
 const WHITE = 0xe9edf1;
 const BLUE = 0x2f8fff;
 const TEAL = 0x18f0a0;
+const VIOLET = 0xb060ff;
+const CYAN = 0x50e8ff;
 
 const SIDES = [-1, 1];
 /** Evenly spaced angles, all the way round. */
@@ -522,6 +524,96 @@ function quadcopter(): Shapes {
   };
 }
 
+/** A gyroscope round a bright core, with the electronics that drive it. */
+function blink(): Shapes {
+  const middle = 0.66;
+  /** A ring round the core, turned in two directions. */
+  const hoop = (
+    radius: number,
+    thick: number,
+    color: number,
+    [tilt, turn]: [number, number],
+  ) =>
+    part(
+      new THREE.TorusGeometry(radius, thick, 8, 36).rotateX(tilt).rotateY(turn),
+      color,
+      [0, middle, 0],
+    );
+  /** Something on the outside of the biggest ring, which stands upright. */
+  const onHoop = (shape: THREE.BufferGeometry, color: number, angle: number) =>
+    part(shape.translate(0, 0.4, 0).rotateZ(angle), color, [0, middle, 0]);
+  const corners = SIDES.flatMap((x) => SIDES.map((z) => [x, z]));
+  return {
+    solid: [
+      ...rack(),
+      can(0.3, 0.36, 0.1, GUNMETAL, [0, 0.12, 0], 8),
+      can(0.22, 0.27, 0.07, BLACK, [0, 0.2, 0], 8),
+      // Three rings inside each other, each at its own angle.
+      hoop(0.37, 0.034, WHITE, [0, 0]),
+      hoop(0.29, 0.02, STEEL, [1.1, 0.5]),
+      hoop(0.225, 0.016, BRASS, [0.5, -0.9]),
+      ...around(8).map((a) =>
+        onHoop(new THREE.BoxGeometry(0.1, 0.06, 0.12), BLACK, a + Math.PI / 8)
+      ),
+      ...SIDES.map((x) =>
+        strut([x * 0.33, 0.1, 0], [x * 0.38, 0.5, 0], 0.035, GUNMETAL)
+      ),
+      // Capacitors at the corners, with cables to the ring.
+      ...corners.flatMap(([x, z]) => [
+        can(0.075, 0.075, 0.26, WHITE, [x * 0.3, 0.21, z * 0.33], 16),
+        can(0.05, 0.075, 0.03, STEEL, [x * 0.3, 0.355, z * 0.33], 16),
+        hose(
+          0.014,
+          z > 0 ? RED : BLACK,
+          [x * 0.3, 0.36, z * 0.33],
+          [x * 0.33, 0.46, z * 0.27],
+          [x * 0.38, 0.48, z * 0.12],
+          [x * 0.36, 0.56, z * 0.03],
+        ),
+      ]),
+      // A circuit board at the back, with chips on it.
+      box([0.4, 0.26, 0.02], 0x0f5a3c, [0, 0.23, -0.42]),
+      box([0.12, 0.1, 0.03], BLACK, [-0.09, 0.25, -0.435]),
+      ...[0.04, 0.1, 0.16].map((x) =>
+        box([0.035, 0.08, 0.03], BLACK, [x, 0.28, -0.435])
+      ),
+      ...[0.05, 0.11, 0.17].map((x) =>
+        tube(0.018, 0.03, BRASS, [x, 0.17, -0.44])
+      ),
+      // Fins at the front, to cool it.
+      ...[-0.15, -0.09, -0.03, 0.03, 0.09, 0.15].map((x) =>
+        box([0.018, 0.16, 0.14], STEEL, [x, 0.17, 0.4])
+      ),
+      // Aerials.
+      ...SIDES.map((x) =>
+        strut([x * 0.17, 0.3, -0.42], [x * 0.24, 0.86, -0.5], 0.01, STEEL)
+      ),
+    ],
+    glowing: [
+      ball(0.115, 0xf0e0ff, [0, middle, 0]),
+      hoop(0.165, 0.012, VIOLET, [1.4, 0.2]),
+      ...around(8).map((a) =>
+        onHoop(
+          new THREE.BoxGeometry(0.05, 0.075, 0.06),
+          VIOLET,
+          a + Math.PI / 8,
+        )
+      ),
+      can(0.275, 0.29, 0.018, CYAN, [0, 0.178, 0], 8),
+      ...corners.flatMap(([x, z]) =>
+        [0.16, 0.22, 0.28].map((y) =>
+          can(0.079, 0.079, 0.018, CYAN, [x * 0.3, y, z * 0.33], 16)
+        )
+      ),
+      ...SIDES.map((x) => ball(0.024, VIOLET, [x * 0.24, 0.87, -0.5])),
+      // Lights on the board.
+      ...[TEAL, TEAL, ORANGE].map((color, i) =>
+        box([0.022, 0.022, 0.012], color, [-0.15 + i * 0.05, 0.15, -0.434])
+      ),
+    ],
+  };
+}
+
 /** All but Fave, which is drawn by fave.ts rather than as a part of the car. */
 const BUILD: Record<Exclude<Weapon, "fave">, () => Shapes> = {
   mortar,
@@ -533,6 +625,7 @@ const BUILD: Record<Exclude<Weapon, "fave">, () => Shapes> = {
   mine,
   laser,
   quadcopter,
+  blink,
 };
 
 const solidMaterial = new THREE.MeshStandardMaterial({

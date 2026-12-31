@@ -1,4 +1,5 @@
 /** Who a bot would hit if it fired now, so that it can pick its moment. */
+import { blinkHits } from "../shared/blink.ts";
 import { LEAP_REACH, preyOf } from "../shared/fave.ts";
 import { distanceToHairpin, progressAt } from "../shared/track.ts";
 import {
@@ -51,6 +52,10 @@ function inLine(world: World, racer: Racer): Racer[] {
   }
   if (weapon === "laser") {
     const hits = laserHits(world, racer);
+    return others.filter((r) => hits.includes(r));
+  }
+  if (weapon === "blink") {
+    const hits = blinkHits(world, racer);
     return others.filter((r) => hits.includes(r));
   }
   if (weapon === "fave") {

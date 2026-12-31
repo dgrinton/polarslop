@@ -91,6 +91,10 @@ The version is at the bottom left: the number of commits, and the last one.
   whoever is right under it, and stops following them for the last moment, so
   swerve when you hear it. It stands where it landed for a second, and cars
   bounce off its legs.
+- Blink teleports you a short way forwards, through whatever is in between, but
+  not into a wall. Land right on top of a car to blow it up into the air. Cars
+  that you only just touch are pushed aside. Nothing shows you where you'll end
+  up, so learn to judge the distance.
 - The side lanes have more boxes, but end in a jump. Take it at 90 km/h or more,
   or you won't reach the other side.
 - Accelerate just as the countdown reaches GO for a boost, but not too early.
@@ -127,4 +131,5 @@ your name and room.
 
 There are no passwords, so anyone with the address can join. Don't
 share a server started with `deno task dev`: it has `--debug` on, which lets any
-player reset the game, or take any weapon with the number keys.
+player reset the game, or take any weapon with the number keys (and - for the
+eleventh).

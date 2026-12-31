@@ -62,6 +62,8 @@ const WHEELS: Vec[] = [
   [-0.85, 0, AXLE],
   [0.85, 0, AXLE],
 ];
+/** From the front of the body to the back. */
+export const CAR_LENGTH = 3.4;
 /** How far the springs give under the weight of the car. */
 const SAG = 0.1;
 const SPRING = GRAVITY / WHEELS.length / SAG;
@@ -73,8 +75,8 @@ const WHEELS_UP = 0.35;
  * Where anything but the bottom of a wheel can touch the ground. This has to
  * match how cars are drawn in car_parts.ts, or they sink into the road.
  */
-const HULL: Vec[] = [
-  ...box(0.85, [-0.25, 0.25], [-1.7, 1.7]), // body
+export const HULL: readonly Vec[] = [
+  ...box(0.85, [-0.25, 0.25], [-CAR_LENGTH / 2, CAR_LENGTH / 2]), // body
   ...box(0.65, [0.7], [-1.05, 0.45]), // roof
   ...box(0.9, [0.65], [-1.8]), // spoiler
   ...box(1.025, [-0.4, 0.1], [-1.1, 1.1]), // outsides of the wheels

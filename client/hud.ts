@@ -34,6 +34,7 @@ export const WEAPON_LABELS: Record<Weapon, string> = {
   laser: "Laser cannon (hold fire to charge)",
   quadcopter: "Quadcopter (fire to jump)",
   fave: "Fave (fire to send it at the leader)",
+  blink: "Blink (teleports you forwards)",
 };
 const GO_SECONDS = 1;
 const LEFT_BEHIND = "Too far from the leader!";
