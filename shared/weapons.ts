@@ -12,6 +12,7 @@ import {
   isAirborne,
   isStranded,
   stepCar,
+  thrust,
   topple,
 } from "./sim.ts";
 import { type Orientation, spotOn } from "./body.ts";
@@ -79,17 +80,19 @@ export const MORTAR_DISTANCE = SHELL_SPEED * SHELL_FLIGHT + MOUTHS.mortar.z;
 export const MORTAR_MIN_RANGE = 8;
 export const MORTAR_MAX_RANGE = 55;
 const MORTAR_AIM = 20 * Math.PI / 180;
-const BLAST_DAMAGE = 200; // at the centre
+const BLAST_DAMAGE = 160; // at the centre
 
 export const GUN_RANGE = 70; // also the length of the laser sight
-const BULLET_DAMAGE = 7;
+const BULLET_DAMAGE = 5.6;
 const BULLET_PUSH = 0.5;
 const BULLET_SPREAD = 0.015; // radians either side
 /** The gun turns this far by itself, either way, to aim at something. */
 const AUTO_AIM = 4 * Math.PI / 180;
 
 export const FLAME_RANGE = 9;
-const FLAME_DAMAGE = 1.5; // per tick
+const FLAME_DAMAGE = 1.2; // per tick
+/** How hard it pushes the car that fires it, in m/s². */
+export const FLAME_THRUST = 5;
 const FLAME_WIDENING = 0.3;
 
 export const SLICK_RADIUS = 2.5;
@@ -120,7 +123,7 @@ export const BLIND_TICKS = 180;
 export const BLIND_FADE_TICKS = 120;
 
 export const SHOTGUN_RANGE = 7;
-const SHOTGUN_DAMAGE = 45; // less with distance, down to half
+const SHOTGUN_DAMAGE = 36; // less with distance, down to half
 const SHOTGUN_PUSH = 12;
 const SHOTGUN_HOP = 5;
 const SHOTGUN_SPIN = 2.5; // radians per second
@@ -131,7 +134,7 @@ export const CHARGE_TICKS = 120;
 export const LASER_RANGE = 150;
 /** Half the width of the beam. */
 export const LASER_RADIUS = 1.1;
-const LASER_DAMAGE = 80;
+const LASER_DAMAGE = 64;
 const LASER_PUSH = 14;
 const LASER_HOP = 6;
 const LASER_SPIN = 3; // radians per second
@@ -309,6 +312,7 @@ export function isFlaming(world: World, racer: Racer) {
 
 function burn(world: World, racer: Racer) {
   const { car } = racer;
+  thrust(car, FLAME_THRUST);
   for (const target of targets(world, racer)) {
     if (isInFlame(world, car, target.car)) {
       hurt(target, FLAME_DAMAGE);

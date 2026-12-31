@@ -23,6 +23,7 @@ import {
   aimGun,
   castRay,
   CHARGE_TICKS,
+  FLAME_THRUST,
   giveWeapon,
   GUN_RANGE,
   LASER_RANGE,
@@ -284,6 +285,15 @@ Deno.test("the flamethrower burns behind the car only", () => {
   target.car.z = shooter.car.z - 5;
   run(game, 9);
   assert(target.health < MAX_HEALTH - 5);
+});
+
+Deno.test("firing a flamethrower backwards pushes the car forwards", () => {
+  const { game, shooter } = duel("flamethrower");
+  const { ammo } = WEAPONS.flamethrower;
+  holdFire(game, shooter, ammo);
+  assertEquals(shooter.weapon, null);
+  const gained = FLAME_THRUST * ammo * DT;
+  assert(shooter.car.vz > gained / 2 && shooter.car.vz <= gained);
 });
 
 Deno.test("a laser needs to charge, then goes through every car ahead", () => {
