@@ -6,7 +6,7 @@ import type { Car } from "../shared/sim.ts";
 import { centreline } from "../shared/track.ts";
 import { isAlive, leaderOf, MAX_IN_VIEW } from "../shared/world.ts";
 import { clearUntil } from "./kit.ts";
-import { frame, type Point } from "./framing.ts";
+import { frame, Glide, type Point } from "./framing.ts";
 import type { Place } from "./synth.ts";
 import type { Prediction } from "./prediction.ts";
 import { flip } from "./mirror.ts";
@@ -25,8 +25,8 @@ const TURN_WITH = 0.65;
 /** Look at the track's direction over this distance, to round off corners. */
 const LOOK_SPAN = 24;
 const TURN_SPEED = 3;
-/** How fast to settle after a car joins or leaves the group. */
-const SETTLE_SPEED = 2.5;
+/** How fast to settle after the group or its leader changes. */
+const SETTLE_SPEED = 4;
 /** Further than this, cut to the new view instead of gliding. */
 const CUT_DISTANCE = 120;
 
@@ -37,9 +37,15 @@ const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 let heading: number | null = null;
 let position: Point | null = null;
-/** Shown minus wanted position, on its way to zero. */
-let error: Point = { x: 0, y: 0, z: 0 };
-let group = "";
+const glide = new Glide(SETTLE_SPEED);
+/** Whoever is in view, and which of them is in the lead. */
+interface Group {
+  first: number;
+  ids: number[];
+}
+let group: Group | null = null;
+/** It has been holding still, with nobody to follow. */
+let isHeld = false;
 
 /** Behind the start screen: circle slowly over the middle of the track. */
 export function showAround(seconds: number) {
@@ -51,8 +57,9 @@ export function showAround(seconds: number) {
 
 /** Start afresh, for a new connection. */
 export function resetCamera() {
-  heading = position = null;
-  group = "";
+  heading = position = group = null;
+  isHeld = false;
+  glide.cut();
 }
 
 /** The nearest place to a car that's within view of the leader. */
@@ -72,7 +79,10 @@ export function updateCamera(game: Prediction, alpha: number, dt: number) {
   const cars = game.racers.filter(isAlive);
   // With nobody left, hold still.
   const leader = leaderOf(game.world);
-  if (!leader) return;
+  if (!leader) {
+    isHeld = !!position;
+    return;
+  }
 
   const distances = cars.map((r) => r.distance);
   const first = Math.max(...distances);
@@ -90,31 +100,44 @@ export function updateCamera(game: Prediction, alpha: number, dt: number) {
     up: edge * MARGIN,
     down: edge * BOTTOM_MARGIN,
   };
-  const front = game.pose(leader.id, alpha);
-  const poses = cars.map((r) => keepUp(game.pose(r.id, alpha), front));
-  const target = frame(poses, heading, PITCH, lens, MIN_DISTANCE);
+  /** Where to be, to follow these cars. */
+  const follow = ({ first, ids }: Group) => {
+    const front = game.pose(first, alpha);
+    const poses = ids.map((id) => keepUp(game.pose(id, alpha), front));
+    const at = frame(poses, heading!, PITCH, lens, MIN_DISTANCE);
+    return { at, poses };
+  };
+  const now = { first: leader.id, ids: cars.map((r) => r.id) };
+  let { at: target, poses } = follow(now);
 
-  // The view fits a changed group at once, so blend from the old one.
-  const now = cars.map((r) => r.id).join();
-  const jumped = [...game.teleported].length > 0;
-  if (position && (now !== group || jumped)) {
-    error = {
-      x: position.x - target.x,
-      y: position.y - target.y,
-      z: position.z - target.z,
-    };
-    if (Math.hypot(error.x, error.y, error.z) > CUT_DISTANCE) {
-      error = { x: 0, y: 0, z: 0 };
+  // The view fits a changed group at once, and those who are far behind move
+  // along with whoever is first. So glide over from the old view.
+  const jumped = isHeld || game.teleported.size > 0;
+  isHeld = false;
+  const changed = !!group &&
+    (now.first !== group.first || now.ids.join() !== group.ids.join());
+  if (position && group && (changed || jumped)) {
+    const isHere = (id: number) => game.racers.some((r) => r.id === id);
+    if (!jumped && [group.first, ...group.ids].every(isHere)) {
+      glide.jump(follow(group).at, target);
+    } else {
+      // The old view is gone, so go by where the camera was.
+      glide.cut();
+      glide.jump(position, target);
+    }
+    const { x, y, z } = glide.offset;
+    if (Math.hypot(x, y, z) > CUT_DISTANCE) {
+      glide.cut();
       heading = wanted;
+      ({ at: target, poses } = follow(now));
     }
   }
   group = now;
-  const keep = Math.exp(-SETTLE_SPEED * dt);
-  error = { x: error.x * keep, y: error.y * keep, z: error.z * keep };
+  glide.update(dt);
   position = {
-    x: target.x + error.x,
-    y: target.y + error.y,
-    z: target.z + error.z,
+    x: target.x + glide.offset.x,
+    y: target.y + glide.offset.y,
+    z: target.z + glide.offset.z,
   };
 
   const { x, y, z } = position;

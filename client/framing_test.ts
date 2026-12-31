@@ -1,5 +1,5 @@
-import { assert, assertAlmostEquals } from "@std/assert";
-import { CLEARANCE, frame } from "./framing.ts";
+import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import { CLEARANCE, frame, Glide } from "./framing.ts";
 
 const lens = { across: 1, up: 0.5, down: 0.6 };
 
@@ -37,4 +37,30 @@ Deno.test("every point fits in view, with some touching the edge", () => {
       assertAlmostEquals(tightest, 1, 1e-6);
     }
   }
+});
+
+Deno.test("a sudden change to the view is glided over", () => {
+  const glide = new Glide(4);
+  const dt = 1 / 60;
+  const from = { x: 20, y: 0, z: -5 }, to = { x: 0, y: 3, z: 0 };
+  const shown = () => ({
+    x: to.x + glide.offset.x,
+    y: to.y + glide.offset.y,
+    z: to.z + glide.offset.z,
+  });
+  glide.jump(from, to);
+  assertEquals(shown(), from);
+  let last = shown(), lastStep = 0;
+  for (let i = 0; i < 180; i++) {
+    glide.update(dt);
+    const now = shown();
+    const step = last.x - now.x;
+    assert(step >= 0 && now.x >= to.x, "straight there, and no further");
+    assert(Math.abs(step - lastStep) < 0.1, "without a jolt");
+    [last, lastStep] = [now, step];
+  }
+  assertAlmostEquals(last.x, to.x, 0.01);
+  glide.jump(from, to);
+  glide.cut();
+  assertEquals(shown(), to);
 });
