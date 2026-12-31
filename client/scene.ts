@@ -443,7 +443,8 @@ export function createCarView(id: number) {
       const { car, input } = racer;
       showWeapon(isAlive(racer) ? racer.weapon : null);
       if (weaponModel && input.fire) spinWeapon(weaponModel, dt);
-      root.position.set(pose.x, pose.y + PIVOT, pose.z);
+      root.position.set(pose.x, pose.y + PIVOT * pose.size, pose.z);
+      root.scale.setScalar(pose.size);
       root.rotation.set(pose.pitch, pose.heading, pose.roll);
       const speed = car.vx * Math.sin(car.heading) +
         car.vz * Math.cos(car.heading);
@@ -453,7 +454,7 @@ export function createCarView(id: number) {
         health: isAlive(racer) ? racer.health : 0,
         steer: input.steer,
         // Sliding counts too, or they'd stop while the car slides sideways.
-        rolled: Math.hypot(car.vx, car.vz) * (speed < 0 ? -dt : dt),
+        rolled: Math.hypot(car.vx, car.vz) * (speed < 0 ? -dt : dt) / pose.size,
         handbrake: input.handbrake,
       }, dt);
       model.placeWheels();

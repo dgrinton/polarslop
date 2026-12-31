@@ -156,7 +156,13 @@ function draw({ index, fromEdge, toEdge, oily, share }: Piece) {
 }
 
 /** Carry a wheel's trail on to where it is now. */
-function extend(key: string, to: Point, oily: number, share: number) {
+function extend(
+  key: string,
+  to: Point,
+  oily: number,
+  share: number,
+  halfWidth: number,
+) {
   const end = ends.get(key);
   const moved = end ? Math.hypot(to.x - end.x, to.z - end.z) : Infinity;
   if (!end || moved > LONGEST_PIECE) {
@@ -182,8 +188,8 @@ function extend(key: string, to: Point, oily: number, share: number) {
   const from = canGrow ? last.from : { x: end.x, z: end.z };
   const heading = Math.atan2(to.x - from.x, to.z - from.z);
   const aside = {
-    x: Math.cos(heading) * HALF_WIDTH,
-    z: -Math.sin(heading) * HALF_WIDTH,
+    x: Math.cos(heading) * halfWidth,
+    z: -Math.sin(heading) * halfWidth,
   };
   const across = ({ x, z }: Point): Edge => [
     { x: x + aside.x, z: z + aside.z },
@@ -229,17 +235,18 @@ export function updateTrails(
     oiliness.set(id, oily);
     const down = isAlive(racer) && !isAirborne(car) && !isFlipped(car);
     const pose = game!.pose(id, alpha);
+    const { size } = pose;
     const [left, up, front] = axesOf(pose);
     const frontShare = uncovered(car, front);
     WHEELS.forEach(([x, y, z], wheel) => {
       const at = {
-        x: pose.x + left[0] * x + up[0] * y + front[0] * z,
-        z: pose.z + left[2] * x + up[2] * y + front[2] * z,
+        x: pose.x + size * (left[0] * x + up[0] * y + front[0] * z),
+        z: pose.z + size * (left[2] * x + up[2] * y + front[2] * z),
       };
       const key = `${id} ${wheel}`;
       if (game!.teleported.has(id)) ends.delete(key);
       if (down && isOverRoad(at.x, at.z)) {
-        extend(key, at, oily, z > 0 ? frontShare : 1);
+        extend(key, at, oily, z > 0 ? frontShare : 1, HALF_WIDTH * size);
       } else ends.delete(key);
     });
   }

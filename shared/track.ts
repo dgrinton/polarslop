@@ -393,9 +393,14 @@ export function nearestStart(progress: number) {
   return STARTS.reduce((a, b) => gap(b) < gap(a) ? b : a);
 }
 
+/** From one row of the grid to the next: at least this, and more for big cars. */
+const ROW_GAP = 6;
+const CAR_GAP = 3.7;
+
 /** Grid position for a player: two columns, front row first. */
-export function gridSlot(id: number, start = STARTS[0]) {
-  const { x, z } = centreline(start - 4 - Math.floor(id / 2) * 6);
+export function gridSlot(id: number, start = STARTS[0], size = 1) {
+  const gap = Math.max(ROW_GAP, CAR_GAP * size);
+  const { x, z } = centreline(start - 4 - Math.floor(id / 2) * gap);
   const forwards = x < 0;
   const aside = id % 2 === 0 ? -2.5 : 2.5;
   return {

@@ -264,7 +264,8 @@
     #goal,
     #sudden-death,
     #damage,
-    #knockback {
+    #knockback,
+    #size {
       box-sizing: border-box;
       width: 72px;
       padding: 8px;
@@ -330,7 +331,7 @@
     .score-scale span:last-child {
       text-align: right;
     }
-    :is(#teams-row, #goal-row, #sudden-death-row, #damage-row, #knockback-row, #mirror-row):not([hidden]) {
+    :is(#teams-row, #goal-row, #sudden-death-row, #damage-row, #knockback-row, #size-row, #mirror-row):not([hidden]) {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -809,6 +810,8 @@
         <input id="damage" type="number" min="0" step="10"></label>
       <label id="knockback-row">Weapon knockback (%)
         <input id="knockback" type="number" min="0" step="10"></label>
+      <label id="size-row">Car size (%)
+        <input id="size" type="number" step="10"></label>
       <label
         id="mirror-row">Mirror mode <input id="mirror" type="checkbox"></label>
       <div id="lobby-note"></div>

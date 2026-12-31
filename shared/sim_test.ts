@@ -11,8 +11,10 @@ import type { MaterialName } from "./materials.ts";
 import {
   applyExplosion,
   brakingDistance,
+  BUMPER_RADIUS,
   type Car,
   CAR_RADIUS,
+  collide,
   IDLE,
   type Input,
   isAirborne,
@@ -42,6 +44,7 @@ import {
   wallAlong,
   WALLS,
 } from "./track.ts";
+import { RULE_LIMITS } from "./world.ts";
 
 const idle: Input = IDLE;
 const gas: Input = { ...idle, throttle: 1 };
@@ -434,6 +437,43 @@ Deno.test("a car on its side lies on its wheels, not sunk into the road", () => 
     roll(car, 300);
     // The wheels stick out this far from its middle.
     assertAlmostEquals(car.y + CENTRE_HEIGHT, 1.025, 0.05);
+  }
+});
+
+Deno.test("cars of any size stand on their wheels, and drive alike", () => {
+  const drives = [1, ...RULE_LIMITS.size.map((percent) => percent / 100)].map(
+    (size) => {
+      const car = { ...spawnCar(), size, x: 1e4, z: 0 };
+      roll(car, 120);
+      assertAlmostEquals(car.y, 0, 0.01);
+      roll(car, 200, levelOn("ice"), gas);
+      roll(car, 40, levelOn("ice"), { ...gas, steer: 0.3 });
+      return car;
+    },
+  );
+  const [usual, ...others] = drives;
+  for (const { z, heading } of others) {
+    assertAlmostEquals(z / usual.z, 1, 0.03);
+    assertAlmostEquals(heading, usual.heading, 0.1);
+  }
+});
+
+Deno.test("big cars touch walls and each other from further away", () => {
+  for (const size of RULE_LIMITS.size.map((percent) => percent / 100)) {
+    const a = { ...spawnCar(), size, x: 1e4, z: 0 };
+    const near = 2 * BUMPER_RADIUS * size;
+    for (const [gap, moved] of [[near - 0.1, true], [near + 0.1, false]]) {
+      const b = { ...a, x: a.x + Number(gap) };
+      collide({ ...a }, b);
+      assertEquals(b.x !== a.x + Number(gap), moved);
+    }
+    const car = { ...spawnCar(), size, x: 0, z: STRAIGHT_HALF + 15, vz: 10 };
+    run(car, idle, 120);
+    const wall = Math.min(...WALLS.map((w) => {
+      const { x, z } = nearestOn(w, car.x, car.z);
+      return Math.hypot(x - car.x, z - car.z);
+    }));
+    assert(wall > CAR_RADIUS * size - 1e-4, `${wall} m away`);
   }
 });
 

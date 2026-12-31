@@ -3,7 +3,7 @@ import { Game } from "../server/game.ts";
 import { parseClientMessage } from "../shared/protocol.ts";
 import { DEFAULT_SUDDEN_DEATH } from "../shared/scoring.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
-import { MAX_RULE, USUAL_RULES } from "../shared/world.ts";
+import { RULE_LIMITS, USUAL_RULES } from "../shared/world.ts";
 import { parseSettings, type Settings, setUp } from "./settings.ts";
 
 Deno.test("a new room gets the host's settings, however many bots it has", () => {
@@ -18,7 +18,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
         goal: 5,
         suddenDeath: 4,
         mirror: true,
-        rules: { damage: 50, knockback: 200 },
+        rules: { damage: 50, knockback: 200, size: 150 },
       };
       const ids = game.players.filter((p) => p.isBot).map((p) => p.id);
       for (const message of setUp(settings, ids)) {
@@ -41,7 +41,7 @@ Deno.test("only sensible settings are remembered", () => {
     goal: 10,
     suddenDeath: 5,
     mirror: false,
-    rules: { damage: 0, knockback: MAX_RULE },
+    rules: { damage: 0, knockback: RULE_LIMITS.knockback[1], size: 100 },
   };
   assertEquals(parseSettings(JSON.stringify(good)), good);
   const bad = [
@@ -52,7 +52,12 @@ Deno.test("only sensible settings are remembered", () => {
     { ...good, suddenDeath: 1.5 },
     { ...good, mirror: undefined },
     { ...good, rules: { damage: 50 } },
-    { ...good, rules: { damage: 50, knockback: MAX_RULE + 1 } },
+    ...Object.entries(RULE_LIMITS).flatMap(([rule, [least, most]]) =>
+      [least - 1, most + 1].map((percent) => ({
+        ...good,
+        rules: { ...good.rules, [rule]: percent },
+      }))
+    ),
     null,
   ];
   for (const b of bad) assertEquals(parseSettings(JSON.stringify(b)), null);
@@ -63,5 +68,8 @@ Deno.test("only sensible settings are remembered", () => {
     suddenDeath: DEFAULT_SUDDEN_DEATH,
     rules: USUAL_RULES,
   });
+  // And from before cars came in sizes.
+  const { size: ___, ...rules } = good.rules;
+  assertEquals(parseSettings(JSON.stringify({ ...good, rules })), good);
   for (const text of [null, "", "{"]) assertEquals(parseSettings(text), null);
 });

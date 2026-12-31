@@ -1,11 +1,11 @@
 /** Where cars rub against each other, the walls and the ground. */
-import { type Orientation, scrapes } from "../shared/body.ts";
+import { type Orientation, scrapes, type Sized } from "../shared/body.ts";
 import {
-  BUMPER_OFFSET,
   BUMPER_RADIUS,
+  bumpersOf,
   type Car,
-  CAR_HEIGHT,
   hasFallen,
+  sameHeight,
   touchedWalls,
 } from "../shared/sim.ts";
 import type { Standing } from "../shared/track.ts";
@@ -24,7 +24,8 @@ const SIDE_HEIGHT = 0.55;
 export type Rubbing =
   & { id: number }
   & Pick<Car, "x" | "y" | "z" | "vx" | "vz">
-  & Orientation;
+  & Orientation
+  & Sized;
 
 export type Surface = "wall" | "ground" | "car";
 
@@ -58,7 +59,7 @@ export function contactsOf(cars: Rubbing[], walls: Standing): Contact[] {
         kind: "wall",
         ids: [id],
         x,
-        y: a.y + SIDE_HEIGHT,
+        y: a.y + SIDE_HEIGHT * a.size,
         z,
         speed,
         vx,
@@ -99,22 +100,22 @@ export function contactsOf(cars: Rubbing[], walls: Standing): Contact[] {
 
 /** In between the closest of their bumpers, if those touch. */
 function bumpersTouch(a: Rubbing, b: Rubbing) {
-  if (Math.abs(a.y - b.y) > CAR_HEIGHT) return null;
-  let nearest = 2 * BUMPER_RADIUS + MARGIN;
+  if (!sameHeight(a, b)) return null;
+  let nearest = BUMPER_RADIUS * (a.size + b.size) + MARGIN;
   let at = null;
   const bumper = (car: Rubbing, offset: number) => ({
     x: car.x + Math.sin(car.heading) * offset,
     z: car.z + Math.cos(car.heading) * offset,
   });
-  for (const i of [-BUMPER_OFFSET, BUMPER_OFFSET]) {
-    for (const j of [-BUMPER_OFFSET, BUMPER_OFFSET]) {
+  for (const i of bumpersOf(a)) {
+    for (const j of bumpersOf(b)) {
       const [p, q] = [bumper(a, i), bumper(b, j)];
       const gap = Math.hypot(p.x - q.x, p.z - q.z);
       if (gap >= nearest) continue;
       nearest = gap;
       at = {
         x: (p.x + q.x) / 2,
-        y: (a.y + b.y) / 2 + SIDE_HEIGHT,
+        y: (a.y + b.y) / 2 + SIDE_HEIGHT * a.size,
         z: (p.z + q.z) / 2,
       };
     }

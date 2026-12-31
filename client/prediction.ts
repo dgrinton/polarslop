@@ -18,7 +18,10 @@ import {
 
 type Shot = { id: number; x: number; y: number; z: number };
 
-export type Pose = Pick<Car, "x" | "y" | "z" | "heading" | "pitch" | "roll">;
+export type Pose = Pick<
+  Car,
+  "x" | "y" | "z" | "heading" | "pitch" | "roll" | "size"
+>;
 
 const POSITIONS = ["x", "y", "z"] as const;
 
@@ -212,7 +215,7 @@ export class Prediction {
     const now = this.racers.find((r) => r.id === id)!.car;
     const before = this.#previous.get(id) ?? now;
     const error = this.#errors.get(id);
-    const pose = {} as Pose;
+    const pose = { size: now.size } as Pose;
     for (const k of POSITIONS) {
       pose[k] = before[k] + (now[k] - before[k]) * alpha + (error?.[k] ?? 0);
     }

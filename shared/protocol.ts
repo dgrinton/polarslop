@@ -2,13 +2,7 @@
 import { type Weapon, WEAPON_NAMES } from "./weapons.ts";
 import { MAX_GOAL, MAX_SUDDEN_DEATH, type Rounds } from "./scoring.ts";
 import type { Aim, Input } from "./sim.ts";
-import {
-  type Effect,
-  MAX_RULE,
-  type Rules,
-  USUAL_RULES,
-  type World,
-} from "./world.ts";
+import { type Effect, RULE_LIMITS, type Rules, type World } from "./world.ts";
 
 export const MAX_NAME_LENGTH = 16;
 /** How many teams there can be. 0 is everyone for themselves. */
@@ -30,7 +24,7 @@ export type ClientMessage =
   | { type: "goal"; points: number }
   /** From the host, in the lobby: rounds until sudden death, or 0 for never. */
   | { type: "suddenDeath"; rounds: number }
-  /** From the host, in the lobby: how strong weapons are. */
+  /** From the host, in the lobby: how strong weapons or how big cars are. */
   | { type: "rule"; rule: keyof Rules; percent: number }
   /** From the host, in the lobby: swap left and right on the track, or not. */
   | { type: "mirror"; on: boolean }
@@ -157,8 +151,10 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
       : null;
   }
   if (m?.type === "rule") {
-    return Object.hasOwn(USUAL_RULES, m.rule) && Number.isInteger(m.percent) &&
-        m.percent >= 0 && m.percent <= MAX_RULE
+    if (!Object.hasOwn(RULE_LIMITS, m.rule)) return null;
+    const [least, most] = RULE_LIMITS[m.rule as keyof Rules];
+    return Number.isInteger(m.percent) && m.percent >= least &&
+        m.percent <= most
       ? { type: "rule", rule: m.rule, percent: m.percent }
       : null;
   }

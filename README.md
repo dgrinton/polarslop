@@ -21,7 +21,7 @@ The host can also split the room into teams, and everyone picks theirs in the
 lobby. The last team with a car left wins, but you can still hurt your own.
 
 The host can also change how much damage weapons do, and how hard they throw cars
-about, from 0 to 300% of the usual.
+about, from 0 to 300% of the usual, and how big the cars are, from 50 to 200%.
 
 Mirror mode, also for the host to choose in the lobby, swaps left and right on
 the track for everyone in the room.

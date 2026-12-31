@@ -7,6 +7,7 @@ import {
   isInFlame,
   laserHits,
   shotgunHit,
+  widthOf,
 } from "../shared/weapons.ts";
 import { isAlive, type Racer, type World } from "../shared/world.ts";
 
@@ -42,7 +43,7 @@ function inLine(world: World, racer: Racer): Racer[] {
     );
   }
   if (weapon === "flamethrower") {
-    return others.filter((r) => isInFlame(world, car, r.car));
+    return others.filter((r) => isInFlame(world, car, r.car, widthOf(r.car)));
   }
   if (weapon === "shotgun") {
     return others.filter((r) => shotgunHit(world, car, r.car));

@@ -141,7 +141,7 @@ export function emitPowder(game: Prediction, alpha: number, dt: number) {
     const [left, , front] = axesOf(pose);
     CORNERS.forEach((corner, i) => {
       const from = (axis: 0 | 1 | 2) =>
-        left[axis] * corner.x + front[axis] * corner.z;
+        pose.size * (left[axis] * corner.x + front[axis] * corner.z);
       const x = pose.x + from(0);
       const z = pose.z + from(2);
       const deep = Math.max(0, ...standing.map((b) => b.depthAt(x, z)));

@@ -150,7 +150,7 @@ export function updateCamera(game: Prediction, alpha: number, dt: number) {
   // Scenery in front of the nearest car would hide it.
   clearUntil.value = Math.min(
     ...poses.map((p) => project(p)?.depth ?? 0),
-  ) - CAR_ROOM;
+  ) - CAR_ROOM * leader.car.size;
   const xs = poses.map((p) => p.x);
   const zs = poses.map((p) => p.z);
   moveSun(

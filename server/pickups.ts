@@ -45,7 +45,10 @@ const BOXES: Pickup[] = [
     LANE_BOXES.map(({ y, z }) => ({ x: -way * LANE_X, y, z: way * z }))
   ),
 ].map((place, id) => ({ id, ...place }));
-/** Wide enough that a car can't slip between two boxes. */
+/**
+ * Wide enough that a car can't slip between two boxes. Big cars reach further,
+ * but small ones don't reach less.
+ */
 const REACH = 2.5;
 const RETURN_TICKS = 180;
 
@@ -80,7 +83,7 @@ export class Pickups {
     for (const r of racers) {
       if (r.weapon || !isAlive(r)) continue;
       let found: Pickup | null = null;
-      let nearest = REACH;
+      let nearest = REACH * Math.max(1, r.car.size);
       for (const p of this.available) {
         if (p.y === 0 && isAirborne(r.car)) continue;
         const { x, y, z } = r.car;

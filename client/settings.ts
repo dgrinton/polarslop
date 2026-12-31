@@ -9,7 +9,7 @@ import {
   MAX_SUDDEN_DEATH,
 } from "../shared/scoring.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
-import { MAX_RULE, type Rules, USUAL_RULES } from "../shared/world.ts";
+import { RULE_LIMITS, type Rules, USUAL_RULES } from "../shared/world.ts";
 
 export interface Settings {
   bots: number;
@@ -21,6 +21,11 @@ export interface Settings {
 }
 
 const KEY = "polarslop.settings";
+
+const isAllowed = (rule: keyof Rules, percent: number) => {
+  const [least, most] = RULE_LIMITS[rule];
+  return isUpTo(percent, most) && percent >= least;
+};
 
 const isUpTo = (n: unknown, most: number) =>
   Number.isInteger(n) && n as number >= 0 && n as number <= most;
@@ -35,13 +40,14 @@ export function parseSettings(text: string | null): Settings | null {
       mirror,
       // These came later, so they may be missing.
       suddenDeath = DEFAULT_SUDDEN_DEATH,
-      rules: { damage, knockback } = USUAL_RULES,
+      rules: { damage, knockback, size = USUAL_RULES.size } = USUAL_RULES,
     } = JSON.parse(text ?? "");
     const isValid = isUpTo(bots, MAX_PLAYERS - 1) && isUpTo(goal, MAX_GOAL) &&
       isUpTo(suddenDeath, MAX_SUDDEN_DEATH) &&
-      isUpTo(damage, MAX_RULE) && isUpTo(knockback, MAX_RULE) &&
+      isAllowed("damage", damage) && isAllowed("knockback", knockback) &&
+      isAllowed("size", size) &&
       TEAM_COUNTS.includes(teams) && typeof mirror === "boolean";
-    const rules = { damage, knockback };
+    const rules = { damage, knockback, size };
     return isValid ? { bots, teams, goal, suddenDeath, mirror, rules } : null;
   } catch {
     return null;
@@ -83,5 +89,6 @@ export function setUp(
     { type: "mirror", on: mirror },
     { type: "rule", rule: "damage", percent: rules.damage },
     { type: "rule", rule: "knockback", percent: rules.knockback },
+    { type: "rule", rule: "size", percent: rules.size },
   ];
 }

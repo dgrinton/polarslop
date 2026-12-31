@@ -80,8 +80,9 @@ export function emitBurning(
     const pose = game!.pose(r.id, alpha);
     const from = spotOn(pose, MOUTHS.flamethrower);
     const to = spotOn(pose, {
-      y: JET_END_HEIGHT,
-      z: MOUTHS.flamethrower.z - FLAME_RANGE,
+      // It reaches as far from any car.
+      y: JET_END_HEIGHT / pose.size,
+      z: MOUTHS.flamethrower.z - FLAME_RANGE / pose.size,
     });
     for (let due = jets.due(r.id, JET_RATE * dt); due > 0; due--) {
       const v = {
@@ -102,7 +103,8 @@ export function emitBurning(
     }
     if (isAirborne(r.car)) continue;
     for (let due = pacer.due(r.id, SPOT_RATE * dt); due > 0; due--) {
-      const behind = NEAREST + Math.random() * (FARTHEST - NEAREST);
+      const longer = -MOUTHS.flamethrower.z * (pose.size - 1);
+      const behind = longer + NEAREST + Math.random() * (FARTHEST - NEAREST);
       const x = pose.x - Math.sin(pose.heading) * behind + spread(behind / 4);
       const z = pose.z - Math.cos(pose.heading) * behind + spread(behind / 4);
       if (isOverRoad(x, z)) spots.push({ x, z, age: 0 });

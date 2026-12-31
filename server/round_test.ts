@@ -11,6 +11,8 @@ import {
   LOCK_TICKS,
 } from "../shared/missiles.ts";
 import {
+  BUMPER_RADIUS,
+  collide,
   DT,
   IDLE,
   type Input,
@@ -26,12 +28,13 @@ import {
   FLAME_THRUST,
   giveWeapon,
   GUN_RANGE,
+  LASER_RADIUS,
   LASER_RANGE,
   laserEnd,
   laserHits,
-  MORTAR_DISTANCE,
   MORTAR_MAX_RANGE,
   MORTAR_MIN_RANGE,
+  mortarDistance,
   type Weapon,
   WEAPON_NAMES,
   WEAPONS,
@@ -47,6 +50,7 @@ import {
   MAX_HEALTH,
   MAX_IN_VIEW,
   MIN_HEALTH,
+  RULE_LIMITS,
   USUAL_RULES,
 } from "../shared/world.ts";
 import {
@@ -215,7 +219,7 @@ Deno.test("shells fly over nearby cars and explode where they land", () => {
     return game.world.shells.length === 0;
   });
   assert(apex > 4);
-  assertAlmostEquals(last.z - shooter.car.z, MORTAR_DISTANCE, 2);
+  assertAlmostEquals(last.z - shooter.car.z, mortarDistance(shooter.car), 2);
   assertEquals(target.health, MAX_HEALTH);
 });
 
@@ -302,11 +306,64 @@ Deno.test("the host decides how strong weapons are, in the lobby", () => {
   assertEquals(game.world.rules.damage, 50);
 });
 
+Deno.test("the host decides how big cars are, and they line up again", () => {
+  for (const size of RULE_LIMITS.size) {
+    const game = new Game({ lobby: true });
+    const host = game.join()!;
+    while (game.players.length < MAX_PLAYERS) game.addBot();
+    game.receive(host, { type: "rule", rule: "size", percent: size });
+    game.play();
+    game.tick();
+    const cars = game.players.map((p) => p.car);
+    for (const [i, a] of cars.entries()) {
+      assertEquals(a.size, size / 100);
+      assert(isOverRoad(a.x, a.z));
+      for (const b of cars.slice(i + 1)) {
+        const [before, other] = [{ ...a }, { ...b }];
+        collide(before, other);
+        assertEquals([before, other], [a, b], `overlapping at ${size}%`);
+      }
+    }
+  }
+});
+
+Deno.test("weapons hit big and small cars, and can miss small ones", () => {
+  for (const size of RULE_LIMITS.size.map((percent) => percent / 100)) {
+    for (
+      const weapon of ["mortar", "machinegun", "shotgun", "laser"] as const
+    ) {
+      const { game, shooter, target } = duel(weapon);
+      shooter.car.size = target.car.size = size;
+      target.car.z = shooter.car.z + (weapon === "shotgun" ? 5 : 15);
+      until(game, () => {
+        press(game, shooter, fire);
+        return target.health < MAX_HEALTH;
+      });
+    }
+    const { game, shooter, target } = duel("laser");
+    target.car.size = size;
+    target.car.z = shooter.car.z + 15;
+    target.car.x = shooter.car.x + LASER_RADIUS + BUMPER_RADIUS;
+    assertEquals(laserHits(game.world, shooter).length, size > 1 ? 1 : 0);
+  }
+});
+
+Deno.test("a mine doesn't go off under the car that lays it", () => {
+  for (const size of RULE_LIMITS.size.map((percent) => percent / 100)) {
+    const { game, shooter } = duel("mine");
+    shooter.car.size = size;
+    press(game, shooter, fire);
+    run(game, 300);
+    assertEquals(game.world.mines.length, 1);
+    assertEquals(shooter.health, MAX_HEALTH);
+  }
+});
+
 Deno.test("damage and knockback scale with the rules, for every weapon", () => {
   /** How a car fares right after being hit. */
   const hit = (weapon: Weapon, damage: number, knockback: number) => {
     const { game, shooter, target } = duel(weapon);
-    game.world.rules = { damage, knockback };
+    game.world.rules = { ...USUAL_RULES, damage, knockback };
     const gap = weapon === "flamethrower" ? -5 : weapon === "shotgun" ? 4 : 15;
     target.car.z = shooter.car.z + gap;
     until(game, () => {

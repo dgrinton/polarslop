@@ -12,7 +12,7 @@ import {
   barrelsOf,
   castRay,
   GUN_RANGE,
-  MORTAR_DISTANCE,
+  mortarDistance,
   SHOTGUN_RANGE,
 } from "../shared/weapons.ts";
 import { type Effect, isAlive, type Mine } from "../shared/world.ts";
@@ -285,9 +285,9 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
     if (weapon === "mortar" && isAlive(racer) && !isStranded(car)) {
       const target = aimMortar(game!.world, racer);
       const at = target ? game!.pose(target.id, alpha) : {
-        x: x + Math.sin(heading) * MORTAR_DISTANCE,
+        x: x + Math.sin(heading) * mortarDistance(car),
         y: 0,
-        z: z + Math.cos(heading) * MORTAR_DISTANCE,
+        z: z + Math.cos(heading) * mortarDistance(car),
       };
       mortarAims.push({ id, x: at.x, y: Math.max(0, at.y), z: at.z });
     }
@@ -297,7 +297,7 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
           ...pose,
           ...spotOn(pose, end),
           id: id * EXHAUSTS.length + side,
-          length: BOOST_FLAME,
+          length: BOOST_FLAME * pose.size,
         })
       );
     }
@@ -322,9 +322,9 @@ export function updateMarker(game: Prediction | null, alpha: number) {
   marker.visible = !!me && isAlive(me);
   if (!marker.visible) return;
   marker.material.color.set(carColor(me!.id));
-  const { x, y, z } = game!.pose(me!.id, alpha);
+  const { x, y, z, size } = game!.pose(me!.id, alpha);
   const t = performance.now() / 1000;
-  marker.position.set(x, y + 2.9 + Math.sin(t * 5) * 0.15, z);
+  marker.position.set(x, y + 2.9 * size + Math.sin(t * 5) * 0.15, z);
   marker.rotation.y = t * 2;
 }
 

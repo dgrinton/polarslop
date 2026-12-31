@@ -288,6 +288,7 @@ interface Point {
 let paths = new Map<number, Point[]>();
 
 const matrix = new THREE.Matrix4();
+const scale = new THREE.Vector3();
 const seen = new THREE.Vector3();
 
 /** Where a light is on the screen, or null if it's behind the camera. */
@@ -363,17 +364,18 @@ function drawTrail(path: Point[], { color, opacity }: Look) {
 }
 
 /** Lay a beam along the road, or up the ramp, in front of a car. */
-function placeBeam(index: number, { x, z, heading }: Pose) {
+function placeBeam(index: number, { x, z, heading, size }: Pose) {
   const ground = surfaceAt(x, z);
   if (!ground) return false;
   const up = new THREE.Vector3(...ground.normal);
   const front = new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading));
   const left = up.clone().cross(front).normalize();
   front.copy(left).cross(up);
-  matrix.makeBasis(left, up, front).setPosition(
-    x + front.x * NOSE,
-    ground.y + front.y * NOSE + BEAM_HEIGHT,
-    z + front.z * NOSE,
+  const nose = NOSE * size;
+  matrix.makeBasis(left, up, front).scale(scale.set(size, 1, size)).setPosition(
+    x + front.x * nose,
+    ground.y + front.y * nose + BEAM_HEIGHT,
+    z + front.z * nose,
   );
   beams.setMatrixAt(index, matrix);
   return true;
@@ -394,27 +396,29 @@ export function updateLights(
   for (const some of lamps) some.count = 0;
   for (const racer of game?.racers ?? []) {
     const pose = game!.pose(racer.id, alpha);
+    const { size } = pose;
     const [left, up, front] = axesOf(pose)
       .map((axis) => new THREE.Vector3(...axis));
     let headlights = 0;
     LAMPS.forEach((lamp, i) => {
       const kind = kindOf(racer, i, game!.world.locked > 0);
       const { color, glow, glowOpacity, width } = LOOKS[kind];
-      const place = new THREE.Vector3(pose.x, pose.y + PIVOT, pose.z)
-        .addScaledVector(left, lamp.x)
-        .addScaledVector(up, lamp.y - PIVOT)
-        .addScaledVector(front, lamp.z);
-      matrix.makeBasis(left, up, front).setPosition(place);
+      const place = new THREE.Vector3(pose.x, pose.y + PIVOT * size, pose.z)
+        .addScaledVector(left, lamp.x * size)
+        .addScaledVector(up, (lamp.y - PIVOT) * size)
+        .addScaledVector(front, lamp.z * size);
+      matrix.makeBasis(left, up, front).scale(scale.setScalar(size))
+        .setPosition(place);
       const shape = lamps[lamp.z > 0 ? 0 : 1];
       shape.setMatrixAt(shape.count, matrix);
       shape.setColorAt(shape.count++, color);
       if (lamp.z > 0 && kind !== "off") headlights++;
       glowPlaces.setXYZ(count, place.x, place.y, place.z);
       glowColors.setXYZW(count, color.r, color.g, color.b, glowOpacity);
-      glowSizes.setX(count, glow);
+      glowSizes.setX(count, glow * size);
       count++;
 
-      const now = onScreen(place, width);
+      const now = onScreen(place, width * size);
       if (kind === "off" || !now) return;
       const key = racer.id * LAMPS.length + i;
       const path = follow(before.get(key) ?? [], now, dt);

@@ -4,6 +4,7 @@ import {
   backfire,
   BUMPER_OFFSET,
   BUMPER_RADIUS,
+  bumpersOf,
   type Car,
   CAR_HEIGHT,
   DT,
@@ -11,11 +12,12 @@ import {
   hasFallen,
   isAirborne,
   isStranded,
+  sameHeight,
   stepCar,
   thrust,
   topple,
 } from "./sim.ts";
-import { type Orientation, spotOn } from "./body.ts";
+import { type Orientation, type Sized, spotOn } from "./body.ts";
 import {
   isOverRoad,
   MAX_PLAYERS,
@@ -71,11 +73,13 @@ const SHELL_LOB = 13.2; // upwards; with the above, lands about 34 m ahead
 /** They start at least this high, even from a car on its roof. */
 const SHELL_MIN_HEIGHT = 1.2;
 /** Seconds until a shell comes down to the road, however far it goes. */
-const SHELL_FLIGHT =
-  (SHELL_LOB + Math.sqrt(SHELL_LOB ** 2 + 2 * GRAVITY * MOUTHS.mortar.y)) /
+const shellFlight = ({ size }: Sized) =>
+  (SHELL_LOB +
+    Math.sqrt(SHELL_LOB ** 2 + 2 * GRAVITY * MOUTHS.mortar.y * size)) /
   GRAVITY;
 /** Where a mortar lands without a target, if the car keeps its speed. */
-export const MORTAR_DISTANCE = SHELL_SPEED * SHELL_FLIGHT + MOUTHS.mortar.z;
+export const mortarDistance = (car: Sized) =>
+  SHELL_SPEED * shellFlight(car) + MOUTHS.mortar.z * car.size;
 /** It aims by itself at cars this far away, and this far to either side. */
 export const MORTAR_MIN_RANGE = 8;
 export const MORTAR_MAX_RANGE = 55;
@@ -195,7 +199,7 @@ function hop(car: Car, speed: number) {
 function targets(world: World, shooter: Racer) {
   return world.racers.filter((r) =>
     r !== shooter && !hasFallen(r.car) &&
-    Math.abs(r.car.y - shooter.car.y) < CAR_HEIGHT
+    sameHeight(r.car, shooter.car)
   );
 }
 
@@ -213,7 +217,7 @@ function isWallBetween(
  * the middle of the car at MUZZLE_HEIGHT.
  */
 export const barrelsOf = (
-  car: Pick<Car, "x" | "y" | "z"> & Orientation,
+  car: Pick<Car, "x" | "y" | "z"> & Orientation & Sized,
 ) => spotOn(car, MOUTHS.machinegun);
 
 /** How far something straight gets before there's a wall. */
@@ -240,13 +244,14 @@ export function castRay(
   let distance = reach(world, from, GUN_RANGE);
   let target: Racer | null = null;
   for (const r of targets(world, shooter)) {
-    for (const o of [-BUMPER_OFFSET, BUMPER_OFFSET]) {
+    const radius = BUMPER_RADIUS * r.car.size;
+    for (const o of bumpersOf(r.car)) {
       const cx = r.car.x + Math.sin(r.car.heading) * o - x;
       const cz = r.car.z + Math.cos(r.car.heading) * o - z;
       const along = cx * dx + cz * dz;
       const aside = cx * dz - cz * dx;
-      if (along < 0 || Math.abs(aside) > BUMPER_RADIUS) continue;
-      const hit = along - Math.sqrt(BUMPER_RADIUS ** 2 - aside ** 2);
+      if (along < 0 || Math.abs(aside) > radius) continue;
+      const hit = along - Math.sqrt(radius ** 2 - aside ** 2);
       if (hit < distance) [distance, target] = [hit, r];
     }
   }
@@ -324,7 +329,7 @@ function burn(world: World, racer: Racer) {
   const { car } = racer;
   thrust(car, FLAME_THRUST);
   for (const target of targets(world, racer)) {
-    if (isInFlame(world, car, target.car)) {
+    if (isInFlame(world, car, target.car, widthOf(target.car))) {
       hurt(world, target, FLAME_DAMAGE);
     }
   }
@@ -338,12 +343,15 @@ function burn(world: World, racer: Racer) {
   }
 }
 
+/** Half of what flames and shots have to hit. */
+export const widthOf = ({ size }: Sized) => BUMPER_RADIUS * size;
+
 /** Whether a flame from the back of a car reaches something this wide. */
 export function isInFlame(
   world: World,
   car: Car,
   to: Pick<Car, "x" | "y" | "z">,
-  radius = BUMPER_RADIUS,
+  radius: number,
 ) {
   const bx = -Math.sin(car.heading);
   const bz = -Math.cos(car.heading);
@@ -351,7 +359,7 @@ export function isInFlame(
   const dz = to.z - car.z;
   const along = dx * bx + dz * bz;
   const aside = Math.abs(dx * bz - dz * bx);
-  return along >= 0 && along <= FLAME_RANGE + MUZZLE_OFFSET &&
+  return along >= 0 && along <= FLAME_RANGE + MUZZLE_OFFSET * car.size &&
     aside <= radius + along * FLAME_WIDENING && !isWallBetween(world, car, to);
 }
 
@@ -362,16 +370,19 @@ export function isInFlame(
 export function shotgunHit(world: World, car: Car, to: Car) {
   const dx = to.x - car.x;
   const dz = to.z - car.z;
+  // It counts from bumper to bumper.
+  const range = SHOTGUN_RANGE +
+    (BUMPER_OFFSET + BUMPER_RADIUS) * (car.size + to.size - 2);
   for (let quarter = 0; quarter < 4; quarter++) {
     const angle = car.heading + quarter * Math.PI / 2;
     const ax = Math.sin(angle);
     const az = Math.cos(angle);
     const along = dx * ax + dz * az;
     const aside = Math.abs(dx * az - dz * ax);
-    if (along < 0 || along > SHOTGUN_RANGE) continue;
-    if (aside > BUMPER_RADIUS + along * SHOTGUN_WIDENING) continue;
+    if (along < 0 || along > range) continue;
+    if (aside > widthOf(to) + along * SHOTGUN_WIDENING) continue;
     if (isWallBetween(world, car, to)) return null;
-    return { ax, az, strength: 1 - along / SHOTGUN_RANGE / 2 };
+    return { ax, az, strength: 1 - along / range / 2 };
   }
   return null;
 }
@@ -434,12 +445,12 @@ export function laserHits(world: World, shooter: Racer) {
   const { car } = shooter;
   const { distance } = laserEnd(world, car);
   return targets(world, shooter).filter((r) =>
-    [-BUMPER_OFFSET, BUMPER_OFFSET].some((o) => {
+    bumpersOf(r.car).some((o) => {
       const end = {
         x: r.car.x + Math.sin(r.car.heading) * o,
         z: r.car.z + Math.cos(r.car.heading) * o,
       };
-      return isInBeam(car, distance, end, BUMPER_RADIUS);
+      return isInBeam(car, distance, end, widthOf(r.car));
     })
   );
 }
@@ -476,11 +487,12 @@ function fireLaser(world: World, racer: Racer, effects: Effect[]) {
 
 /** A place on the ground behind a car, and to one side of its path. */
 function dropSpot(car: Car, aside = 0) {
+  const behind = DROP_OFFSET * car.size;
   const sin = Math.sin(car.heading);
   const cos = Math.cos(car.heading);
   return {
-    x: car.x - sin * DROP_OFFSET + cos * aside,
-    z: car.z - cos * DROP_OFFSET - sin * aside,
+    x: car.x - sin * behind + cos * aside,
+    z: car.z - cos * behind - sin * aside,
   };
 }
 
@@ -553,7 +565,8 @@ export function stepMines(world: World, effects: Effect[]) {
   const exploding = world.mines.filter((m) =>
     m.arming === 0 && world.racers.some(({ car }) =>
       !isAirborne(car) &&
-      Math.hypot(m.x - car.x, m.z - car.z) < MINE_TRIGGER_DISTANCE
+      Math.hypot(m.x - car.x, m.z - car.z) <
+        MINE_TRIGGER_DISTANCE * car.size
     )
   );
   blowUp(world, exploding, effects);
@@ -597,10 +610,11 @@ export function aimMortar(world: World, shooter: Racer) {
 function whenShellLands(
   { walls }: World,
   { car, input, oiled, health }: Racer,
+  flight: number,
 ) {
   const later = { ...car };
   const damage = 1 - health / MAX_HEALTH;
-  for (let t = 0; t < SHELL_FLIGHT / DT; t++) {
+  for (let t = 0; t < flight / DT; t++) {
     stepCar(later, input, oiled > t, 1, walls, damage);
   }
   return later;
@@ -616,10 +630,11 @@ function shellVelocity(
   const { car } = racer;
   const target = aimMortar(world, racer);
   if (target) {
-    const { x, z } = whenShellLands(world, target);
+    const flight = shellFlight(car);
+    const { x, z } = whenShellLands(world, target, flight);
     return {
-      vx: (x - from.x) / SHELL_FLIGHT,
-      vz: (z - from.z) / SHELL_FLIGHT,
+      vx: (x - from.x) / flight,
+      vz: (z - from.z) / flight,
     };
   }
   const fx = Math.sin(car.heading);
@@ -688,12 +703,12 @@ export function touchesCar(
   { x, y, z }: { x: number; y: number; z: number },
   car: Car,
 ) {
-  if (Math.abs(y - MUZZLE_HEIGHT - car.y) > CAR_HEIGHT) return false;
-  return [-BUMPER_OFFSET, BUMPER_OFFSET].some((o) =>
+  if (Math.abs(y - MUZZLE_HEIGHT - car.y) > CAR_HEIGHT * car.size) return false;
+  return bumpersOf(car).some((o) =>
     Math.hypot(
       car.x + Math.sin(car.heading) * o - x,
       car.z + Math.cos(car.heading) * o - z,
-    ) < BUMPER_RADIUS + PROJECTILE_RADIUS
+    ) < widthOf(car) + PROJECTILE_RADIUS
   );
 }
 

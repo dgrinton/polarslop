@@ -28,7 +28,7 @@ Deno.test("shots come out of the ends of the weapons", () => {
 });
 
 Deno.test("spots on a car move and turn with it", () => {
-  const level = { x: 5, y: 1, z: 3, heading: 0, pitch: 0, roll: 0 };
+  const level = { x: 5, y: 1, z: 3, heading: 0, pitch: 0, roll: 0, size: 1 };
   const spot = { x: 0.5, y: 1.6, z: 2 };
   const at = (car: typeof level, x: number, y: number, z: number) => {
     const got = spotOn(car, spot);
@@ -41,4 +41,6 @@ Deno.test("spots on a car move and turn with it", () => {
   at({ ...level, heading: Math.PI / 2 }, 7, 2.6, 2.5);
   // Upside down, about the middle of the car.
   at({ ...level, roll: Math.PI }, 4.5, 0.6, 5);
+  // Further out on a bigger car.
+  at({ ...level, size: 2 }, 6, 4.2, 7);
 });

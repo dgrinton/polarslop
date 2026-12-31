@@ -204,7 +204,7 @@ export class Game {
       isBot: false,
       team: this.#smallestTeam(),
       slot,
-      car: spawnCar(slot, this.start),
+      car: this.#newCar(slot),
       input: { ...IDLE },
       health: MAX_HEALTH,
       weapon: null,
@@ -297,6 +297,7 @@ export class Game {
       if (player === this.host && this.round.phase === "lobby") {
         const { rule, percent } = message;
         this.world.rules = { ...this.world.rules, [rule]: percent };
+        if (rule === "size") this.#lineUp();
       }
     } else if (message.type === "mirror") {
       if (player === this.host && this.round.phase === "lobby") {
@@ -548,8 +549,12 @@ export class Game {
     }
   }
 
+  #newCar(slot: number) {
+    return spawnCar(slot, this.start, this.world.rules.size / 100);
+  }
+
   #respawn(p: Player) {
-    p.car = spawnCar(p.slot, this.start);
+    p.car = this.#newCar(p.slot);
     p.spawned = this.#tick;
     const { x, z } = p.car;
     const clear = (hazard: { x: number; z: number }) =>

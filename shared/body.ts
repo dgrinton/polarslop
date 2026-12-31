@@ -18,7 +18,12 @@ export interface Orientation {
   roll: number;
 }
 
-export interface Body extends Orientation {
+/** How big a car is: 1 is the usual. Every length here is for that. */
+export interface Sized {
+  size: number;
+}
+
+export interface Body extends Orientation, Sized {
   x: number;
   /** Of the road under the car, if it were standing there. 0 when it is. */
   y: number;
@@ -138,19 +143,24 @@ export function axesOf({ heading, pitch, roll }: Orientation): [Vec, Vec, Vec] {
 /**
  * Where a spot on a car is in the world, however the car is tilted. It's given
  * in metres to the left, up and forwards, from the ground under the middle of
- * a car that's standing still.
+ * a car of the usual size that's standing still.
  */
 export function spotOn(
-  car: { x: number; y: number; z: number } & Orientation,
+  car: { x: number; y: number; z: number } & Orientation & Sized,
   spot: { x?: number; y: number; z: number },
 ) {
   const [left, up, front] = axesOf(car);
   const [x, y, z] = [0, 1, 2].map((i) =>
-    left[i] * (spot.x ?? 0) + up[i] * (spot.y - CENTRE_HEIGHT) +
-    front[i] * spot.z
+    car.size * (left[i] * (spot.x ?? 0) + up[i] * (spot.y - CENTRE_HEIGHT) +
+      front[i] * spot.z)
   );
-  return { x: car.x + x, y: car.y + CENTRE_HEIGHT + y, z: car.z + z };
+  return { x: car.x + x, y: centreOf(car)[1] + y, z: car.z + z };
 }
+
+/** Where its centre of mass is. */
+const centreOf = (
+  { x, y, z, size }: { x: number; y: number; z: number } & Sized,
+): Vec => [x, y + CENTRE_HEIGHT * size, z];
 
 /** 1 when level, 0 on its side, and -1 upside down. */
 export const uprightness = ({ pitch, roll }: Orientation) =>
@@ -190,26 +200,32 @@ function setSpin(body: Body, [x, y, z]: Vec) {
   body.rollRate = x * sh + z * ch;
 }
 
-/** The change in spin from a twist: heavier about some axes than others. */
-function resist(axes: Vec[], twist: Vec): Vec {
+/**
+ * The change in spin from a twist: heavier about some axes than others, and for
+ * bigger cars.
+ */
+function resist(axes: Vec[], twist: Vec, size: number): Vec {
   let result: Vec = [0, 0, 0];
   axes.forEach((axis, i) => {
-    result = plus(result, axis, dot(axis, twist) / INERTIA[i]);
+    result = plus(result, axis, dot(axis, twist) / (INERTIA[i] * size ** 2));
   });
   return result;
 }
 
 /** Push a car at a point relative to its centre, but only to spin it. */
 export function twist(body: Body, at: Vec, push: Vec) {
-  setSpin(body, plus(spinOf(body), resist(axesOf(body), cross(at, push))));
+  setSpin(
+    body,
+    plus(spinOf(body), resist(axesOf(body), cross(at, push), body.size)),
+  );
 }
 
 /** The point of a wheel that meets the road, with its spring at full stretch. */
-const wheelBottom = (axes: Vec[], [x, , z]: Vec) =>
-  fromCentre(axes, [x, -CENTRE_HEIGHT - SAG, z]);
+const wheelBottom = (axes: Vec[], [x, , z]: Vec, size: number) =>
+  fromCentre(axes, [x, -CENTRE_HEIGHT - SAG, z], size);
 
-const fromCentre = ([left, up, front]: Vec[], [x, y, z]: Vec) =>
-  plus(plus(plus([0, 0, 0], left, x), up, y), front, z);
+const fromCentre = ([left, up, front]: Vec[], [x, y, z]: Vec, size: number) =>
+  plus(plus(plus([0, 0, 0], left, x * size), up, y * size), front, z * size);
 
 /**
  * How far a point is into the ground, and which way is out, if it is. That's
@@ -234,13 +250,13 @@ function touching(ground: Ground, [x, y, z]: Vec) {
  */
 export function footing(body: Body, ground: Ground) {
   const axes = axesOf(body);
-  const centre: Vec = [body.x, body.y + CENTRE_HEIGHT, body.z];
+  const centre = centreOf(body);
   let normal: Vec = [0, 0, 0];
   const front: Material[] = [];
   const rear: Material[] = [];
   if (axes[1][1] > WHEELS_UP) {
     for (const wheel of WHEELS) {
-      const at = plus(centre, wheelBottom(axes, wheel));
+      const at = plus(centre, wheelBottom(axes, wheel, body.size));
       const touch = touching(ground, at);
       if (!touch || touch.isSide) continue;
       (wheel[2] > 0 ? front : rear).push(MATERIALS[touch.material]);
@@ -274,13 +290,13 @@ function blend(materials: Material[]): Material {
 
 /** Where bodywork touches the ground, or is no further than this above it. */
 export function scrapes(
-  body: { x: number; y: number; z: number } & Orientation,
+  body: { x: number; y: number; z: number } & Orientation & Sized,
   ground: Ground,
   reach: number,
 ): Vec[] {
   const axes = axesOf(body);
-  const centre: Vec = [body.x, body.y + CENTRE_HEIGHT, body.z];
-  return HULL.map((point) => plus(centre, fromCentre(axes, point)))
+  const centre = centreOf(body);
+  return HULL.map((point) => plus(centre, fromCentre(axes, point, body.size)))
     .filter(([x, y, z]) => touching(ground, [x, y - reach, z]));
 }
 
@@ -291,7 +307,7 @@ export function stepBody(body: Body, dt: number, ground: Ground | null) {
 
 function step(body: Body, dt: number, ground: Ground | null) {
   const axes = axesOf(body);
-  const centre: Vec = [body.x, body.y + CENTRE_HEIGHT, body.z];
+  const centre = centreOf(body);
   let velocity: Vec = [body.vx, body.vy, body.vz];
   let spin = spinOf(body);
   const tooFast = Math.hypot(...spin) / MAX_SPIN;
@@ -299,18 +315,19 @@ function step(body: Body, dt: number, ground: Ground | null) {
   const velocityAt = (at: Vec) => plus(velocity, cross(spin, at));
   const push = (at: Vec, impulse: Vec) => {
     velocity = plus(velocity, impulse);
-    spin = plus(spin, resist(axes, cross(at, impulse)));
+    spin = plus(spin, resist(axes, cross(at, impulse), body.size));
   };
 
   if (ground && axes[1][1] > WHEELS_UP) {
     // All at once, so that it doesn't matter which is first.
     const pushes: [at: Vec, impulse: Vec][] = [];
     for (const wheel of WHEELS) {
-      const at = wheelBottom(axes, wheel);
+      const at = wheelBottom(axes, wheel, body.size);
       const touch = touching(ground, plus(centre, at));
       if (!touch || touch.isSide) continue;
       const { depth, normal } = touch;
-      const force = SPRING * depth - DAMPING * dot(velocityAt(at), normal);
+      const force = SPRING / body.size * depth -
+        DAMPING * dot(velocityAt(at), normal);
       pushes.push([at, plus([0, 0, 0], normal, Math.max(0, force) * dt)]);
     }
     for (const [at, impulse] of pushes) push(at, impulse);
@@ -318,7 +335,7 @@ function step(body: Body, dt: number, ground: Ground | null) {
   velocity[1] -= GRAVITY * dt;
   let scraping = 0;
   for (const point of ground ? HULL : []) {
-    const at = fromCentre(axes, point);
+    const at = fromCentre(axes, point, body.size);
     const touch = touching(ground!, plus(centre, at));
     if (!touch) continue;
     scraping++;
@@ -330,7 +347,7 @@ function step(body: Body, dt: number, ground: Ground | null) {
     if (wanted <= 0) continue;
     const ease = (way: Vec) => {
       const lever = cross(at, way);
-      return 1 + dot(lever, resist(axes, lever));
+      return 1 + dot(lever, resist(axes, lever, body.size));
     };
     const strength = wanted / ease(normal);
     push(at, plus([0, 0, 0], normal, strength));

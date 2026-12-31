@@ -25,8 +25,8 @@ export function updateNames(
   const shown = new Set<number>();
   for (const r of opacity > 0 ? game?.racers ?? [] : []) {
     if (r.id === game!.id || !isAlive(r)) continue;
-    const { x, y, z } = game!.pose(r.id, alpha);
-    const place = onScreen({ x, y: y + HEIGHT, z });
+    const { x, y, z, size } = game!.pose(r.id, alpha);
+    const place = onScreen({ x, y: y + HEIGHT * size, z });
     if (!place) continue;
     shown.add(r.id);
     let tag = tags.get(r.id);

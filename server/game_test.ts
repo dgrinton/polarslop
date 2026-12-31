@@ -594,6 +594,7 @@ Deno.test("bad client messages are rejected or made safe", () => {
       '{"type":"removeBot"}',
       '{"type":"rule","rule":"damage","percent":-1}',
       '{"type":"rule","rule":"damage","percent":1e9}',
+      '{"type":"rule","rule":"size","percent":0}',
       '{"type":"rule","rule":"toString","percent":50}',
       '{"type":"weapon","weapon":"banana"}',
       '{"type":"teams","count":1}',

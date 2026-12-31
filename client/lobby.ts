@@ -9,7 +9,7 @@ import {
   TEAM_COUNTS,
 } from "../shared/protocol.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
-import { MAX_RULE, type Rules, USUAL_RULES } from "../shared/world.ts";
+import { RULE_LIMITS, type Rules, USUAL_RULES } from "../shared/world.ts";
 import {
   isMatchPoint,
   isSuddenDeath,
@@ -38,6 +38,7 @@ const goalEl = el("goal") as HTMLInputElement;
 const suddenEl = el("sudden-death") as HTMLInputElement;
 const damageEl = el("damage") as HTMLInputElement;
 const knockbackEl = el("knockback") as HTMLInputElement;
+const sizeEl = el("size") as HTMLInputElement;
 const mirrorEl = el("mirror") as HTMLInputElement;
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
@@ -97,35 +98,38 @@ el("leave").addEventListener("click", () => location.reload());
 /** Send a number once it's been typed, unless it's too high or too low. */
 function onNumber(
   input: HTMLInputElement,
-  most: number,
+  [least, most]: [least: number, most: number],
   message: (n: number) => ClientMessage,
 ) {
+  input.min = String(least);
   input.max = String(most);
   input.addEventListener("change", () => {
     const n = Math.round(input.valueAsNumber);
-    if (n >= 0 && n <= most) change(message(n));
+    if (n >= least && n <= most) change(message(n));
     shown = ""; // put back what it was, if that's not allowed
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") input.blur();
   });
 }
-onNumber(goalEl, MAX_GOAL, (points) => ({ type: "goal", points }));
+onNumber(goalEl, [0, MAX_GOAL], (points) => ({ type: "goal", points }));
 onNumber(
   suddenEl,
-  MAX_SUDDEN_DEATH,
+  [0, MAX_SUDDEN_DEATH],
   (rounds) => ({ type: "suddenDeath", rounds }),
 );
-onNumber(
-  damageEl,
-  MAX_RULE,
-  (percent) => ({ type: "rule", rule: "damage", percent }),
-);
-onNumber(
-  knockbackEl,
-  MAX_RULE,
-  (percent) => ({ type: "rule", rule: "knockback", percent }),
-);
+const RULE_INPUTS: [keyof Rules, HTMLInputElement][] = [
+  ["damage", damageEl],
+  ["knockback", knockbackEl],
+  ["size", sizeEl],
+];
+for (const [rule, input] of RULE_INPUTS) {
+  onNumber(
+    input,
+    RULE_LIMITS[rule],
+    (percent) => ({ type: "rule", rule, percent }),
+  );
+}
 
 mirrorEl.addEventListener("change", () => {
   change({ type: "mirror", on: mirrorEl.checked });
@@ -170,6 +174,7 @@ const settingsText = (goal: number, suddenDeath: number, rules: Rules) =>
   (rules.knockback !== USUAL_RULES.knockback
     ? ` Knockback ${rules.knockback}%.`
     : "") +
+  (rules.size !== USUAL_RULES.size ? ` Car size ${rules.size}%.` : "") +
   (isMirrored() ? " Mirror mode." : "");
 
 interface Score {
@@ -371,13 +376,9 @@ export function updateLobby(
   if (document.activeElement !== suddenEl) {
     suddenEl.value = String(rounds.suddenDeath);
   }
-  el("damage-row").hidden = !isHost || !isLobby;
-  if (document.activeElement !== damageEl) {
-    damageEl.value = String(rules.damage);
-  }
-  el("knockback-row").hidden = !isHost || !isLobby;
-  if (document.activeElement !== knockbackEl) {
-    knockbackEl.value = String(rules.knockback);
+  for (const [rule, input] of RULE_INPUTS) {
+    el(`${rule}-row`).hidden = !isHost || !isLobby;
+    if (document.activeElement !== input) input.value = String(rules[rule]);
   }
   el("teams-row").hidden = !isHost || !isLobby;
   el("mirror-row").hidden = !isHost || !isLobby;

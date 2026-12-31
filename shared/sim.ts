@@ -17,6 +17,7 @@ import {
   INERTIA,
   normalized,
   plus,
+  type Sized,
   stepBody,
   twist,
   uprightness,
@@ -243,9 +244,10 @@ export interface Car extends Body {
   wobble: number;
 }
 
-export function spawnCar(id = 0, start?: number): Car {
-  const slot = gridSlot(id, start);
+export function spawnCar(id = 0, start?: number, size = 1): Car {
+  const slot = gridSlot(id, start, size);
   return {
+    size,
     x: slot.x,
     y: 0,
     z: slot.z,
@@ -278,7 +280,8 @@ export function isOut(car: Car) {
 
 export function isAirborne(car: Car) {
   return hasFallen(car) ||
-    car.y - (groundAt(car.x, car.z, ALL_WALLS)?.y ?? 0) > AIRBORNE_HEIGHT;
+    car.y - (groundAt(car.x, car.z, ALL_WALLS)?.y ?? 0) >
+      AIRBORNE_HEIGHT * car.size;
 }
 
 /** On its side or roof, or about to be. */
@@ -291,16 +294,29 @@ export function isStranded(car: Car) {
   return isFlipped(car) && !isAirborne(car);
 }
 
+/** How far along the car its bumpers are, from the middle. */
+export const bumpersOf = ({ size }: Sized) => [
+  -BUMPER_OFFSET * size,
+  BUMPER_OFFSET * size,
+];
+
+/** Close enough in height to touch. */
+export const sameHeight = (
+  a: Pick<Car, "y" | "size">,
+  b: Pick<Car, "y" | "size">,
+) => Math.abs(a.y - b.y) <= CAR_HEIGHT * (a.size + b.size) / 2;
+
 /** Push two overlapping cars apart and bounce them off each other. */
 export function collide(a: Car, b: Car) {
-  if (hasFallen(a) || hasFallen(b) || Math.abs(a.y - b.y) > CAR_HEIGHT) return;
-  const reach = 2 * (BUMPER_OFFSET + BUMPER_RADIUS);
+  if (hasFallen(a) || hasFallen(b) || !sameHeight(a, b)) return;
+  const sizes = a.size + b.size;
+  const reach = (BUMPER_OFFSET + BUMPER_RADIUS) * sizes;
   if (Math.hypot(b.x - a.x, b.z - a.z) >= reach) return;
 
   // Find the closest pair of bumpers.
   let gap = Infinity, nx = 1, nz = 0, onA = 0, onB = 0;
-  for (const i of [-BUMPER_OFFSET, BUMPER_OFFSET]) {
-    for (const j of [-BUMPER_OFFSET, BUMPER_OFFSET]) {
+  for (const i of bumpersOf(a)) {
+    for (const j of bumpersOf(b)) {
       const dx = b.x + Math.sin(b.heading) * j - a.x - Math.sin(a.heading) * i;
       const dz = b.z + Math.cos(b.heading) * j - a.z - Math.cos(a.heading) * i;
       const dist = Math.hypot(dx, dz);
@@ -309,7 +325,7 @@ export function collide(a: Car, b: Car) {
       if (dist > 0) [nx, nz] = [dx / dist, dz / dist];
     }
   }
-  const overlap = 2 * BUMPER_RADIUS - gap;
+  const overlap = BUMPER_RADIUS * sizes - gap;
   if (overlap <= 0) return;
 
   a.x -= nx * overlap / 2;
@@ -327,13 +343,14 @@ export function collide(a: Car, b: Car) {
   const spin = (car: Car, bumper: number, way: number) => {
     const sin = Math.sin(car.heading);
     const cos = Math.cos(car.heading);
+    const radius = BUMPER_RADIUS * car.size;
     const fromSide = (nx * cos - nz * sin) ** 2;
     twist(
       car,
       [
-        sin * bumper + nx * way * BUMPER_RADIUS,
-        HIT_HEIGHT * fromSide,
-        cos * bumper + nz * way * BUMPER_RADIUS,
+        sin * bumper + nx * way * radius,
+        HIT_HEIGHT * car.size * fromSide,
+        cos * bumper + nz * way * radius,
       ],
       [-nx * way * jolt, 0, -nz * way * jolt],
     );
@@ -556,8 +573,10 @@ function drive(
   pushes.forEach(([along, across], i) => {
     const push = plus(plus([0, 0, 0], ahead, along), left, across);
     total = plus(total, push);
-    const axle = i === 0 ? AXLE : -AXLE;
-    twist(car, plus(plus([0, 0, 0], ahead, axle), normal, -LEAN), push);
+    // As if from further out on big cars, to turn as easily as any other.
+    const axle = (i === 0 ? AXLE : -AXLE) * car.size ** 2;
+    const lean = -LEAN * car.size;
+    twist(car, plus(plus([0, 0, 0], ahead, axle), normal, lean), push);
   });
   [car.vx, car.vy, car.vz] = plus(velocity, total);
   car.yawRate *= Math.exp(
@@ -587,18 +606,18 @@ function hitWalls(car: Car, walls: Standing) {
   for (const box of wallsInWay(car, walls)) {
     bounceOff(car, nearestOn(box, car.x, car.z));
   }
-  for (const box of solidsInWay(car, CAR_RADIUS)) {
+  for (const box of solidsInWay(car, CAR_RADIUS * car.size)) {
     bounceOff(car, nearestOn(box, car.x, car.z));
   }
 }
 
 /** The places where a car is up against something solid, within a margin. */
 export function touchedWalls(
-  car: Pick<Car, "x" | "y" | "z">,
+  car: Pick<Car, "x" | "y" | "z" | "size">,
   walls: Standing,
   margin: number,
 ) {
-  const reach = CAR_RADIUS + margin;
+  const reach = CAR_RADIUS * car.size + margin;
   return [...wallsInWay(car, walls), ...solidsInWay(car, reach)]
     .map((box) => nearestOn(box, car.x, car.z))
     .filter(({ x, z }) => Math.hypot(x - car.x, z - car.z) < reach);
@@ -607,11 +626,12 @@ export function touchedWalls(
 /** Given the nearest point of something solid. */
 function bounceOff(car: Car, near: { x: number; z: number }) {
   const distance = Math.hypot(near.x - car.x, near.z - car.z);
-  if (distance >= CAR_RADIUS || distance === 0) return;
+  const radius = CAR_RADIUS * car.size;
+  if (distance >= radius || distance === 0) return;
   const nx = (near.x - car.x) / distance;
   const nz = (near.z - car.z) / distance;
-  car.x -= nx * (CAR_RADIUS - distance);
-  car.z -= nz * (CAR_RADIUS - distance);
+  car.x -= nx * (radius - distance);
+  car.z -= nz * (radius - distance);
   const into = car.vx * nx + car.vz * nz;
   if (into > 0) {
     car.vx -= nx * into * (1 + WALL_BOUNCE);
@@ -646,7 +666,9 @@ export function applyExplosion(
   if (hasFallen(car)) return 0;
   const dx = car.x - x;
   const dz = car.z - z;
-  const dist = Math.hypot(dx, car.y - y, dz);
+  // It counts from the outside, so that direct hits are as bad for any car.
+  const outside = CAR_RADIUS * (car.size - 1);
+  const dist = Math.max(0, Math.hypot(dx, car.y - y, dz) - outside);
   if (dist >= BLAST_RADIUS) return 0;
   const strength = 1 - dist / BLAST_RADIUS;
   if (knockback === 0) return strength;

@@ -150,14 +150,22 @@ export type Effect =
     | { kind: "shotgun"; heading: number; pitch: number; roll: number }
   );
 
-/** What the host can change about weapons, as percentages of the usual. */
+/** What the host can change, as percentages of the usual. */
 export interface Rules {
   damage: number;
   /** How hard they throw cars about. */
   knockback: number;
+  /** Of the cars. */
+  size: number;
 }
-export const USUAL_RULES: Rules = { damage: 100, knockback: 100 };
-export const MAX_RULE = 300;
+export const USUAL_RULES: Rules = { damage: 100, knockback: 100, size: 100 };
+type Limits = [least: number, most: number];
+export const RULE_LIMITS: Record<keyof Rules, Limits> = {
+  damage: [0, 300],
+  knockback: [0, 300],
+  // Much bigger ones would overlap on the grid.
+  size: [50, 200],
+};
 
 /** R lets the server attach its own data to each racer. */
 export interface World<R extends Racer = Racer> {

@@ -69,6 +69,8 @@ interface Piece {
   spin: THREE.Vector3;
   /** Half its size each way. */
   half: THREE.Vector3;
+  /** Of the car it came off. */
+  size: number;
   age: number;
 }
 let panels: (Piece & { object: THREE.Group; kickedAt: number })[] = [];
@@ -137,11 +139,12 @@ export function throwOff(
     velocity.y += UPWARDS * (0.5 + Math.random() * 0.7);
     const turn = root.quaternion.clone();
     const thrown = {
+      size: car.size,
       position,
       turn,
       velocity,
       spin: anyWay(SPIN),
-      half,
+      half: half.clone().multiplyScalar(car.size),
       age: 0,
     };
     pushToEdge(thrown, velocity.length());
@@ -262,7 +265,7 @@ export function updateDebris(game: Prediction | null, dt: number) {
       const { x, y, z } = p.position;
       if (
         speed < KICK_SPEED || Math.abs(y - car.y) > 1 ||
-        Math.hypot(x - car.x, z - car.z) > KICK_DISTANCE
+        Math.hypot(x - car.x, z - car.z) > KICK_DISTANCE * car.size
       ) continue;
       p.kickedAt = p.age;
       p.velocity.set(car.vx, 0, car.vz).multiplyScalar(1 + Math.random() * 0.3)
@@ -274,7 +277,7 @@ export function updateDebris(game: Prediction | null, dt: number) {
     move(p, walls, dt);
     p.object.position.copy(p.position);
     p.object.quaternion.copy(p.turn);
-    p.object.scale.setScalar(sizeOf(p, PANEL_SECONDS));
+    p.object.scale.setScalar(p.size * sizeOf(p, PANEL_SECONDS));
     if (isOver(p, PANEL_SECONDS)) debris.remove(p.object);
   }
   panels = panels.filter((p) => !isOver(p, PANEL_SECONDS));
@@ -283,7 +286,7 @@ export function updateDebris(game: Prediction | null, dt: number) {
   shards = shards.filter((s) => !isOver(s, SHARD_SECONDS));
   shardMesh.count = shards.length;
   shards.forEach((s, i) => {
-    scale.setScalar(sizeOf(s, SHARD_SECONDS));
+    scale.setScalar(s.size * sizeOf(s, SHARD_SECONDS));
     shardMesh.setMatrixAt(i, matrix.compose(s.position, s.turn, scale));
   });
   shardMesh.instanceMatrix.needsUpdate = true;
