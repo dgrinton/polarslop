@@ -988,6 +988,51 @@ function launch({ game, aim }: ReturnType<typeof haunted>) {
 /** Put a car on its roof. */
 const flip = (p: Player) => Object.assign(p.car, { y: 0.1, roll: Math.PI });
 
+Deno.test("cars and missiles move evenly while snapshots keep arriving", () => {
+  const h = haunted(110);
+  launch(h);
+  const { game, ghost, target } = h;
+  target.car.vz = 30;
+  const snapshot = () => {
+    const [, latest] = game.snapshots().find(([p]) => p === ghost)!;
+    return structuredClone(latest);
+  };
+  const client = new Prediction(ghost.id);
+  client.receive(snapshot(), 0);
+  const [{ id }] = game.world.missiles;
+  const FRAMES = 4; // for each tick
+  const shown: { car: number; missile: number }[] = [];
+  for (let i = 0; i < 40 * FRAMES; i++) {
+    const alpha = i % FRAMES / FRAMES;
+    if (alpha === 0) {
+      const sent = client.tick(IDLE)!;
+      game.receive(ghost, { type: "input", ...sent });
+    }
+    // Halfway through each tick, one that leaves nothing to replay.
+    if (alpha === 0.5) {
+      game.tick();
+      client.receive(snapshot(), alpha);
+    }
+    client.smooth(DT / FRAMES);
+    const missile = client.world.missiles.find((m) => m.id === id)!;
+    shown.push({
+      car: client.pose(target.id, alpha).z,
+      missile: client.inFlight([missile], alpha)[0].z,
+    });
+  }
+  for (const what of ["car", "missile"] as const) {
+    // From when they're both on their way.
+    const steps = shown.slice(FRAMES).map((s, i) =>
+      s[what] - shown[i + FRAMES - 1][what]
+    );
+    const usual = steps.reduce((a, b) => a + b) / steps.length;
+    assert(usual > 0.05, `${what}: ${usual} m a frame`);
+    for (const step of steps) {
+      assertAlmostEquals(step, usual, usual * 0.6, what);
+    }
+  }
+});
+
 Deno.test("upside down, a car is out once off screen, but it can win", () => {
   for (
     const [gap, out] of [[MAX_IN_VIEW - 5, false], [MAX_IN_VIEW + 5, true]]

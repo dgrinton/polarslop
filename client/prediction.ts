@@ -16,7 +16,9 @@ import {
   type World,
 } from "../shared/world.ts";
 
-type Shot = { id: number; x: number; y: number; z: number };
+type Place = { x: number; y: number; z: number };
+/** Only missiles have a heading. */
+type Shot = Place & { id: number; heading?: number };
 
 export type Pose = Pick<
   Car,
@@ -42,6 +44,15 @@ interface Correction {
   y: number;
   z: number;
   turn: Quaternion;
+}
+
+/** The shorter way round. */
+const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+/** Moves places back by as far as something went in its last tick. */
+function stepBack(now: Place, last: Place, before: Place): Place {
+  const [x, y, z] = POSITIONS.map((k) => now[k] - (last[k] - before[k]));
+  return { x, y, z };
 }
 
 // Angles can't be blended one by one: they jump about when a car tumbles.
@@ -74,6 +85,8 @@ export class Prediction {
   #newEffects: Effect[] = [];
   /** Shown minus predicted pose, on its way to zero. */
   #errors = new Map<number, Correction>();
+  /** The same for shells and missiles. */
+  #shotErrors = new Map<number, Required<Shot>>();
 
   constructor(readonly id: number) {}
 
@@ -103,12 +116,35 @@ export class Prediction {
   /** Call before a tick, to draw what's in between. */
   #rememberPlaces() {
     this.#previous = new Map(this.racers.map((r) => [r.id, { ...r.car }]));
-    this.#previousShots = new Map(
-      [...this.world.shells, ...this.world.missiles].map((s) => [
-        s.id,
-        { ...s },
-      ]),
-    );
+    this.#previousShots = new Map(this.#shots.map((s) => [s.id, { ...s }]));
+  }
+
+  get #shots(): Shot[] {
+    return [...this.world.shells, ...this.world.missiles];
+  }
+
+  /**
+   * When a snapshot answers all our inputs, there's nothing to replay, and so no
+   * tick before it to draw things from. Without one they'd be shown up to a tick
+   * too early, and then stop until the next. So go by how they moved until now.
+   */
+  #guessPlaces(before: World, shots: Shot[]) {
+    const cars = new Map<number, Car>();
+    for (const { id, car, spawned } of this.racers) {
+      const last = before.racers.find((r) => r.id === id);
+      const previous = this.#previous.get(id);
+      if (!last || !previous || last.spawned !== spawned) continue;
+      cars.set(id, { ...previous, ...stepBack(car, last.car, previous) });
+    }
+    const places = new Map<number, Shot>();
+    for (const shot of this.#shots) {
+      const last = shots.find((s) => s.id === shot.id);
+      const previous = this.#previousShots.get(shot.id);
+      if (!last || !previous) continue;
+      places.set(shot.id, { ...previous, ...stepBack(shot, last, previous) });
+    }
+    this.#previous = cars;
+    this.#previousShots = places;
   }
 
   /**
@@ -143,13 +179,17 @@ export class Prediction {
       this.racers.map((r) => [r.id, this.pose(r.id, alpha)]),
     );
     const spawned = new Map(this.racers.map((r) => [r.id, r.spawned]));
+    const lastWorld = this.world;
+    const lastShots = this.#shots;
+    const shownShots = this.inFlight(lastShots, alpha);
     this.world = snapshot.world;
     this.#addEffects(snapshot.effects);
-    this.#previous.clear();
-    this.#previousShots.clear();
     this.#errors.clear();
+    this.#shotErrors.clear();
     this.pending = this.pending.filter((p) => p.seq > snapshot.ack);
-    if (this.me) { for (const { input } of this.pending) this.#step(input); }
+    if (!this.me || this.pending.length === 0) {
+      this.#guessPlaces(lastWorld, lastShots);
+    } else for (const { input } of this.pending) this.#step(input);
 
     for (const { id, spawned: latest } of this.racers) {
       const before = shown.get(id);
@@ -167,6 +207,14 @@ export class Prediction {
       ) {
         this.#errors.set(id, error);
       } else this.teleported.add(id);
+    }
+    for (const after of this.inFlight(this.#shots, alpha)) {
+      const before = shownShots.find((s) => s.id === after.id);
+      if (!before) continue;
+      const [x, y, z] = POSITIONS.map((k) => before[k] - after[k]);
+      if (Math.hypot(x, y, z) >= TELEPORT_DISTANCE) continue;
+      const heading = wrap((before.heading ?? 0) - (after.heading ?? 0));
+      this.#shotErrors.set(after.id, { id: after.id, x, y, z, heading });
     }
   }
 
@@ -196,17 +244,26 @@ export class Prediction {
       for (const k of POSITIONS) error[k] *= keep;
       error.turn.slerp(NO_TURN, 1 - keep);
     }
+    for (const error of this.#shotErrors.values()) {
+      for (const k of POSITIONS) error[k] *= keep;
+      error.heading *= keep;
+    }
   }
 
   /** Shells or missiles, moved to where they should be drawn. */
   inFlight<T extends Shot>(shots: T[], alpha: number): T[] {
     return shots.map((now) => {
       const before = this.#previousShots.get(now.id) ?? now;
-      const position = { ...now };
+      const error = this.#shotErrors.get(now.id);
+      const shown = { ...now };
       for (const k of POSITIONS) {
-        position[k] = before[k] + (now[k] - before[k]) * alpha;
+        shown[k] = before[k] + (now[k] - before[k]) * alpha + (error?.[k] ?? 0);
       }
-      return position;
+      if (now.heading !== undefined && before.heading !== undefined) {
+        shown.heading = before.heading +
+          wrap(now.heading - before.heading) * alpha + (error?.heading ?? 0);
+      }
+      return shown;
     });
   }
 
