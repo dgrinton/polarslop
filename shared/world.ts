@@ -84,6 +84,8 @@ export interface Racer {
   lock: number;
   /** Ticks until their missile launches, once fired. */
   launching: number;
+  /** Ticks until they can lock on. Only runs down while out, with no missile. */
+  cooldown: number;
   /**
    * World.locked when they began accelerating in the countdown. If they hadn't
    * by the start, minus the ticks they have left to do it for a boost. Or 0.

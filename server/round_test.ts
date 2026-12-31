@@ -4,6 +4,8 @@ import { Prediction } from "../client/prediction.ts";
 import { encode } from "../shared/protocol.ts";
 import { pointsFor } from "../shared/scoring.ts";
 import {
+  COOLDOWN,
+  FIRST_COOLDOWN,
   LAUNCH_DELAY,
   LOCK_LEEWAY,
   LOCK_RADIUS,
@@ -1003,6 +1005,7 @@ function haunted(progress = 90, people = 2) {
   game.receive(ghost, { type: "kill" });
   game.tick();
   ghost.car.y = -20;
+  ghost.cooldown = 0;
   place(target, progress);
   const aim = (right: number, input = IDLE) =>
     press(game, ghost, { ...input, aim: { car: target.id, right, up: 0 } });
@@ -1564,7 +1567,20 @@ Deno.test("missiles launch at cars in the bends, but blow up on walls", () => {
   assert(blocked > 0);
 });
 
-Deno.test("nobody can lock on again while their missile is in flight", () => {
+Deno.test("nobody can lock on until a while after they're knocked out", () => {
+  const { game, players: [ghost, target] } = startedRound(3);
+  run(game, 60);
+  game.receive(ghost, { type: "kill" });
+  game.tick();
+  const wait = until(game, () => {
+    place(target, 90);
+    press(game, ghost, { ...IDLE, aim: { car: target.id, right: 0, up: 0 } });
+    return ghost.lock > 0;
+  });
+  assert(Math.abs(wait - FIRST_COOLDOWN) <= 2, `${wait} ticks`);
+});
+
+Deno.test("nobody can lock on again until a while after their missile hits", () => {
   const h = haunted();
   launch(h);
   const { game, ghost, target, aim } = h;
@@ -1576,8 +1592,12 @@ Deno.test("nobody can lock on again while their missile is in flight", () => {
     assertEquals([ghost.target, ghost.lock, ghost.launching], [null, 0, 0]);
     return false;
   });
-  run(game, 10);
-  assert(ghost.lock > 0 && ghost.lock <= 11);
+  // Holding fire all along.
+  const wait = until(game, () => {
+    aim(0, fire);
+    return ghost.lock > 0;
+  });
+  assert(Math.abs(wait - COOLDOWN) <= 1, `${wait} ticks`);
 });
 
 Deno.test("knocked-out bots fire missiles at whoever is left", () => {

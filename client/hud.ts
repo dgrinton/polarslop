@@ -100,8 +100,10 @@ function banner(game: Prediction, round: Round) {
 /** What a knocked-out player should do next. */
 function aimingHint({ world }: Prediction, me: Racer) {
   if (hasMissile(world, me)) return "Missile away!";
-  if (me.launching === 1) return "Waiting for a straight…";
   if (me.launching > 0) return `Launching in ${Math.ceil(me.launching / 60)}…`;
+  if (me.cooldown > 0) {
+    return `You're out. Missile ready in ${Math.ceil(me.cooldown / 60)}…`;
+  }
   if (me.lock >= LOCK_TICKS) return "Locked on: fire!";
   if (me.lock > 0) return "Locking on…";
   return isTouch()

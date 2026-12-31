@@ -159,7 +159,8 @@ interface Place {
 }
 
 function placeOf(game: Prediction, r: Racer, alpha: number) {
-  const fired = r.launching > 0 || hasMissile(game.world, r);
+  const fired = r.launching > 0 || r.cooldown > 0 ||
+    hasMissile(game.world, r);
   if (isAlive(r) || game.world.locked > 0 || fired) return null;
   if (r.id === game.id) return ours();
   const { aim } = r.input;

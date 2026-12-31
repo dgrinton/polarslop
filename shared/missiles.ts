@@ -41,6 +41,10 @@ export const LOCK_LEEWAY = 15;
 
 /** Between firing and the launch. */
 export const LAUNCH_DELAY = 1 * 60;
+/** From being knocked out until locking on for the first time. */
+export const FIRST_COOLDOWN = 5 * 60;
+/** From when a missile goes off until its owner can lock on again. */
+export const COOLDOWN = 5 * 60;
 /**
  * Missiles come from the camera, as if it were a helicopter: from this far
  * behind it, and lower, so that they fly into view under it.
@@ -107,9 +111,12 @@ export function stepTargeting(world: World) {
 }
 
 function aim(world: World, r: Racer) {
+  if (isAlive(r)) r.cooldown = FIRST_COOLDOWN;
+  else if (hasMissile(world, r)) r.cooldown = COOLDOWN;
+  else if (r.cooldown > 0) r.cooldown--;
   const { aim, fire } = r.input;
   const target = !isAlive(r) && world.locked === 0 && aim &&
-      !hasMissile(world, r) &&
+      r.cooldown === 0 &&
       Math.hypot(aim.right, aim.up) < LOCK_RADIUS
     ? world.racers.find((t) => t.id === aim.car && isInReach(world, t))
     : undefined;

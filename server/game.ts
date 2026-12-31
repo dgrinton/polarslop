@@ -22,6 +22,7 @@ import {
   randomWalls,
   STARTS,
 } from "../shared/track.ts";
+import { FIRST_COOLDOWN } from "../shared/missiles.ts";
 import { explode, giveWeapon, nextShotId } from "../shared/weapons.ts";
 import {
   COUNTDOWN_TICKS,
@@ -220,6 +221,7 @@ export class Game {
       target: null,
       lock: 0,
       launching: 0,
+      cooldown: FIRST_COOLDOWN,
       revving: 0,
       boost: 0,
       distance: 0,
@@ -576,6 +578,7 @@ export class Game {
     p.target = null;
     p.lock = 0;
     p.launching = 0;
+    p.cooldown = FIRST_COOLDOWN;
     p.spilling = 0;
     p.tipped = 0;
     p.revving = 0;
@@ -663,7 +666,7 @@ function publicState(p: Player): Racer {
     tipped,
     blind,
   } = p;
-  const { target, lock, launching, revving, boost, spawned } = p;
+  const { target, lock, launching, cooldown, revving, boost, spawned } = p;
   return {
     id,
     name,
@@ -687,6 +690,7 @@ function publicState(p: Player): Racer {
     target,
     lock,
     launching,
+    cooldown,
     revving,
     boost,
     spawned,
