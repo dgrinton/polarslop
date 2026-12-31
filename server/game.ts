@@ -208,6 +208,7 @@ export class Game {
       weapon: null,
       ammo: 0,
       reload: 0,
+      charge: 0,
       // Never repeats the ids of whoever had this place before.
       shots: this.#tick,
       oiled: 0,
@@ -548,6 +549,7 @@ export class Game {
     p.weapon = null;
     p.ammo =
       p.reload =
+      p.charge =
       p.oiled =
       p.blind =
         0;
@@ -632,7 +634,7 @@ const countSides = (players: Player[]) =>
 function publicState(p: Player): Racer {
   const { id, name, isBot, team, car, input, health, distance } = p;
   const { points, gained } = p;
-  const { weapon, ammo, reload, shots, oiled, spilling, blind } = p;
+  const { weapon, ammo, reload, charge, shots, oiled, spilling, blind } = p;
   const { target, lock, launching, revving, boost, spawned } = p;
   return {
     id,
@@ -648,6 +650,7 @@ function publicState(p: Player): Racer {
     weapon,
     ammo,
     reload,
+    charge,
     shots,
     oiled,
     spilling,

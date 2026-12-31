@@ -1,6 +1,12 @@
 /** Decides what should be heard, and from where. */
-import { hasFallen, isAirborne, isFlipped, TOP_SPEED } from "../shared/sim.ts";
-import { isFlaming } from "../shared/weapons.ts";
+import {
+  DT,
+  hasFallen,
+  isAirborne,
+  isFlipped,
+  TOP_SPEED,
+} from "../shared/sim.ts";
+import { CHARGE_TICKS, isFlaming } from "../shared/weapons.ts";
 import { COUNT_TICKS, type Effect, isAlive } from "../shared/world.ts";
 import { heardFrom } from "./camera.ts";
 import { Gearbox } from "./engine.ts";
@@ -16,6 +22,7 @@ const OWN_ENGINE = 2.1;
 const MISSILE_VOLUME = 0.6;
 const FLAME_VOLUME = 0.6;
 const BOOST_VOLUME = 0.4;
+const CHARGE_VOLUME = 0.7;
 const WIND_VOLUME = 0.6;
 const CRASH_VOLUME = 0.8;
 const GRIND_VOLUME = 0.7;
@@ -167,6 +174,7 @@ function playOneShots(
     const place = heardFrom(e);
     if (e.kind === "boom") synth?.explosion(place);
     else if (e.kind === "bullet") synth?.bullet(place);
+    else if (e.kind === "laser") synth?.laser(place);
     else synth?.shotgun(place);
   }
   for (const s of world.shells) {
@@ -251,6 +259,10 @@ function playVoices(
     const place = heardFrom(game.pose(r.id, alpha));
     if (isFlaming(game.world, r)) {
       sustain(`flame${r.id}`, () => synth.flame(), place, FLAME_VOLUME);
+    }
+    if (r.charge > 0) {
+      const left = (CHARGE_TICKS - r.charge) * DT;
+      sustain(`charge${r.id}`, () => synth.charge(left), place, CHARGE_VOLUME);
     }
     if (r.boost > 0) {
       sustain(`boost${r.id}`, () => synth.boost(), place, BOOST_VOLUME);

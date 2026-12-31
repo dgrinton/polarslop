@@ -42,6 +42,7 @@ export const WEAPONS = {
   flashbang: { ammo: 1, reload: 0 },
   shotgun: { ammo: 3, reload: 20 },
   mine: { ammo: 1, reload: 0 },
+  laser: { ammo: 1, reload: 0 },
 } as const;
 export type Weapon = keyof typeof WEAPONS;
 export const WEAPON_NAMES = Object.keys(WEAPONS) as Weapon[];
@@ -61,6 +62,7 @@ export const MOUTHS = {
   machinegun: { y: 1.64, z: 1.45 },
   flamethrower: { y: 1.6, z: -1.98 },
   shotgun: { y: 1.6, z: -0.3 },
+  laser: { y: 1.68, z: 1.3 },
 };
 
 const SHELL_SPEED = 28; // forwards, on top of the car's own forward speed
@@ -124,9 +126,20 @@ const SHOTGUN_HOP = 5;
 const SHOTGUN_SPIN = 2.5; // radians per second
 const SHOTGUN_WIDENING = 0.35;
 
+/** Hold fire for this long to charge a laser. Letting go starts it again. */
+export const CHARGE_TICKS = 120;
+export const LASER_RANGE = 150;
+/** Half the width of the beam. */
+export const LASER_RADIUS = 1.1;
+const LASER_DAMAGE = 80;
+const LASER_PUSH = 14;
+const LASER_HOP = 6;
+const LASER_SPIN = 3; // radians per second
+
 export function giveWeapon(racer: Racer, weapon: Weapon) {
   racer.weapon = weapon;
   racer.ammo = WEAPONS[weapon].ammo;
+  racer.charge = 0;
   // A moment to see what it is, if the trigger is already held down.
   racer.reload = 30;
 }
@@ -137,7 +150,11 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
   if (!weapon) return;
   // These need ground to lie on.
   if ((weapon === "oil" || weapon === "mine") && !canDrop(world, car)) return;
-  if (weapon === "mortar") fireMortar(world, racer, effects);
+  if (weapon === "laser") {
+    if (++racer.charge < CHARGE_TICKS) return;
+    racer.charge = 0;
+    fireLaser(world, racer, effects);
+  } else if (weapon === "mortar") fireMortar(world, racer, effects);
   else if (weapon === "machinegun") fireBullet(world, racer, effects);
   else if (weapon === "flamethrower") burn(world, racer);
   else if (weapon === "oil") racer.spilling = SLICK_SPOTS * SLICK_DELAY;
@@ -187,25 +204,28 @@ export const barrelsOf = (
   car: Pick<Car, "x" | "y" | "z"> & Orientation,
 ) => spotOn(car, MOUTHS.machinegun);
 
+/** How far something straight gets before there's a wall. */
+function reach(
+  { walls }: World,
+  { x, y, z, heading }: Pick<Car, "x" | "y" | "z" | "heading">,
+  range: number,
+) {
+  const dx = Math.sin(heading) * range;
+  const dz = Math.cos(heading) * range;
+  return range *
+    Math.min(1, wallAlong(walls, x, z, dx, dz, y + MUZZLE_HEIGHT));
+}
+
 /** Where a straight shot from a car ends up, and what it hits, if anything. */
 export function castRay(
   world: World,
   shooter: Racer,
-  { x, y, z, heading }: Pick<Car, "x" | "y" | "z" | "heading"> = shooter.car,
+  from: Pick<Car, "x" | "y" | "z" | "heading"> = shooter.car,
 ) {
+  const { x, z, heading } = from;
   const dx = Math.sin(heading);
   const dz = Math.cos(heading);
-  let distance = GUN_RANGE * Math.min(
-    1,
-    wallAlong(
-      world.walls,
-      x,
-      z,
-      dx * GUN_RANGE,
-      dz * GUN_RANGE,
-      y + MUZZLE_HEIGHT,
-    ),
-  );
+  let distance = reach(world, from, GUN_RANGE);
   let target: Racer | null = null;
   for (const r of targets(world, shooter)) {
     for (const o of [-BUMPER_OFFSET, BUMPER_OFFSET]) {
@@ -363,6 +383,78 @@ function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
     pitch,
     roll,
   });
+}
+
+/** Where a laser fired from here would end. Cars don't stop it. */
+export function laserEnd(
+  world: World,
+  from: Pick<Car, "x" | "y" | "z" | "heading">,
+) {
+  const distance = reach(world, from, LASER_RANGE);
+  return {
+    x: from.x + Math.sin(from.heading) * distance,
+    y: from.y + MUZZLE_HEIGHT,
+    z: from.z + Math.cos(from.heading) * distance,
+    distance,
+  };
+}
+
+/** Whether a laser as long as this touches something this wide. */
+function isInBeam(
+  { x, z, heading }: Car,
+  length: number,
+  to: { x: number; z: number },
+  radius: number,
+) {
+  const dx = to.x - x;
+  const dz = to.z - z;
+  const along = dx * Math.sin(heading) + dz * Math.cos(heading);
+  const aside = Math.abs(dx * Math.cos(heading) - dz * Math.sin(heading));
+  return along > 0 && along < length + radius && aside < LASER_RADIUS + radius;
+}
+
+/** Everyone that a laser would go through. */
+export function laserHits(world: World, shooter: Racer) {
+  const { car } = shooter;
+  const { distance } = laserEnd(world, car);
+  return targets(world, shooter).filter((r) =>
+    [-BUMPER_OFFSET, BUMPER_OFFSET].some((o) => {
+      const end = {
+        x: r.car.x + Math.sin(r.car.heading) * o,
+        z: r.car.z + Math.cos(r.car.heading) * o,
+      };
+      return isInBeam(car, distance, end, BUMPER_RADIUS);
+    })
+  );
+}
+
+function fireLaser(world: World, racer: Racer, effects: Effect[]) {
+  const { car } = racer;
+  const id = nextShotId(racer);
+  const end = laserEnd(world, car);
+  const ax = Math.sin(car.heading);
+  const az = Math.cos(car.heading);
+  for (const target of laserHits(world, racer)) {
+    hurt(target, LASER_DAMAGE);
+    target.car.vx += ax * LASER_PUSH;
+    target.car.vz += az * LASER_PUSH;
+    if (!isAirborne(target.car)) target.car.vy = LASER_HOP;
+    topple(target.car, ax, az, LASER_SPIN);
+  }
+  effects.push({
+    kind: "laser",
+    id,
+    ...spotOn(car, MOUTHS.laser),
+    toX: end.x,
+    toY: end.y,
+    toZ: end.z,
+  });
+  if (isAirborne(car)) return;
+  // It's wide enough to reach the road.
+  const mines = world.mines.filter((m) =>
+    m.arming === 0 && isInBeam(car, end.distance, m, MINE_RADIUS)
+  );
+  blowUp(world, mines, effects);
 }
 
 /** A place on the ground behind a car, and to one side of its path. */

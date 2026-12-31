@@ -22,12 +22,17 @@ import {
 import {
   aimGun,
   castRay,
+  CHARGE_TICKS,
   giveWeapon,
   GUN_RANGE,
+  LASER_RANGE,
+  laserEnd,
+  laserHits,
   MORTAR_DISTANCE,
   MORTAR_MAX_RANGE,
   MORTAR_MIN_RANGE,
   type Weapon,
+  WEAPON_NAMES,
   WEAPONS,
 } from "../shared/weapons.ts";
 import {
@@ -88,6 +93,14 @@ function press(game: Game, p: Player, input: Input) {
 function arm(p: Player, weapon: Weapon) {
   giveWeapon(p, weapon);
   p.reload = 0;
+}
+
+/** Keep saying so, as clients do. */
+function holdFire(game: Game, p: Player, ticks: number) {
+  for (let i = 0; i < ticks; i++) {
+    press(game, p, fire);
+    game.tick();
+  }
 }
 
 /** Two cars in a row on the straight, 30 m apart, without rounds. */
@@ -273,6 +286,54 @@ Deno.test("the flamethrower burns behind the car only", () => {
   assert(target.health < MAX_HEALTH - 5);
 });
 
+Deno.test("a laser needs to charge, then goes through every car ahead", () => {
+  const { game, shooter, target } = duel("laser");
+  const [second, behind, beside] = [game.join()!, game.join()!, game.join()!];
+  const others = [target, second, behind, beside];
+  const hold = () => {
+    for (
+      const [p, x, z] of [
+        [shooter, 0, -30],
+        [target, 0, 0],
+        [second, 0, 40],
+        [behind, 0, -50],
+        [beside, 5, 20],
+      ] as const
+    ) Object.assign(p.car, { x: x - TURN_RADIUS, z, vx: 0, vz: 0, heading: 0 });
+  };
+  hold();
+  holdFire(game, shooter, CHARGE_TICKS - 1);
+  assertEquals(shooter.charge, CHARGE_TICKS - 1);
+  assert(others.every((p) => p.health === MAX_HEALTH));
+  // Letting go calls it off.
+  press(game, shooter, IDLE);
+  game.tick();
+  assertEquals([shooter.charge, shooter.weapon], [0, "laser"]);
+  holdFire(game, shooter, CHARGE_TICKS);
+  assertEquals([shooter.charge, shooter.weapon], [0, null]);
+  assertEquals(shooter.health, MAX_HEALTH);
+  assertEquals(
+    others.map((p) => p.health < MAX_HEALTH),
+    [true, true, false, false],
+  );
+  assert(target.car.vz > 5 && target.car.vy > 0, "thrown up and away");
+});
+
+Deno.test("lasers stop at walls, and set off mines on the way", () => {
+  const { game, shooter, target } = duel("laser");
+  game.world.mines.push({ id: 1, x: -TURN_RADIUS, z: 60, arming: 0 });
+  game.world.mines.push({ id: 2, x: -TURN_RADIUS + 5, z: 60, arming: 0 });
+  assertEquals(laserEnd(game.world, shooter.car).distance, LASER_RANGE);
+  holdFire(game, shooter, CHARGE_TICKS);
+  assertEquals(game.world.mines.map((m) => m.id), [2]);
+
+  // Round the inner corner of the yard, with a wall in between.
+  Object.assign(shooter.car, { x: 0, z: STRAIGHT_HALF - 5, heading: 0 });
+  Object.assign(target.car, { x: 0, z: STRAIGHT_HALF + 5, y: 0 });
+  assert(laserEnd(game.world, shooter.car).distance < 10);
+  assertEquals(laserHits(game.world, shooter), []);
+});
+
 Deno.test("oil makes cars slide on, instead of going where they steer", () => {
   /** Drive over a patch of road, steering once past its middle. */
   const drive = (steer: number, oily: boolean) => {
@@ -354,7 +415,8 @@ Deno.test("pickups are past the start line, by the turns and in side lanes", () 
 });
 
 Deno.test("only an unarmed car takes a box, which later comes back", () => {
-  const random = () => 0.99; // the last weapon on the list
+  const random = () => 0.99;
+  const last = WEAPON_NAMES.at(-1)!;
   const game = new Game({ minPlayers: Infinity, random });
   const p = game.join()!;
   const all = game.pickups.length;
@@ -366,9 +428,9 @@ Deno.test("only an unarmed car takes a box, which later comes back", () => {
 
   p.weapon = null;
   game.tick();
-  assertEquals([p.weapon, game.pickups.length], ["mine", all - 1]);
+  assertEquals([p.weapon, game.pickups.length], [last, all - 1]);
   run(game, 200);
-  assertEquals([p.weapon, game.pickups.length], ["mine", all]);
+  assertEquals([p.weapon, game.pickups.length], [last, all]);
 });
 
 Deno.test("a mine arms after a moment, then blows up any car", () => {

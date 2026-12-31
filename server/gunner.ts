@@ -5,6 +5,7 @@ import {
   aimMortar,
   castRay,
   isInFlame,
+  laserHits,
   shotgunHit,
 } from "../shared/weapons.ts";
 import { isAlive, type Racer, type World } from "../shared/world.ts";
@@ -45,6 +46,10 @@ function inLine(world: World, racer: Racer): Racer[] {
   }
   if (weapon === "shotgun") {
     return others.filter((r) => shotgunHit(world, car, r.car));
+  }
+  if (weapon === "laser") {
+    const hits = laserHits(world, racer);
+    return others.filter((r) => hits.includes(r));
   }
   if (weapon === "flashbang") {
     // It blinds everyone, so it's worth it for those who need to see.

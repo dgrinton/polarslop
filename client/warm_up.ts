@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { createSamples } from "./effects.ts";
 import { TURN_RADIUS } from "../shared/track.ts";
+import { createLaserSample } from "./laser.ts";
 import { createSlick } from "./marks.ts";
 import { createMissile } from "./projectiles.ts";
 import { camera, scene } from "./scene.ts";
@@ -24,6 +25,7 @@ export function warmUp(render: () => void) {
     createWeaponModel("flamethrower"),
     createSlick(),
     createMissile(),
+    createLaserSample(),
     ...createSamples(),
   );
   samples.scale.setScalar(TINY);

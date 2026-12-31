@@ -24,6 +24,7 @@ const OLIVE = 0x5f6d3c;
 const WOOD = 0x7d4a26;
 const WHITE = 0xe9edf1;
 const BLUE = 0x2f8fff;
+const TEAL = 0x18f0a0;
 
 const SIDES = [-1, 1];
 /** Evenly spaced angles, all the way round. */
@@ -386,6 +387,41 @@ function mine(): Shapes {
   };
 }
 
+function laser(): Shapes {
+  const y = 0.38;
+  const coils = [0.3, 0.52, 0.74, 0.96, 1.18];
+  return {
+    solid: [
+      ...rack(),
+      can(0.24, 0.3, 0.12, GUNMETAL, [0, 0.12, 0]),
+      ...SIDES.flatMap((x) => [
+        box([0.06, 0.34, 0.3], STEEL, [x * 0.23, 0.27, -0.05]),
+        // Rails along the barrel, which hold the coils.
+        box([0.045, 0.09, 1.25], WHITE, [x * 0.19, y, 0.82]),
+        tank(0.085, 0.62, GUNMETAL, [x * 0.33, 0.36, -0.22]),
+        hose(
+          0.025,
+          BLACK,
+          [x * 0.33, 0.4, 0.08],
+          [x * 0.3, 0.56, 0.2],
+          [x * 0.12, 0.54, 0.3],
+        ),
+      ]),
+      tank(0.24, 0.95, WHITE, [0, y, -0.12]),
+      ...[-0.36, 0.12].map((z) => ring(0.24, 0.022, BLACK, [0, y, z])),
+      pipe(0.1, 0.13, 1.25, GUNMETAL, [0, y, 0.92]),
+      ...coils.map((z) => ring(0.145, 0.03, STEEL, [0, y, z])),
+      pipe(0.2, 0.13, 0.16, BLACK, [0, y, 1.5]),
+      ring(0.185, 0.018, STEEL, [0, y, 1.582]),
+    ],
+    glowing: [
+      ...coils.slice(1).map((z) => tube(0.142, 0.07, TEAL, [0, y, z - 0.11])),
+      pipe(0.13, 0.13, 0.01, TEAL, [0, y, 1.58]),
+      box([0.05, 0.02, 0.5], TEAL, [0, y + 0.235, -0.12]),
+    ],
+  };
+}
+
 const BUILD: Record<Weapon, () => Shapes> = {
   mortar,
   machinegun,
@@ -394,6 +430,7 @@ const BUILD: Record<Weapon, () => Shapes> = {
   flashbang,
   shotgun,
   mine,
+  laser,
 };
 
 const solidMaterial = new THREE.MeshStandardMaterial({

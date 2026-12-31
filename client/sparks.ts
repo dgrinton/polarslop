@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { surfaceAt } from "../shared/track.ts";
 import { scene } from "./scene.ts";
 
-const MOST = 500;
+const MOST = 900;
 const GRAVITY = 16;
 const BOUNCE = 0.45;
 /** Streaks are as long as they move in this many seconds. */
@@ -12,6 +12,7 @@ const STREAK_SECONDS = 0.035;
 const WIDTH = 0.045;
 
 const HOT = new THREE.Color(0xfff2b0);
+const WHITE = new THREE.Color(0xffffff);
 const COOL = new THREE.Color(0xff5a10);
 
 interface Spark {
@@ -19,6 +20,8 @@ interface Spark {
   speed: THREE.Vector3;
   age: number;
   seconds: number;
+  /** What it turns into, from white. Orange if left out. */
+  color?: THREE.Color;
 }
 let sparks: Spark[] = [];
 
@@ -37,6 +40,7 @@ export function addSpark(
   at: THREE.Vector3Like,
   speed: THREE.Vector3Like,
   seconds: number,
+  color?: THREE.Color,
 ) {
   if (sparks.length >= MOST) return;
   sparks.push({
@@ -44,16 +48,22 @@ export function addSpark(
     speed: new THREE.Vector3().copy(speed),
     age: 0,
     seconds,
+    color,
   });
 }
 
 /** Throw some out in all directions, but more up than down. */
-export function burst(at: THREE.Vector3Like, count: number, speed: number) {
+export function burst(
+  at: THREE.Vector3Like,
+  count: number,
+  speed: number,
+  color?: THREE.Color,
+) {
   for (let i = 0; i < count; i++) {
     const way = new THREE.Vector3().randomDirection();
     way.y = Math.abs(way.y) * 1.2 - 0.1;
     way.multiplyScalar(speed * (0.35 + Math.random() * 0.65));
-    addSpark(at, way, 0.25 + Math.random() * 0.55);
+    addSpark(at, way, 0.25 + Math.random() * 0.55, color);
   }
 }
 
@@ -88,7 +98,10 @@ export function updateSparks(dt: number) {
     );
     object.updateMatrix();
     mesh.setMatrixAt(i, object.matrix);
-    mesh.setColorAt(i, color.copy(HOT).lerp(COOL, t));
+    mesh.setColorAt(
+      i,
+      color.copy(s.color ? WHITE : HOT).lerp(s.color ?? COOL, t),
+    );
   });
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

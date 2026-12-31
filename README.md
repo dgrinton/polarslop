@@ -59,6 +59,8 @@ The version is at the bottom left: the number of commits, and the last one.
 - It's icy: brake early for the turns, steer in, then use the gas to swing the
   back round. The handbrake is for tight spins.
 - Drive through a purple box to get a random weapon.
+- Hold fire for 2 seconds to charge the laser cannon. It then goes off by itself,
+  through every car in front of you. Let go, and it has to start again.
 - The side lanes have more boxes, but end in a jump. Take it at 90 km/h or more,
   or you won't reach the other side.
 - Accelerate just as the countdown reaches GO for a boost, but not too early.

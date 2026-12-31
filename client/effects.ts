@@ -514,11 +514,12 @@ function fireShotgun(effect: Extract<Effect, { kind: "shotgun" }>) {
   }
 }
 
+/** All but lasers, which are in laser.ts. */
 export function showEffect(effect: Effect) {
   if (effect.kind === "boom") explode(effect);
   else if (effect.kind === "bullet") {
     shoot(effect, { x: effect.toX, y: effect.toY, z: effect.toZ });
-  } else fireShotgun(effect);
+  } else if (effect.kind === "shotgun") fireShotgun(effect);
 }
 
 export function updateEffects(dt: number) {

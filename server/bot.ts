@@ -383,7 +383,8 @@ export class Bot {
       if (this.#firing > 0 || this.random() < NOTICE_CHANCE) {
         this.#firing = FIRE_ON_TICKS;
       }
-    } else if (this.#firing > 0) this.#firing--;
+    } // Let go of a laser, and it would have to charge all over again.
+    else if (this.#firing > 0 && racer.charge === 0) this.#firing--;
     return this.#firing > 0;
   }
 

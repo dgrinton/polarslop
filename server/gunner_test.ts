@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
-import { MAX_HEALTH } from "../shared/world.ts";
+import { MAX_HEALTH, MAX_IN_VIEW } from "../shared/world.ts";
 import {
   FLAME_RANGE,
   giveWeapon,
@@ -19,6 +19,7 @@ const PLACES: [Weapon, number][] = [
   ["mortar", (MORTAR_MIN_RANGE + MORTAR_MAX_RANGE) / 2],
   ["shotgun", SHOTGUN_RANGE * 0.7],
   ["flamethrower", -FLAME_RANGE * 0.7],
+  ["laser", MAX_IN_VIEW - 5],
   ["mine", -15],
   ["oil", -15],
 ];

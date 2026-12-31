@@ -2,7 +2,12 @@ import type { Round } from "../shared/protocol.ts";
 import { isMatchPoint, isSuddenDeath, type Rounds } from "../shared/scoring.ts";
 import { DT, isStranded } from "../shared/sim.ts";
 import { hasMissile, LOCK_TICKS } from "../shared/missiles.ts";
-import { BLIND_FADE_TICKS, type Weapon, WEAPONS } from "../shared/weapons.ts";
+import {
+  BLIND_FADE_TICKS,
+  CHARGE_TICKS,
+  type Weapon,
+  WEAPONS,
+} from "../shared/weapons.ts";
 import {
   COUNT_TICKS,
   fromLeader,
@@ -25,6 +30,7 @@ const WEAPON_LABELS: Record<Weapon, string> = {
   flashbang: "Flashbang (blinds you too)",
   shotgun: "Shotgun (all four sides)",
   mine: "Mine (dropped behind)",
+  laser: "Laser cannon (hold fire to charge)",
 };
 const GO_SECONDS = 1;
 const LEFT_BEHIND = "Too far from the leader!";
@@ -174,12 +180,18 @@ export function updateHud(
   showWeapon(me);
 }
 
-function showWeapon({ weapon, ammo, reload }: Racer) {
+function showWeapon({ weapon, ammo, reload, charge }: Racer) {
   weaponEl.textContent = weapon
     ? `${WEAPON_LABELS[weapon]} · ${ammoText(weapon, ammo)}`
     : "No weapon";
   const full = weapon ? WEAPONS[weapon].reload : 0;
-  const ready = !weapon ? 0 : full ? Math.max(0, 1 - reload / full) : 1;
+  const ready = !weapon
+    ? 0
+    : charge > 0
+    ? charge / CHARGE_TICKS
+    : full
+    ? Math.max(0, 1 - reload / full)
+    : 1;
   reloadEl.style.width = `${ready * 100}%`;
 }
 

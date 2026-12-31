@@ -27,6 +27,7 @@ import { emitGrinding } from "./grinding.ts";
 import { updateScorches, updateSlicks } from "./marks.ts";
 import { updateParticles } from "./particles.ts";
 import { updateMissiles, updateShells } from "./projectiles.ts";
+import { updateLaserCannons } from "./laser.ts";
 import { updateSparks } from "./sparks.ts";
 import { resetCamera, showAround, updateCamera } from "./camera.ts";
 import { updateHud, updateStatus } from "./hud.ts";
@@ -216,6 +217,7 @@ function frame(now: number) {
   updateViews(alpha, dt);
   const effects = game?.takeEffects() ?? [];
   effects.forEach(showEffect);
+  updateLaserCannons(game, effects, alpha, dt);
   updateEffects(dt);
   updateScorches(dt);
   updateDebris(game, dt);

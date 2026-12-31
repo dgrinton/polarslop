@@ -21,6 +21,8 @@ Deno.test("shots come out of the ends of the weapons", () => {
   const mortar = boundsOf("mortar");
   assertAlmostEquals(MOUTHS.mortar.y, mortar.max.y, 0.25);
   assertAlmostEquals(MOUTHS.mortar.z, mortar.max.z, 0.35);
+  const laser = boundsOf("laser");
+  assertAlmostEquals(MOUTHS.laser.z, laser.max.z, 0.02);
   const middle = boundsOf("shotgun").getCenter(new THREE.Vector3());
   assertAlmostEquals(MOUTHS.shotgun.z, middle.z, 0.02);
 });

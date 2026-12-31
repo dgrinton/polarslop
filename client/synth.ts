@@ -301,6 +301,29 @@ export class Synth {
     }
   }
 
+  /** A laser going off, after charging. */
+  laser(place: Place) {
+    // The snap, the scream, and the weight of it.
+    this.#hiss(place, 2, 0.06, "highpass", [2200, 900]);
+    for (const detune of [1, 1.012, 0.5]) {
+      this.#tone(place, 0.4, 0.95, "sawtooth", [
+        1500 * detune * vary(0.02),
+        70 * detune,
+      ]);
+    }
+    this.#tone(place, 1.4, 0.7, "sine", [170, 32]);
+    this.#hiss(place, 9, 1.1, "lowpass", [220, 55], { q: 0.5 });
+    this.#hiss(place, 1.1, 1, "bandpass", [4200, 500], { q: 1.5 });
+    // Crackles as the air settles.
+    for (let i = 0; i < 12; i++) {
+      const pitch = 2500 + Math.random() * 4000;
+      this.#hiss(place, 0.35 * Math.random(), 0.03, "bandpass", [
+        pitch,
+        pitch * 0.7,
+      ], { delay: 0.4 + Math.random() * 0.9, q: 5 });
+    }
+  }
+
   mortar(place: Place) {
     // Hollow, like the tube that it is.
     this.#tone(place, 1.5, 0.34, "sine", [240 * vary(0.05), 62]);
@@ -521,6 +544,34 @@ export class Synth {
     mix.gain.value = 2;
     roar.connect(filter).connect(mix);
     return this.#voice([roar], mix);
+  }
+
+  /** A laser charging: a hum that climbs, for this many seconds. */
+  charge(seconds: number): Voice {
+    const now = this.#ctx.currentTime;
+    const mix = this.#ctx.createGain();
+    mix.gain.setValueAtTime(0.12, now);
+    mix.gain.linearRampToValueAtTime(0.5, now + seconds);
+    const filter = this.#filter("lowpass", 500, 3);
+    filter.frequency.setValueAtTime(500, now);
+    filter.frequency.exponentialRampToValueAtTime(5200, now + seconds);
+    filter.connect(mix);
+    const notes = [1, 1.008, 1.5].map((ratio) => {
+      const note = this.#ctx.createOscillator();
+      note.type = "sawtooth";
+      note.frequency.setValueAtTime(110 * ratio, now);
+      note.frequency.exponentialRampToValueAtTime(880 * ratio, now + seconds);
+      note.connect(filter);
+      return note;
+    });
+    // It throbs, faster and faster.
+    const throb = this.#ctx.createOscillator();
+    throb.frequency.setValueAtTime(5, now);
+    throb.frequency.linearRampToValueAtTime(26, now + seconds);
+    const depth = this.#ctx.createGain();
+    depth.gain.value = 0.1;
+    throb.connect(depth).connect(mix.gain);
+    return this.#voice([...notes, throb], mix);
   }
 
   /** Air rushing past, in gusts. The louder it gets, the higher it sounds. */

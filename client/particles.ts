@@ -292,7 +292,17 @@ export const spray = new Cloud({
   sizes: [0.3, 0.6],
 });
 
+/** Specks of light, which a laser leaves behind. */
+export const motes = new Cloud({
+  material: new THREE.MeshBasicMaterial(),
+  most: 900,
+  seconds: 1.5,
+  rise: 0.5,
+  sizes: [0.09, 0.03],
+});
+
 export function updateParticles(dt: number) {
+  motes.update(dt);
   spray.update(dt);
   powder.update(dt);
   smoke.update(dt);

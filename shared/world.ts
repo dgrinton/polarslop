@@ -64,6 +64,8 @@ export interface Racer {
   ammo: number;
   /** Ticks until the weapon can fire. */
   reload: number;
+  /** Ticks that their laser has been charging. */
+  charge: number;
   /** Shots fired ever, for giving them ids. */
   shots: number;
   /** Ticks left of sliding around on oil. */
@@ -144,7 +146,7 @@ export type Effect =
   & { id: number; x: number; y: number; z: number }
   & (
     | { kind: "boom" }
-    | { kind: "bullet"; toX: number; toY: number; toZ: number }
+    | { kind: "bullet" | "laser"; toX: number; toY: number; toZ: number }
     | { kind: "shotgun"; heading: number; pitch: number; roll: number }
   );
 
@@ -252,6 +254,7 @@ export function stepWorld(world: World): Effect[] {
     }
     const damage = 1 - r.health / MAX_HEALTH;
     stepCar(r.car, input, r.oiled > 0, power, world.walls, damage);
+    if (!input.fire) r.charge = 0;
     if (r.reload > 0) r.reload--;
     else if (input.fire) fireWeapon(world, r, effects);
   }
