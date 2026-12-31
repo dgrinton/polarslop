@@ -50,7 +50,7 @@ const MOST_INPUT = 6;
 const ECHO = 0.22;
 const ENGINE_ECHO = 0.05;
 const ECHO_SECONDS = 1.8;
-/** Explosions drown out the engines for a moment. */
+/** Explosions drown out the engines and the music for a moment. */
 const DUCKED = 0.35;
 const DUCK_SECONDS = 0.5;
 
@@ -87,6 +87,8 @@ export class Synth {
   readonly #noise: AudioBuffer;
   readonly #echo: GainNode;
   readonly #engines: GainNode;
+  /** Play music into this. It has its own volume, on top of that of everything. */
+  readonly music: GainNode;
   /** By type, for each of LOOP_RPMS: pulling, and not. */
   readonly #loops = new Map<number, AudioBuffer[][]>();
 
@@ -122,6 +124,9 @@ export class Synth {
     this.#echo.connect(harbour).connect(this.#out);
     this.#engines = ctx.createGain();
     this.#engines.connect(this.#out);
+    // Not through what softens the peaks, or explosions would crackle in it.
+    this.music = ctx.createGain();
+    this.music.connect(this.#master);
     const engineEcho = ctx.createGain();
     engineEcho.gain.value = ENGINE_ECHO / ECHO;
     this.#engines.connect(engineEcho).connect(this.#echo);
@@ -291,10 +296,11 @@ export class Synth {
       ], { delay, q: 3 });
     }
     const now = this.#ctx.currentTime;
-    const { gain } = this.#engines;
-    gain.cancelScheduledValues(now);
-    gain.setTargetAtTime(1 - (1 - DUCKED) * place.volume, now, 0.015);
-    gain.setTargetAtTime(1, now + 0.2, DUCK_SECONDS);
+    for (const { gain } of [this.#engines, this.music]) {
+      gain.cancelScheduledValues(now);
+      gain.setTargetAtTime(1 - (1 - DUCKED) * place.volume, now, 0.015);
+      gain.setTargetAtTime(1, now + 0.2, DUCK_SECONDS);
+    }
   }
 
   /** Something very heavy landing on the road. */

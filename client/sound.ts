@@ -11,9 +11,11 @@ import { CHARGE_TICKS, isFlaming } from "../shared/weapons.ts";
 import { COUNT_TICKS, type Effect, isAlive } from "../shared/world.ts";
 import { heardFrom, heardInMenus } from "./camera.ts";
 import { Gearbox } from "./engine.ts";
+import { Music } from "./music.ts";
 import type { Point } from "../shared/view.ts";
 import type { Prediction } from "./prediction.ts";
 import { Rubs, skidOf } from "./rubbing.ts";
+import { type Scene, updateSoundtrack } from "./soundtrack.ts";
 import { rushOf } from "./speed_lines.ts";
 import { type EngineVoice, type Place, Synth, type Voice } from "./synth.ts";
 
@@ -39,6 +41,7 @@ const LONELY_VOLUME = 1.4;
 const WIND_SPEED = 3;
 let ctx: AudioContext | null = null;
 let synth: Synth | null = null;
+let music: Music | null = null;
 
 // Browsers allow no sound until a click or a key press. Some keys, such as
 // arrows, may not count, so keep trying.
@@ -48,6 +51,8 @@ function unlock() {
   if (!synth) {
     synth = new Synth(ctx);
     synth.setVolume(loudness());
+    music = new Music(ctx, synth.music);
+    music.setVolume(loudnessOf(musicEl));
   }
   ctx.resume();
 }
@@ -62,38 +67,86 @@ document.addEventListener("visibilitychange", () => {
   else ctx?.resume();
 });
 
-const VOLUME_KEY = "polarslop.volume";
-const volumeEl = document.getElementById("volume") as HTMLInputElement;
-try {
-  volumeEl.value = localStorage.getItem(VOLUME_KEY) ?? volumeEl.value;
-} catch {
-  // Browsers can refuse to store anything. Never mind.
-}
-
-/** Ears hear small changes better when it's quiet, so it isn't linear. */
-function loudness() {
-  return (volumeEl.valueAsNumber / 100) ** 2;
-}
-
-volumeEl.addEventListener("input", () => {
-  unlock();
-  synth?.setVolume(loudness());
+/** Browsers can refuse to store anything. Never mind. */
+function recall(key: string) {
   try {
-    localStorage.setItem(VOLUME_KEY, volumeEl.value);
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function remember(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
   } catch {
     // Never mind.
   }
+}
+
+/** A slider that remembers where it was. */
+function setUpSlider(id: string, key: string, changed: () => void) {
+  const slider = document.getElementById(id) as HTMLInputElement;
+  slider.value = recall(key) ?? slider.value;
+  slider.addEventListener("input", () => {
+    unlock();
+    changed();
+    remember(key, slider.value);
+  });
+  // Don't also fire.
+  slider.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    unlock();
+  });
+  // Or else the driving keys would do nothing, as if typing.
+  slider.addEventListener("pointerup", () => slider.blur());
+  slider.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "Escape") slider.blur();
+  });
+  return slider;
+}
+
+/** Ears hear small changes better when it's quiet, so it isn't linear. */
+const loudnessOf = (slider: HTMLInputElement) =>
+  (slider.valueAsNumber / 100) ** 2;
+
+/** Of everything, the music too. */
+const volumeEl = setUpSlider(
+  "volume",
+  "polarslop.volume",
+  () => synth?.setVolume(loudness()),
+);
+const loudness = () => loudnessOf(volumeEl);
+
+const MUTE_KEY = "polarslop.musicMuted";
+let isMuted = recall(MUTE_KEY) === "true";
+const musicEl = setUpSlider("music", "polarslop.music", () => {
+  // Whoever turns it up wants to hear it.
+  setMuted(false);
+  music?.setVolume(loudnessOf(musicEl));
 });
-// Don't also fire.
-volumeEl.addEventListener("pointerdown", (e) => {
+const muteEl = document.getElementById("mute-music")!;
+
+function setMuted(muted: boolean) {
+  isMuted = muted;
+  muteEl.setAttribute("aria-pressed", String(muted));
+  remember(MUTE_KEY, String(muted));
+}
+setMuted(isMuted);
+muteEl.addEventListener("click", () => setMuted(!isMuted));
+// Don't also fire, or take the keyboard focus.
+muteEl.addEventListener("pointerdown", (e) => {
   e.stopPropagation();
   unlock();
 });
-// Or else the driving keys would do nothing, as if typing.
-volumeEl.addEventListener("pointerup", () => volumeEl.blur());
-volumeEl.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" || e.key === "Escape") volumeEl.blur();
-});
+muteEl.addEventListener("mousedown", (e) => e.preventDefault());
+
+/** Call every frame. */
+export function updateMusic(scene: Scene) {
+  const isOn = ctx?.state === "running" && !isMuted &&
+    musicEl.valueAsNumber > 0;
+  if (!isOn) music?.stop();
+  updateSoundtrack(isOn ? music : null, scene);
+}
 
 const helpEl = document.getElementById("sound-help")!;
 

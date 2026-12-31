@@ -63,7 +63,28 @@
       font: 14px/1.5 system-ui, sans-serif;
       text-shadow: 0 1px 3px #000a;
     }
-    #volume {
+    #volume-row label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #mute-music {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font-size: 20px;
+      line-height: 1;
+      text-shadow: inherit;
+      cursor: pointer;
+    }
+    #mute-music[aria-pressed="true"] {
+      opacity: 0.5;
+      text-decoration: line-through;
+    }
+    #volume-row input {
       width: 110px;
       margin: 0;
       accent-color: #d9f1fb;
@@ -610,6 +631,9 @@
       }
     }
     @media (max-width: 480px) {
+      #volume-row input {
+        width: 70px;
+      }
       #start h1 {
         margin: 0;
       }
@@ -849,8 +873,14 @@
         <button id="close-weapons" type="button">Back</button>
       </div>
     </div>
-    <label id="volume-row">Volume
-      <input id="volume" type="range" min="0" max="100" value="100"></label>
+    <div id="volume-row">
+      <button id="mute-music" type="button" aria-label="Mute music"
+        title="Mute music">♫</button>
+      <label>Music
+        <input id="music" type="range" min="0" max="100" value="70"></label>
+      <label>Volume
+        <input id="volume" type="range" min="0" max="100" value="100"></label>
+    </div>
     <div id="names"></div>
     <div id="touch">
       <div id="touch-steer">
