@@ -127,7 +127,8 @@ deno run --allow-net --allow-read=client server/main.ts --host=0.0.0.0
 To play together, enter the same room name, or share the address once you're in:
 it has the room in it, like `/?room=frosty-seal`. A room closes when the last
 person leaves. Its host is whoever has been in it the longest. During the game,
-press Esc to see who's in, change the bots, or go back to the lobby.
+press Esc to see who's in, change the bots, or go back to the lobby. The game is
+paused for everyone while the host has that menu open.
 
 Without `--host`, only your own computer can connect. Everything uses one TCP
 port: 8000, or whatever you choose with `--port`. To share it over the internet,

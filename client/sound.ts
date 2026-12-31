@@ -135,6 +135,7 @@ export function updateSound(
   alpha: number,
   /** Only there behind the menus. */
   helicopter: Point | null,
+  paused: boolean,
 ) {
   // What's already there when we join makes no sound.
   const joined = current !== game && !!current?.racers.length;
@@ -153,7 +154,7 @@ export function updateSound(
   const active = new Set<string>();
   if (game) {
     playOneShots(game, effects, joined ? null : playing);
-    if (playing) {
+    if (playing && !paused) {
       playVoices(game, playing, active, alpha, dt);
       playEngines(game, playing, alpha, dt);
     }
@@ -175,7 +176,8 @@ export function updateSound(
     pitch = 1;
   }
   for (const [id, { voice }] of machines) {
-    if (playing && game?.racers.some((r) => r.id === id && isAlive(r))) {
+    const isHeard = playing && !paused;
+    if (isHeard && game?.racers.some((r) => r.id === id && isAlive(r))) {
       continue;
     }
     voice.stop();

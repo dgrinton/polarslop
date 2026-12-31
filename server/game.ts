@@ -97,6 +97,8 @@ export interface Player extends Racer {
   slot: number;
   wantsKill: boolean;
   wantsBoom: boolean;
+  /** Has the menu open. Pauses the game if they're the host. */
+  inMenu: boolean;
   /** Drives instead of the network, if set. */
   bot?: Bot;
 }
@@ -264,6 +266,7 @@ export class Game {
       deadTicks: 0,
       wantsKill: false,
       wantsBoom: false,
+      inMenu: false,
     };
     player.distance = progressAt(player.car.x, player.car.z);
     if (["playing", "over", "finished"].includes(this.round.phase)) {
@@ -323,6 +326,7 @@ export class Game {
       player.queue.push({ seq, input, guests });
       if (player.queue.length > MAX_QUEUE) player.queue.shift();
     } else if (message.type === "join") return;
+    else if (message.type === "pause") player.inMenu = message.on;
     else if (message.type === "addBot") {
       if (player === this.host) this.addBot();
     } else if (message.type === "removeBot") {
@@ -408,8 +412,20 @@ export class Game {
     return this.round.phase === "lobby" || this.round.phase === "finished";
   }
 
+  /** In the lobby, and after the game, there's nothing to pause. */
+  get isPaused() {
+    return !this.#isStopped && !!this.host?.inMenu;
+  }
+
   tick() {
     this.#tick++;
+    if (this.isPaused) {
+      // Inputs that were on their way still count as received.
+      for (const p of this.players) {
+        if (!p.bot && p.owner === null) this.#takeInput(p);
+      }
+      return;
+    }
     if (this.#wantsReset) this.#reset();
     this.#updateRound();
     for (const p of this.players) {
@@ -711,6 +727,7 @@ export class Game {
         ack: p.ack,
         world,
         round,
+        paused: this.isPaused,
         host,
         goal,
         rounds: { ...rounds },

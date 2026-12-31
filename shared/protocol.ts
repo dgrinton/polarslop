@@ -31,6 +31,8 @@ export type ClientMessage =
   /** From the host of a room: start the game, or go back to the lobby. */
   | { type: "start" }
   | { type: "lobby" }
+  /** Whether the sender has the menu open. It only pauses if they're the host. */
+  | { type: "pause"; on: boolean }
   /** From the host too. */
   | { type: "addBot" }
   | { type: "removeBot"; id: number }
@@ -86,6 +88,8 @@ export interface Snapshot {
   ack: number;
   world: World;
   round: Round;
+  /** The host has the menu open, so nothing moves. */
+  paused: boolean;
   /** Whoever is in charge of the room, or -1. */
   host: number;
   /** Points needed to win the game, by winning a round. 0 if it never ends. */
@@ -211,6 +215,9 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   }
   if (m?.type === "mirror") {
     return typeof m.on === "boolean" ? { type: "mirror", on: m.on } : null;
+  }
+  if (m?.type === "pause") {
+    return typeof m.on === "boolean" ? { type: "pause", on: m.on } : null;
   }
   if (m?.type === "endWalls") {
     return typeof m.on === "boolean" ? { type: "endWalls", on: m.on } : null;

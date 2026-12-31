@@ -67,6 +67,8 @@ let isLobby = false;
 /** Someone won the game, and the host decides what's next. */
 let isFinished = false;
 let isOpen = false;
+/** What the server knows about that. */
+let toldOpen = false;
 /** The host is looking at all of the settings. */
 let isAdvanced = false;
 /** What the list shows, to only change it when needed. */
@@ -353,6 +355,12 @@ export function updateLobby(
   isLobby = round?.phase === "lobby";
   isFinished = round?.phase === "finished";
   if (wasLobby !== isLobby || isFinished) isOpen = false;
+  // A new connection starts without it.
+  if (!game?.me) toldOpen = false;
+  else if (toldOpen !== isOpen) {
+    toldOpen = isOpen;
+    send({ type: "pause", on: isOpen });
+  }
   const hasSettings = isLobby && !!game?.me && host === game.id;
   lobbyEl.classList.toggle("with-settings", hasSettings);
   lobbyEl.classList.toggle("advanced", hasSettings && isAdvanced);
@@ -415,6 +423,8 @@ export function updateLobby(
 
   el("lobby-title").textContent = hasResults
     ? winnerText(game, round!)
+    : isHost && !isLobby
+    ? `Paused · Room: ${room}`
     : `Room: ${room}`;
   scoresEl.hidden = !hasResults;
   // Without teams, everyone has a bar instead of a place in the list.

@@ -151,13 +151,14 @@ export function updateHud(
   teams: number[],
   goal: number,
   rounds: Rounds,
+  paused: boolean,
 ) {
   const me = game?.me;
   const driver = game && driverOf(game);
   const locals = game?.locals ?? [];
   const isRacing = game && round && game.world.locked === 0 &&
     ["waiting", "playing"].includes(round.phase);
-  const text = game && round ? banner(game, round) : "";
+  const text = paused ? "Paused" : game && round ? banner(game, round) : "";
   if (bannerEl.textContent !== text) bannerEl.textContent = text;
   document.body.classList.toggle("shared", locals.length > 1);
   // Everyone's own panel says it then.

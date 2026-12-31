@@ -175,7 +175,8 @@
     .shared #lobby:not([hidden]) {
       width: 460px;
     }
-    .shared.menu-open :is(#panels, #pointers, #hint, #banner) {
+    .menu-open :is(#hint, #banner),
+    .shared.menu-open :is(#panels, #pointers) {
       display: none;
     }
     .shared #hint {

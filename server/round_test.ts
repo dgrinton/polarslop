@@ -1,4 +1,9 @@
-import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import {
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertNotEquals,
+} from "@std/assert";
 import { AIM_FROM, GOOD_START_CHANCE } from "./bot.ts";
 import { Prediction } from "../client/prediction.ts";
 import { encode } from "../shared/protocol.ts";
@@ -1603,6 +1608,45 @@ Deno.test("nobody can lock on again until a while after their missile hits", () 
     return ghost.lock > 0;
   });
   assert(Math.abs(wait - COOLDOWN) <= 1, `${wait} ticks`);
+});
+
+Deno.test("the game stands still while the host has the menu open", () => {
+  const { game, players: [host, other] } = startedRound(2, 1);
+  const paused = () => game.snapshots()[0][1].paused;
+  const run = (ticks: number) => {
+    for (let i = 0; i < ticks; i++) game.tick();
+    return JSON.stringify(game.world);
+  };
+  // Nobody else can do that.
+  game.receive(other, { type: "pause", on: true });
+  const before = run(1);
+  assertEquals(paused(), false);
+  assertNotEquals(run(5), before);
+
+  game.receive(host, { type: "pause", on: true });
+  assertEquals(paused(), true);
+  // Inputs are still acknowledged, so that clients don't predict any further.
+  const seq = host.received + 1;
+  game.receive(host, { type: "input", seq, input: IDLE });
+  const still = run(1);
+  assertEquals(host.ack, seq);
+  run(60);
+  const { racers: _, ...world } = game.world;
+  const { racers: __, ...then } = JSON.parse(still);
+  assertEquals(JSON.parse(JSON.stringify(world)), then);
+  assertEquals(
+    game.players.map((p) => p.car),
+    JSON.parse(still).racers
+      .map((r: { car: unknown }) => r.car),
+  );
+
+  game.receive(host, { type: "pause", on: false });
+  assertNotEquals(run(5), still);
+  // It goes on if they leave, too.
+  game.receive(host, { type: "pause", on: true });
+  game.receive(other, { type: "pause", on: false });
+  game.leave(host);
+  assertEquals(paused(), false);
 });
 
 Deno.test("practice starts with a countdown too", () => {

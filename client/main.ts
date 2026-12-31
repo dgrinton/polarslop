@@ -79,6 +79,7 @@ let rounds: Rounds = { number: 0, suddenDeath: 0 };
 /** We only just joined. */
 let isNew = false;
 let debug = false;
+let paused = false;
 const devices = new Devices();
 /** How many play along here. They come back with us if the connection drops. */
 let guests = 0;
@@ -122,7 +123,7 @@ function setUpRoom({ round, host, world }: Snapshot) {
 
 /** Everything in a snapshot besides the cars and what they fire. */
 function show(snapshot: Snapshot) {
-  ({ round, pickups, host, teams, goal, rounds } = snapshot);
+  ({ round, pickups, host, teams, goal, rounds, paused } = snapshot);
   options = snapshot;
   shareDevices();
   setMirrored(snapshot.mirror);
@@ -144,6 +145,7 @@ function disconnected() {
   game = null;
   round = null;
   pickups = [];
+  paused = false;
 }
 
 let started = false;
@@ -241,10 +243,12 @@ let last = performance.now();
 function frame(now: number) {
   const began = performance.now();
   // Clamp so a backgrounded tab doesn't fast-forward when it returns.
-  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
+  const elapsed = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
+  updateMenuPad(elapsed);
+  // Then everything stays right where it is.
+  const dt = paused ? 0 : elapsed;
   accumulator += dt;
-  updateMenuPad(dt);
   while (accumulator >= DT) {
     if (demo) show(demo.tick());
     else {
@@ -259,7 +263,7 @@ function frame(now: number) {
   }
 
   const alpha = accumulator / DT;
-  game?.smooth(dt);
+  game?.smooth(elapsed);
   updateViews(alpha, dt);
   const effects = game?.takeEffects() ?? [];
   effects.forEach(showEffect);
@@ -306,8 +310,8 @@ function frame(now: number) {
   updateSnow(dt);
   updateSpeedLines(game, dt);
   updateNames(game, alpha, dt);
-  updateSound(game, effects, alpha, helicopter);
-  updateHud(game, round, alpha, teams, goal, rounds);
+  updateSound(game, effects, alpha, helicopter, paused);
+  updateHud(game, round, alpha, teams, goal, rounds, paused);
   render();
   countFrame(now, began, game);
   requestAnimationFrame(frame);
