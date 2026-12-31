@@ -76,6 +76,10 @@ You still need a keyboard to type a name, and a click or a key press for sound.
 On a phone, the car accelerates by itself. For a boost, hold Brake, and let go
 as the countdown reaches GO.
 
+Music has its own volume and mute button, at the bottom right. "Volume" is for
+everything together. The music follows the round: the fewer cars are left, the
+more there's going on, and it's muffled while a missile is after you.
+
 Press P to show the frame rate, what's being drawn, and how the connection is.
 The version is at the bottom left: the number of commits, and the last one.
 

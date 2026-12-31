@@ -62,7 +62,7 @@ import { leaveDemo, showRoom, start } from "./start.ts";
 import { showWalls } from "./wharf_models.ts";
 import { emitSplashes } from "./splash.ts";
 import { emitDownwash } from "./quadcopter.ts";
-import { updateSound } from "./sound.ts";
+import { updateMusic, updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
 import { updateTrails } from "./trails.ts";
 import { warmUp } from "./warm_up.ts";
@@ -317,6 +317,15 @@ function frame(now: number) {
   updateSpeedLines(game, dt);
   updateNames(game, alpha, dt);
   updateSound(game, effects, alpha, helicopter, paused);
+  updateMusic({
+    round,
+    rounds,
+    racers: game?.racers ?? [],
+    missiles: game?.world.missiles ?? [],
+    teams,
+    goal,
+    ours: game?.locals ?? [],
+  });
   updateHud(game, round, alpha, teams, goal, rounds, paused);
   render();
   countFrame(now, began, game);
