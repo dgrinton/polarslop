@@ -20,8 +20,7 @@ import { offScreen } from "./camera.ts";
 import { readPads } from "./gamepad.ts";
 import type { Prediction } from "./prediction.ts";
 import { isTouch } from "./touch.ts";
-import { cssColor, TEAM_NAMES, teamColor } from "./colors.ts";
-import { playerDot, teamBadge } from "./colorblind.ts";
+import { cssColor, playerDot, TEAM_NAMES, teamColor } from "./colors.ts";
 
 export const WEAPON_LABELS: Record<Weapon, string> = {
   mortar: "Mortar",
@@ -254,7 +253,7 @@ export function updateStatus(
     const row = document.createElement("div");
     const you = r.id === game.id ? " (you)" : "";
     row.append(
-      playerDot(r),
+      playerDot(r.id),
       `${r.name}${you} · ${Math.ceil(r.health)} hp · ${countPoints(r.points)}`,
     );
     row.classList.toggle("out", !isAlive(r));
@@ -267,7 +266,6 @@ export function updateStatus(
       heading.className = "team";
       heading.style.borderColor = teamColor(team);
       heading.append(
-        ...teamBadge(team),
         `${TEAM_NAMES[team]} · ${countPoints(points)}`,
       );
       const members = game.racers.filter((r) => r.team === team);

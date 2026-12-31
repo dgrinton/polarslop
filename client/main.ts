@@ -42,7 +42,6 @@ import { updateLights } from "./lights.ts";
 import { enableLobby, type Options, updateLobby } from "./lobby.ts";
 import { flip, setMirrored } from "./mirror.ts";
 import { updateNames } from "./names.ts";
-import { updateBadges } from "./colorblind.ts";
 import { connect } from "./net.ts";
 import { countFrame, countUpdate } from "./performance.ts";
 import { Prediction } from "./prediction.ts";
@@ -275,7 +274,6 @@ function frame(now: number) {
   updateSnow(dt);
   updateSpeedLines(game, dt);
   updateNames(game, alpha, dt);
-  updateBadges(game, alpha);
   updateSound(game, effects, alpha, helicopter);
   updateHud(game, round, alpha, teams, goal, rounds);
   render();

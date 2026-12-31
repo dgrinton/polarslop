@@ -16,11 +16,6 @@ const COLORS = [
   0x1fb5b0,
   0xe45aa5,
 ];
-/**
- * For teams in colorblind mode. They still match the names, but also differ in
- * brightness, so that they stay apart whichever colours someone can't see.
- */
-const CLEAR_COLORS = [0x2450e0, 0x9c1023, 0xfff34a, 0x1ab890];
 export const TEAM_NAMES = [
   "Blue team",
   "Red team",
@@ -29,17 +24,6 @@ export const TEAM_NAMES = [
 ];
 /** Added to the lightness, for each member of a team in turn. */
 const SHADES = [0, 0.16, -0.14, 0.08, -0.07, 0.22, -0.2, 0.12];
-
-/** In colorblind mode, less of that, or teams would look alike again. */
-const CLEAR_SHADING = 0.25;
-
-let isClear = false;
-export const isColorblind = () => isClear;
-export function setColorblind(on: boolean) {
-  isClear = on;
-}
-
-const baseOf = (team: number) => (isClear ? CLEAR_COLORS : COLORS)[team];
 
 const colors = new Map<number, number>();
 
@@ -54,12 +38,18 @@ export function updateColors(racers: Racer[]) {
     }
     const nth = members.get(team) ?? 0;
     members.set(team, nth + 1);
-    const shade = SHADES[nth] * (isClear ? CLEAR_SHADING : 1);
-    const color = new Color(baseOf(team)).offsetHSL(0, 0, shade);
+    const color = new Color(COLORS[team]).offsetHSL(0, 0, SHADES[nth]);
     colors.set(id, color.getHex());
   }
 }
 
 export const carColor = (id: number) => colors.get(id) ?? COLORS[id];
 export const cssColor = (id: number) => css(carColor(id));
-export const teamColor = (team: number) => css(baseOf(team));
+export const teamColor = (team: number) => css(COLORS[team]);
+
+/** What goes in front of a player's name. */
+export function playerDot(id: number) {
+  const dot = document.createElement("i");
+  dot.style.background = cssColor(id);
+  return dot;
+}

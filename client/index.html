@@ -177,38 +177,7 @@
       font: 600 13px/1.4 system-ui, sans-serif;
       text-shadow: 0 1px 3px #000c;
     }
-    /* Make room for the shapes. */
-    .colorblind #names div {
-      margin-top: -22px;
-    }
-    .badge {
-      width: 16px;
-      height: 16px;
-      stroke: #fff;
-      stroke-width: 2;
-      stroke-linejoin: round;
-      paint-order: stroke;
-      overflow: visible;
-      filter: drop-shadow(0 0 1px #000);
-      vertical-align: -3px;
-    }
-    #badges .badge {
-      position: fixed;
-      width: 20px;
-      height: 20px;
-      transform: translate(-50%, -100%);
-      pointer-events: none;
-    }
-    #status .badge {
-      width: 13px;
-      height: 13px;
-      margin-right: 6px;
-      vertical-align: -2px;
-    }
-    .score-label .badge {
-      margin-right: 8px;
-    }
-    :is(.starting, .in-lobby) :is(.hud, #pointer, #badges) {
+    :is(.starting, .in-lobby) :is(.hud, #pointer) {
       display: none;
     }
     body:not(.demo) .demo-only,
@@ -375,7 +344,7 @@
     .score-scale span:last-child {
       text-align: right;
     }
-    :is(#teams-row, #goal-row, #sudden-death-row, #damage-row, #knockback-row, #size-row, #mirror-row, #end-walls-row, #colorblind-row, #weapon-list label):not([hidden]) {
+    :is(#teams-row, #goal-row, #sudden-death-row, #damage-row, #knockback-row, #size-row, #mirror-row, #end-walls-row, #weapon-list label):not([hidden]) {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -845,7 +814,6 @@
       <a id="back" href="../" hidden>Back to the bucket</a>
     </form>
     <div id="turn-phone">Turn your phone sideways</div>
-    <div id="badges"></div>
     <div id="lobby" hidden>
       <h2 id="lobby-title"></h2>
       <div id="scores" hidden></div>
@@ -863,8 +831,6 @@
       <label id="end-walls-row">Always wall in the ends
         <input id="end-walls" type="checkbox"></label>
       <button id="open-weapons" type="button">Weapons…</button>
-      <label id="colorblind-row">Colorblind mode (only for you)
-        <input id="colorblind" type="checkbox"></label>
       <div id="lobby-note"></div>
       <div id="lobby-buttons" class="buttons">
         <button id="leave" type="button">Leave</button>

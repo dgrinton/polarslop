@@ -33,10 +33,6 @@ and only those that join the straights still change.
 Mirror mode, also for the host to choose in the lobby, swaps left and right on
 the track for everyone in the room.
 
-Colorblind mode, in the lobby and the menu, is only for you. It makes the colors
-of teams easier to tell apart, and gives each team a shape, which is also shown
-above its cars.
-
 Your browser remembers these choices, and how many bots you had, for the next
 room you open.
 
