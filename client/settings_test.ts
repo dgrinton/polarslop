@@ -18,6 +18,8 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
         goal: 5,
         suddenDeath: 4,
         mirror: true,
+        endWalls: true,
+        banned: ["mortar", "mine"],
         rules: { damage: 50, knockback: 200, size: 150 },
       };
       const ids = game.players.filter((p) => p.isBot).map((p) => p.id);
@@ -28,6 +30,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
       assertEquals([game.teams.length, game.goal, game.mirror], [2, 5, true]);
       assertEquals(game.rounds.suddenDeath, 4);
       assertEquals(game.world.rules, settings.rules);
+      assertEquals([game.endWalls, game.banned], [true, settings.banned]);
       const blue = game.players.filter((p) => p.team === 0).length;
       assertEquals(blue, Math.ceil((bots + 1) / 2));
     }
@@ -41,6 +44,8 @@ Deno.test("only sensible settings are remembered", () => {
     goal: 10,
     suddenDeath: 5,
     mirror: false,
+    endWalls: true,
+    banned: ["laser"],
     rules: { damage: 0, knockback: RULE_LIMITS.knockback[1], size: 100 },
   };
   assertEquals(parseSettings(JSON.stringify(good)), good);
@@ -51,6 +56,9 @@ Deno.test("only sensible settings are remembered", () => {
     { ...good, goal: -1 },
     { ...good, suddenDeath: 1.5 },
     { ...good, mirror: undefined },
+    { ...good, endWalls: 1 },
+    { ...good, banned: ["trebuchet"] },
+    { ...good, banned: "laser" },
     { ...good, rules: { damage: 50 } },
     ...Object.entries(RULE_LIMITS).flatMap(([rule, [least, most]]) =>
       [least - 1, most + 1].map((percent) => ({
@@ -61,12 +69,14 @@ Deno.test("only sensible settings are remembered", () => {
     null,
   ];
   for (const b of bad) assertEquals(parseSettings(JSON.stringify(b)), null);
-  // From before there was sudden death, or rules to change.
-  const { suddenDeath: _, rules: __, ...old } = good;
+  // From before there was sudden death, or rules, walls or weapons to change.
+  const { suddenDeath: _, rules: __, endWalls: _e, banned: _b, ...old } = good;
   assertEquals(parseSettings(JSON.stringify(old)), {
     ...old,
     suddenDeath: DEFAULT_SUDDEN_DEATH,
     rules: USUAL_RULES,
+    endWalls: false,
+    banned: [],
   });
   // And from before cars came in sizes.
   const { size: ___, ...rules } = good.rules;

@@ -170,7 +170,7 @@ export function updateMenuPad(dt: number) {
   }
   if (way || Object.values(pressed).includes(true)) setInUse(true);
   if (!document.body.classList.contains("pad")) return;
-  if (pressed.back) return press("close-lobby");
+  if (pressed.back) return press("close-weapons", "close-lobby");
   if (pressed.menu) {
     if (isShown(el("start"))) {
       (el("start") as HTMLFormElement).requestSubmit();

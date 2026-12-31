@@ -16,6 +16,7 @@ import {
 } from "../shared/scoring.ts";
 import {
   ALL_WALLS,
+  END_WALLS,
   MAX_PLAYERS,
   nearestStart,
   progressAt,
@@ -23,7 +24,13 @@ import {
   STARTS,
 } from "../shared/track.ts";
 import { FIRST_COOLDOWN } from "../shared/missiles.ts";
-import { explode, giveWeapon, nextShotId } from "../shared/weapons.ts";
+import {
+  explode,
+  giveWeapon,
+  nextShotId,
+  type Weapon,
+  WEAPON_NAMES,
+} from "../shared/weapons.ts";
 import {
   COUNTDOWN_TICKS,
   type Effect,
@@ -121,6 +128,10 @@ export class Game {
   goal: number;
   /** Players see the track with left and right swapped. */
   mirror = false;
+  /** The far sides of the yards have all their walls in every round. */
+  endWalls = false;
+  /** Weapons that are never in the boxes. */
+  banned: Weapon[] = [];
   rounds: Rounds;
   /** Everyone who started the round. */
   #field: Player[] = [];
@@ -305,6 +316,18 @@ export class Game {
     } else if (message.type === "mirror") {
       if (player === this.host && this.round.phase === "lobby") {
         this.mirror = message.on;
+      }
+    } else if (message.type === "endWalls") {
+      if (player === this.host && this.round.phase === "lobby") {
+        this.endWalls = message.on;
+      }
+    } else if (message.type === "allow") {
+      if (player === this.host && this.round.phase === "lobby") {
+        const { weapon, on } = message;
+        this.banned = WEAPON_NAMES.filter((w) =>
+          w === weapon ? !on : this.banned.includes(w)
+        );
+        this.#pickups?.ban(this.banned);
       }
     } else if (message.type === "teams") {
       if (player === this.host && this.round.phase === "lobby") {
@@ -537,7 +560,12 @@ export class Game {
     this.#outs = [];
     this.#outlasted = 0;
     this.#lineUp();
-    if (this.#changeWalls) this.world.walls = randomWalls(this.#random);
+    if (this.#changeWalls) {
+      this.world.walls = randomWalls(
+        this.#random,
+        this.endWalls ? END_WALLS : 0,
+      );
+    }
     this.world.locked = COUNTDOWN_TICKS;
   }
 
@@ -626,6 +654,7 @@ export class Game {
     const effects = this.#effects;
     this.#effects = [];
     const { round, goal, rounds, mirror, teams, start, pickups } = this;
+    const { endWalls, banned } = this;
     const host = this.host?.id ?? -1;
     return this.players.map((p) => [
       p,
@@ -638,6 +667,8 @@ export class Game {
         goal,
         rounds: { ...rounds },
         mirror,
+        endWalls,
+        banned,
         teams,
         start,
         pickups,

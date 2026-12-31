@@ -238,6 +238,19 @@
       font-size: 24px;
       overflow-wrap: anywhere;
     }
+    /* Another page of the lobby, instead of everything else. */
+    #weapons-page,
+    #lobby.in-weapons > :not(#weapons-page) {
+      display: none !important;
+    }
+    #lobby.in-weapons > #weapons-page {
+      display: grid !important;
+      gap: 14px;
+    }
+    #weapon-list {
+      display: grid;
+      gap: 6px;
+    }
     #lobby-note:empty {
       display: none;
     }
@@ -362,7 +375,7 @@
     .score-scale span:last-child {
       text-align: right;
     }
-    :is(#teams-row, #goal-row, #sudden-death-row, #damage-row, #knockback-row, #size-row, #mirror-row, #colorblind-row):not([hidden]) {
+    :is(#teams-row, #goal-row, #sudden-death-row, #damage-row, #knockback-row, #size-row, #mirror-row, #end-walls-row, #colorblind-row, #weapon-list label):not([hidden]) {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -843,14 +856,13 @@
         <input id="goal" type="number" min="0"></label>
       <label id="sudden-death-row">Rounds until sudden death (0: never)
         <input id="sudden-death" type="number" min="0"></label>
-      <label id="damage-row">Weapon damage (%)
-        <input id="damage" type="number" min="0" step="10"></label>
-      <label id="knockback-row">Weapon knockback (%)
-        <input id="knockback" type="number" min="0" step="10"></label>
       <label id="size-row">Car size (%)
         <input id="size" type="number" step="10"></label>
       <label
         id="mirror-row">Mirror mode <input id="mirror" type="checkbox"></label>
+      <label id="end-walls-row">Always wall in the ends
+        <input id="end-walls" type="checkbox"></label>
+      <button id="open-weapons" type="button">Weapons…</button>
       <label id="colorblind-row">Colorblind mode (only for you)
         <input id="colorblind" type="checkbox"></label>
       <div id="lobby-note"></div>
@@ -859,6 +871,15 @@
         <button id="back-to-lobby" type="button">Back to lobby</button>
         <button id="close-lobby" type="button">Close</button>
         <button id="start-game" type="button">Start</button>
+      </div>
+      <div id="weapons-page">
+        <h2>Weapons</h2>
+        <div id="weapon-list"></div>
+        <label id="damage-row">Weapon damage (%)
+          <input id="damage" type="number" min="0" step="10"></label>
+        <label id="knockback-row">Weapon knockback (%)
+          <input id="knockback" type="number" min="0" step="10"></label>
+        <button id="close-weapons" type="button">Back</button>
       </div>
     </div>
     <label id="volume-row">Volume

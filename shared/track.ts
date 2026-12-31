@@ -261,9 +261,19 @@ export const ALL_WALLS: Standing = 2 ** WALLS.length - 1;
 export const isStanding = (walls: Standing, index: number) =>
   (walls >> index & 1) === 1;
 
-/** Each wall has an even chance of standing. */
-export const randomWalls = (random: () => number): Standing =>
-  WALLS.reduce((walls, _, i) => random() < 0.5 ? walls | 1 << i : walls, 0);
+/** The walls round the far side of the yards: all that don't join a straight. */
+export const END_WALLS: Standing = WALLS.reduce(
+  (walls, { z1, z2 }, i) =>
+    Math.abs(z1) === STRAIGHT_HALF && z1 === z2 ? walls : walls | 1 << i,
+  0,
+);
+
+/** Each wall has an even chance of standing, besides those that always do. */
+export const randomWalls = (random: () => number, always: Standing = 0) =>
+  WALLS.reduce(
+    (walls, _, i): Standing => random() < 0.5 ? walls | 1 << i : walls,
+    always,
+  );
 
 /** The nearest point of the road surface, and what it's made of. */
 export function nearestRoad(x: number, z: number) {

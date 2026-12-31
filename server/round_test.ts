@@ -63,8 +63,10 @@ import { CLEARANCE, viewOf } from "../shared/view.ts";
 import {
   ALL_WALLS,
   centreline,
+  END_WALLS,
   gridSlot,
   isOverRoad,
+  isStanding,
   LANDING,
   LANE_HALF_LENGTH,
   LANE_WIDTH,
@@ -77,6 +79,7 @@ import {
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
+  WALLS,
   YARD_DEPTH,
 } from "../shared/track.ts";
 import { DRAW_TICKS, Game, type Player, STALEMATE_TICKS } from "./game.ts";
@@ -2024,6 +2027,51 @@ Deno.test("flamethrowers set oil alight, which then burns away sooner", () => {
   assertEquals(game.world.slicks.map((s) => s.burning), [true, false, false]);
   run(game, 240);
   assertEquals(game.world.slicks.map((s) => s.id), [2, 3]);
+});
+
+Deno.test("walled in ends only leave gaps beside the straights", () => {
+  let ever = 0, always = ALL_WALLS;
+  for (let i = 0; i < 40; i++) {
+    const game = new Game();
+    game.endWalls = true;
+    game.join();
+    game.join();
+    game.tick();
+    ever |= game.world.walls;
+    always &= game.world.walls;
+  }
+  assertEquals([ever, always], [ALL_WALLS, END_WALLS]);
+  // At each end, two beside the straights and one between them can go.
+  const others = WALLS.filter((_, i) => !isStanding(END_WALLS, i));
+  assertEquals(others.length, 6);
+  for (const { z1, z2 } of others) {
+    assertEquals([Math.abs(z1), z2], [STRAIGHT_HALF, z1]);
+  }
+});
+
+Deno.test("boxes only have weapons that are allowed", () => {
+  const taken = (banned: Weapon[]) => {
+    const game = new Game({ lobby: true });
+    const host = game.join()!;
+    for (const weapon of banned) {
+      game.receive(host, { type: "allow", weapon, on: false });
+    }
+    game.receive(host, { type: "start" });
+    const seen = new Set<string>();
+    for (let i = 0; i < 300; i++) {
+      host.weapon = null;
+      const [box] = game.pickups;
+      if (!box) break;
+      Object.assign(host.car, spawnCar(), { x: box.x, y: box.y, z: box.z });
+      game.tick();
+      if (host.weapon) seen.add(host.weapon);
+      run(game, 10);
+    }
+    return [...seen].sort();
+  };
+  const [first, second, ...others] = WEAPON_NAMES;
+  assertEquals(taken(others), [first, second].sort());
+  assertEquals(taken([...WEAPON_NAMES]), []);
 });
 
 Deno.test("walls change each round, but not during one", () => {

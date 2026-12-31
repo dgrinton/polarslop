@@ -28,6 +28,10 @@ export type ClientMessage =
   | { type: "rule"; rule: keyof Rules; percent: number }
   /** From the host, in the lobby: swap left and right on the track, or not. */
   | { type: "mirror"; on: boolean }
+  /** From the host, in the lobby: always wall in the ends, or leave it to chance. */
+  | { type: "endWalls"; on: boolean }
+  /** From the host, in the lobby: whether a weapon can be in the boxes. */
+  | { type: "allow"; weapon: Weapon; on: boolean }
   /** From the host, in the lobby: play in this many teams, or 0 for none. */
   | { type: "teams"; count: number }
   /** In the lobby: join a team, or as the host, put a bot in one. */
@@ -73,6 +77,10 @@ export interface Snapshot {
   rounds: Rounds;
   /** Players see the track with left and right swapped. */
   mirror: boolean;
+  /** The far sides of the yards have all their walls in every round. */
+  endWalls: boolean;
+  /** Weapons that are never in the boxes. Without any left, there are no boxes. */
+  banned: Weapon[];
   /** Points of each team. Empty when there are none. */
   teams: number[];
   /** Progress of the start line in use: one of STARTS. */
@@ -160,6 +168,14 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   }
   if (m?.type === "mirror") {
     return typeof m.on === "boolean" ? { type: "mirror", on: m.on } : null;
+  }
+  if (m?.type === "endWalls") {
+    return typeof m.on === "boolean" ? { type: "endWalls", on: m.on } : null;
+  }
+  if (m?.type === "allow") {
+    return WEAPON_NAMES.includes(m.weapon) && typeof m.on === "boolean"
+      ? { type: "allow", weapon: m.weapon, on: m.on }
+      : null;
   }
   if (m?.type === "teams") {
     return TEAM_COUNTS.includes(m.count)

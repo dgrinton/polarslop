@@ -6,9 +6,11 @@
 import {
   type ClientMessage,
   type Round,
+  type Snapshot,
   TEAM_COUNTS,
 } from "../shared/protocol.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
+import { type Weapon, WEAPON_NAMES } from "../shared/weapons.ts";
 import { RULE_LIMITS, type Rules, USUAL_RULES } from "../shared/world.ts";
 import {
   isMatchPoint,
@@ -17,7 +19,13 @@ import {
   MAX_SUDDEN_DEATH,
   type Rounds,
 } from "../shared/scoring.ts";
-import { countPoints, roundText, SUDDEN_DEATH, winnerText } from "./hud.ts";
+import {
+  countPoints,
+  roundText,
+  SUDDEN_DEATH,
+  WEAPON_LABELS,
+  winnerText,
+} from "./hud.ts";
 import { onPress } from "./input.ts";
 import { isMirrored } from "./mirror.ts";
 import type { Prediction } from "./prediction.ts";
@@ -41,9 +49,14 @@ const damageEl = el("damage") as HTMLInputElement;
 const knockbackEl = el("knockback") as HTMLInputElement;
 const sizeEl = el("size") as HTMLInputElement;
 const mirrorEl = el("mirror") as HTMLInputElement;
+const endWallsEl = el("end-walls") as HTMLInputElement;
+const weaponsEl = el("open-weapons");
 const colorblindEl = el("colorblind") as HTMLInputElement;
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
+
+/** Settings that only matter here, and to the server. */
+export type Options = Pick<Snapshot, "endWalls" | "banned">;
 
 let send: (message: ClientMessage) => void = () => {};
 let isLobby = false;
@@ -138,6 +151,40 @@ mirrorEl.addEventListener("change", () => {
   shown = ""; // put it back if that's not allowed
 });
 
+endWallsEl.addEventListener("change", () => {
+  change({ type: "endWalls", on: endWallsEl.checked });
+  shown = "";
+});
+
+/** Without how to use it. */
+const nameOf = (weapon: Weapon) => WEAPON_LABELS[weapon].split(" (")[0];
+
+/** The page with the settings of the weapons, instead of everything else. */
+function showWeapons(open: boolean) {
+  lobbyEl.classList.toggle("in-weapons", open);
+}
+weaponsEl.addEventListener("click", () => {
+  showWeapons(true);
+  el("close-weapons").focus();
+});
+el("close-weapons").addEventListener("click", () => {
+  showWeapons(false);
+  weaponsEl.focus();
+});
+
+const weaponBoxes = WEAPON_NAMES.map((weapon) => {
+  const label = document.createElement("label");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.addEventListener("change", () => {
+    change({ type: "allow", weapon, on: box.checked });
+    shown = "";
+  });
+  label.append(nameOf(weapon), box);
+  el("weapon-list").append(label);
+  return box;
+});
+
 colorblindEl.checked = isColorblind();
 colorblindEl.addEventListener("change", () => {
   // Only for us, so the server needn't know.
@@ -175,10 +222,30 @@ function teamPicker(id: number, name: string, current: number, count: number) {
 
 export function enableLobby(sendMessage: typeof send) {
   send = sendMessage;
-  onPress("Escape", () => !isLobby && !isFinished && toggle());
+  onPress("Escape", () => {
+    if (isLobby) showWeapons(false);
+    else if (!isFinished) toggle();
+  });
 }
 
-const settingsText = (goal: number, suddenDeath: number, rules: Rules) =>
+/** Whichever is shorter: the weapons there are, or those there aren't. */
+function weaponsText(banned: Options["banned"]) {
+  const list = (weapons: Options["banned"]) =>
+    weapons.map((w) => nameOf(w).toLowerCase()).join(", ");
+  const allowed = WEAPON_NAMES.filter((w) => !banned.includes(w));
+  if (banned.length === 0) return "";
+  if (allowed.length === 0) return " No weapons.";
+  return allowed.length < banned.length
+    ? ` Only these weapons: ${list(allowed)}.`
+    : ` Without these weapons: ${list(banned)}.`;
+}
+
+const settingsText = (
+  goal: number,
+  suddenDeath: number,
+  rules: Rules,
+  { endWalls, banned }: Options,
+) =>
   (goal > 0 ? `First to ${goal} points.` : "No end.") +
   (suddenDeath > 0 ? ` Sudden death after ${suddenDeath} rounds.` : "") +
   (rules.damage !== USUAL_RULES.damage ? ` Damage ${rules.damage}%.` : "") +
@@ -186,6 +253,7 @@ const settingsText = (goal: number, suddenDeath: number, rules: Rules) =>
     ? ` Knockback ${rules.knockback}%.`
     : "") +
   (rules.size !== USUAL_RULES.size ? ` Car size ${rules.size}%.` : "") +
+  weaponsText(banned) + (endWalls ? " Walled ends." : "") +
   (isMirrored() ? " Mirror mode." : "");
 
 interface Score {
@@ -276,12 +344,14 @@ export function updateLobby(
   teams: number[],
   goal: number,
   rounds: Rounds,
+  options: Options,
 ) {
   const teamCount = teams.length;
   const wasLobby = isLobby;
   isLobby = round?.phase === "lobby";
   isFinished = round?.phase === "finished";
   if (wasLobby !== isLobby || isFinished) isOpen = false;
+  if (!isLobby || host !== game?.id) showWeapons(false);
   document.body.classList.toggle("in-lobby", isLobby);
   const isOver = round?.phase === "over";
   if (!isOver) hasSlid = false;
@@ -291,6 +361,7 @@ export function updateLobby(
   if (!game || lobbyEl.hidden) return;
 
   const { rules } = game.world;
+  const { endWalls, banned } = options;
   const isHost = !!game.me && host === game.id;
   const players = game.racers.map((r) => ({
     id: r.id,
@@ -313,6 +384,8 @@ export function updateLobby(
     rounds,
     isMirrored(),
     rules,
+    endWalls,
+    banned,
     round,
   ]);
   if (now === shown) return;
@@ -324,6 +397,8 @@ export function updateLobby(
       goal,
       suddenDeath: rounds.suddenDeath,
       mirror: isMirrored(),
+      endWalls,
+      banned,
       rules,
     });
   }
@@ -390,13 +465,23 @@ export function updateLobby(
   if (document.activeElement !== suddenEl) {
     suddenEl.value = String(rounds.suddenDeath);
   }
+  el("size-row").hidden = !isHost || !isLobby;
   for (const [rule, input] of RULE_INPUTS) {
-    el(`${rule}-row`).hidden = !isHost || !isLobby;
     if (document.activeElement !== input) input.value = String(rules[rule]);
   }
   el("teams-row").hidden = !isHost || !isLobby;
   el("mirror-row").hidden = !isHost || !isLobby;
   mirrorEl.checked = isMirrored();
+  el("end-walls-row").hidden = !isHost || !isLobby;
+  endWallsEl.checked = endWalls;
+  weaponsEl.hidden = !isHost || !isLobby;
+  const left = WEAPON_NAMES.length - banned.length;
+  weaponsEl.textContent = `Weapons (${
+    banned.length === 0 ? "all" : left === 0 ? "none" : left
+  })…`;
+  weaponBoxes.forEach((box, i) =>
+    box.checked = !banned.includes(WEAPON_NAMES[i])
+  );
   el("colorblind-row").hidden = hasResults;
   countButtons.forEach((button, i) => {
     button.ariaPressed = String(TEAM_COUNTS[i] === teamCount);
@@ -419,7 +504,7 @@ export function updateLobby(
       : ""
     : !isHost
     ? `${
-      settingsText(goal, rounds.suddenDeath, rules)
+      settingsText(goal, rounds.suddenDeath, rules, options)
     } Waiting for ${hostName} to start the game.`
     : players.length < 2
     ? "On your own, you can only practise."

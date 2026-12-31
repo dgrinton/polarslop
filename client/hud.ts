@@ -23,7 +23,7 @@ import { isTouch } from "./touch.ts";
 import { cssColor, TEAM_NAMES, teamColor } from "./colors.ts";
 import { playerDot, teamBadge } from "./colorblind.ts";
 
-const WEAPON_LABELS: Record<Weapon, string> = {
+export const WEAPON_LABELS: Record<Weapon, string> = {
   mortar: "Mortar",
   machinegun: "Machine gun",
   flamethrower: "Flamethrower (fires backwards)",

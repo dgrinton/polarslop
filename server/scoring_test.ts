@@ -234,6 +234,33 @@ Deno.test("only the host turns on mirror mode, in the lobby", () => {
   }
 });
 
+Deno.test("only the host walls in the ends and bans weapons, in the lobby", () => {
+  const game = new Game({ lobby: true });
+  const [host, other] = [game.join()!, game.join()!];
+  const change = (player: typeof host, on: boolean) => {
+    game.receive(player, { type: "endWalls", on });
+    game.receive(player, { type: "allow", weapon: "mine", on: !on });
+  };
+  const shown = () => {
+    const [, { endWalls, banned }] = game.snapshots()[0];
+    return [endWalls, banned];
+  };
+  change(other, true);
+  assertEquals(shown(), [false, []]);
+  change(host, true);
+  assertEquals(shown(), [true, ["mine"]]);
+  game.receive(host, { type: "start" });
+  change(host, false);
+  assertEquals(shown(), [true, ["mine"]]);
+  for (
+    const message of [
+      { type: "endWalls", on: 1 },
+      { type: "allow", weapon: "mine" },
+      { type: "allow", weapon: "trebuchet", on: true },
+    ]
+  ) assertEquals(parseClientMessage(JSON.stringify(message)), null);
+});
+
 Deno.test("only the host sets the goal, in the lobby", () => {
   const game = new Game({ lobby: true });
   const [host, other] = [game.join()!, game.join()!];

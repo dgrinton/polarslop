@@ -9,6 +9,7 @@ import {
   MAX_SUDDEN_DEATH,
 } from "../shared/scoring.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
+import { type Weapon, WEAPON_NAMES } from "../shared/weapons.ts";
 import { RULE_LIMITS, type Rules, USUAL_RULES } from "../shared/world.ts";
 
 export interface Settings {
@@ -17,6 +18,9 @@ export interface Settings {
   goal: number;
   suddenDeath: number;
   mirror: boolean;
+  endWalls: boolean;
+  /** Not those that are allowed, so that new weapons will be. */
+  banned: Weapon[];
   rules: Rules;
 }
 
@@ -41,14 +45,20 @@ export function parseSettings(text: string | null): Settings | null {
       // These came later, so they may be missing.
       suddenDeath = DEFAULT_SUDDEN_DEATH,
       rules: { damage, knockback, size = USUAL_RULES.size } = USUAL_RULES,
+      endWalls = false,
+      banned = [],
     } = JSON.parse(text ?? "");
     const isValid = isUpTo(bots, MAX_PLAYERS - 1) && isUpTo(goal, MAX_GOAL) &&
       isUpTo(suddenDeath, MAX_SUDDEN_DEATH) &&
       isAllowed("damage", damage) && isAllowed("knockback", knockback) &&
       isAllowed("size", size) &&
-      TEAM_COUNTS.includes(teams) && typeof mirror === "boolean";
+      TEAM_COUNTS.includes(teams) && typeof mirror === "boolean" &&
+      typeof endWalls === "boolean" && Array.isArray(banned) &&
+      banned.every((w) => WEAPON_NAMES.includes(w));
     const rules = { damage, knockback, size };
-    return isValid ? { bots, teams, goal, suddenDeath, mirror, rules } : null;
+    return isValid
+      ? { bots, teams, goal, suddenDeath, mirror, endWalls, banned, rules }
+      : null;
   } catch {
     return null;
   }
@@ -73,7 +83,7 @@ export function rememberSettings(settings: Settings) {
 
 /** What the host has to send to set up a room, given the bots already in it. */
 export function setUp(
-  { bots, teams, goal, suddenDeath, mirror, rules }: Settings,
+  { bots, teams, goal, suddenDeath, mirror, endWalls, banned, rules }: Settings,
   botIds: number[],
 ): ClientMessage[] {
   return [
@@ -87,6 +97,12 @@ export function setUp(
     { type: "goal", points: goal },
     { type: "suddenDeath", rounds: suddenDeath },
     { type: "mirror", on: mirror },
+    { type: "endWalls", on: endWalls },
+    ...WEAPON_NAMES.map((weapon) => ({
+      type: "allow" as const,
+      weapon,
+      on: !banned.includes(weapon),
+    })),
     { type: "rule", rule: "damage", percent: rules.damage },
     { type: "rule", rule: "knockback", percent: rules.knockback },
     { type: "rule", rule: "size", percent: rules.size },

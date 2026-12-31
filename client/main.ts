@@ -37,7 +37,7 @@ import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readControls } from "./input.ts";
 import { updateHelicopter } from "./helicopter.ts";
 import { updateLights } from "./lights.ts";
-import { enableLobby, updateLobby } from "./lobby.ts";
+import { enableLobby, type Options, updateLobby } from "./lobby.ts";
 import { flip, setMirrored } from "./mirror.ts";
 import { updateNames } from "./names.ts";
 import { updateBadges } from "./colorblind.ts";
@@ -70,6 +70,7 @@ let room = "";
 let host = -1;
 let teams: number[] = [];
 let goal = 0;
+let options: Options = { endWalls: false, banned: [] };
 let rounds: Rounds = { number: 0, suddenDeath: 0 };
 /** We only just joined. */
 let isNew = false;
@@ -114,6 +115,7 @@ function setUpRoom({ round, host, world }: Snapshot) {
 /** Everything in a snapshot besides the cars and what they fire. */
 function show(snapshot: Snapshot) {
   ({ round, pickups, host, teams, goal, rounds } = snapshot);
+  options = snapshot;
   setMirrored(snapshot.mirror);
   placeStartLine(snapshot.start);
   showWalls(snapshot.world.walls);
@@ -246,7 +248,7 @@ function frame(now: number) {
   emitSplashes(game, alpha);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
-  updateLobby(game, round, room, host, teams, goal, rounds);
+  updateLobby(game, round, room, host, teams, goal, rounds, options);
   const isInMenus = !started || round?.phase === "lobby";
   updateWrecks(isInMenus, dt);
   const helicopter = updateHelicopter(isInMenus, now / 1000);

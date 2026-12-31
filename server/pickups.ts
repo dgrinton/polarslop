@@ -12,7 +12,7 @@ import {
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
 } from "../shared/track.ts";
-import { giveWeapon, WEAPON_NAMES } from "../shared/weapons.ts";
+import { giveWeapon, type Weapon, WEAPON_NAMES } from "../shared/weapons.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
 
 /** Distance from the pickups to the turn before or after them. */
@@ -79,11 +79,19 @@ export interface Pickup {
 export class Pickups {
   /** Ticks until each box that was taken comes back. */
   #returning = new Map<number, number>();
+  /** What can be in the boxes. */
+  #weapons = WEAPON_NAMES;
 
   constructor(readonly random: () => number) {}
 
+  /** Leave these out of the boxes. */
+  ban(banned: Weapon[]) {
+    this.#weapons = WEAPON_NAMES.filter((w) => !banned.includes(w));
+  }
+
   /** On the track right now. */
   get available(): Pickup[] {
+    if (this.#weapons.length === 0) return [];
     return BOXES.filter((p) => !this.#returning.has(p.id));
   }
 
@@ -108,8 +116,8 @@ export class Pickups {
       }
       if (!found) continue;
       this.#returning.set(found.id, RETURN_TICKS);
-      const pick = Math.floor(this.random() * WEAPON_NAMES.length);
-      giveWeapon(r, WEAPON_NAMES[pick]);
+      const pick = Math.floor(this.random() * this.#weapons.length);
+      giveWeapon(r, this.#weapons[pick]);
     }
   }
 }
