@@ -36,6 +36,8 @@ import {
   MORTAR_MAX_RANGE,
   MORTAR_MIN_RANGE,
   mortarDistance,
+  SLICK_FRESH_TICKS,
+  SLICK_RADIUS,
   type Weapon,
   WEAPON_NAMES,
   WEAPONS,
@@ -464,7 +466,14 @@ Deno.test("oil makes cars slide on, instead of going where they steer", () => {
     Object.assign(target.car, { z, vz: 30 });
     if (oily) {
       const { x } = target.car;
-      game.world.slicks = [{ id: 1, x, z: z + 5, ticks: 600, burning: false }];
+      game.world.slicks = [{
+        id: 1,
+        x,
+        z: z + 5,
+        ticks: 600,
+        fresh: 0,
+        burning: false,
+      }];
     }
     run(game, 10);
     assertEquals(target.oiled > 0, oily);
@@ -611,6 +620,7 @@ Deno.test("mines and oil stay for the next round, except under the cars", () => 
   game.world.slicks = [start + 50, under].map((p) => ({
     ...at(p, p),
     ticks: 1000,
+    fresh: 0,
     burning: false,
   }));
   b.health = 0;
@@ -1717,6 +1727,25 @@ Deno.test("oil lands spot by spot along the road, but never beyond it", () => {
   assert(few.every((s) => isOverRoad(s.x, s.z)));
 });
 
+Deno.test("nobody slips on their own oil for a moment, but others do", () => {
+  const { game, shooter, target } = duel("oil");
+  // So small and slow that the oil lands right under it.
+  shooter.car.size = RULE_LIMITS.size[0] / 100;
+  press(game, shooter, fire);
+  game.tick();
+  press(game, shooter, IDLE);
+  const [{ x, z }] = game.world.slicks;
+  assert(Math.hypot(x - shooter.car.x, z - shooter.car.z) < SLICK_RADIUS);
+  Object.assign(target.car, { x, z: z - SLICK_RADIUS + 0.1 });
+  game.tick();
+  assert(target.oiled > 0);
+  target.car.z = 30;
+  run(game, SLICK_FRESH_TICKS - 5);
+  assertEquals(shooter.oiled, 0);
+  run(game, 5);
+  assert(shooter.oiled > 0);
+});
+
 Deno.test("a wreck stops dropping oil", () => {
   const { game, shooter } = duel("oil");
   press(game, shooter, fire);
@@ -1778,6 +1807,7 @@ Deno.test("flamethrowers set oil alight, which then burns away sooner", () => {
     x: shooter.car.x,
     z,
     ticks: 1200,
+    fresh: 0,
     burning: false,
   });
   const { z } = shooter.car;

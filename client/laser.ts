@@ -10,6 +10,7 @@ import {
   laserEnd,
   laserHits,
   MOUTHS,
+  shooterOf,
 } from "../shared/weapons.ts";
 import { type Effect, isAlive } from "../shared/world.ts";
 import { flash, glow, halo } from "./effects.ts";
@@ -290,9 +291,6 @@ function scatter(shot: LaserShot, game: Prediction) {
     burst(at, 30, 15, COLOR);
   }
 }
-
-/** The ids of shots say whose they are. */
-const shooterOf = ({ id }: LaserShot) => id % MAX_PLAYERS;
 
 let shots = new Map<number, { shot: LaserShot; age: number }>();
 

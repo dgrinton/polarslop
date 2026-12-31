@@ -101,6 +101,8 @@ const FLAME_WIDENING = 0.3;
 
 export const SLICK_RADIUS = 2.5;
 const SLICK_TICKS = 20 * 60;
+/** Cars can't slip on their own oil for this long, so they can get clear. */
+export const SLICK_FRESH_TICKS = 60;
 /** How long it lasts once a flamethrower has set it alight. */
 const SLICK_BURN_TICKS = 3 * 60;
 /** Oil comes out as this many spots, this many ticks apart, to alternate sides. */
@@ -180,6 +182,9 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
 export function nextShotId(racer: Racer) {
   return racer.shots++ * MAX_PLAYERS + racer.id;
 }
+
+/** The id of whoever a shot is from. */
+export const shooterOf = ({ id }: { id: number }) => id % MAX_PLAYERS;
 
 /** Never knocks anyone out by itself. */
 function hurt({ rules }: World, racer: Racer, usual: number) {
@@ -527,6 +532,7 @@ function spillOil(world: World, racer: Racer) {
     id: nextShotId(racer),
     ...spot,
     ticks: SLICK_TICKS,
+    fresh: SLICK_FRESH_TICKS,
     burning: false,
   });
 }
@@ -579,10 +585,12 @@ export function stepSlicks(world: World) {
   // They keep for the next round during its countdown, unless they're alight.
   for (const s of world.slicks) if (world.locked === 0 || s.burning) s.ticks--;
   world.slicks = world.slicks.filter((s) => s.ticks > 0);
+  for (const s of world.slicks) if (s.fresh > 0) s.fresh--;
   for (const r of world.racers) {
     const { car } = r;
     if (isAirborne(car)) continue;
     const onOil = world.slicks.some((s) =>
+      (s.fresh === 0 || shooterOf(s) !== r.id) &&
       Math.hypot(s.x - car.x, s.z - car.z) < SLICK_RADIUS
     );
     if (onOil) r.oiled = OILED_TICKS;

@@ -137,6 +137,8 @@ export interface Slick {
   z: number;
   /** Ticks left before it disappears. */
   ticks: number;
+  /** Ticks left before whoever spilled it can slip on it too. */
+  fresh: number;
   /** Set alight by a flamethrower. */
   burning: boolean;
 }
