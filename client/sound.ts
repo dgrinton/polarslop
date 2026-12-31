@@ -6,6 +6,7 @@ import {
   isFlipped,
   TOP_SPEED,
 } from "../shared/sim.ts";
+import { isLaunched, planFlight } from "../shared/quadcopter.ts";
 import { CHARGE_TICKS, isFlaming } from "../shared/weapons.ts";
 import { COUNT_TICKS, type Effect, isAlive } from "../shared/world.ts";
 import { heardFrom } from "./camera.ts";
@@ -20,6 +21,7 @@ const ENGINE_VOLUME = 0.36;
 /** Our own engine stands out. */
 const OWN_ENGINE = 2.1;
 const MISSILE_VOLUME = 0.6;
+const ROTOR_VOLUME = 0.7;
 const FLAME_VOLUME = 0.6;
 const BOOST_VOLUME = 0.4;
 const CHARGE_VOLUME = 0.7;
@@ -248,10 +250,11 @@ function playVoices(
     create: () => Voice,
     { pan, volume }: Place,
     loudness: number,
+    effort?: number,
   ) => {
     active.add(key);
     if (!voices.has(key)) voices.set(key, create());
-    voices.get(key)!.update({ pan, volume: volume * loudness });
+    voices.get(key)!.update({ pan, volume: volume * loudness }, effort);
   };
 
   for (const r of game.racers) {
@@ -263,6 +266,11 @@ function playVoices(
     if (r.charge > 0) {
       const left = (CHARGE_TICKS - r.charge) * DT;
       sustain(`charge${r.id}`, () => synth.charge(left), place, CHARGE_VOLUME);
+    }
+    if (r.weapon === "quadcopter") {
+      const effort = isLaunched(r) ? 2 : planFlight(game.world, r) ? 1 : 0;
+      const make = () => synth.rotors();
+      sustain(`rotors${r.id}`, make, place, ROTOR_VOLUME, effort);
     }
     if (r.boost > 0) {
       sustain(`boost${r.id}`, () => synth.boost(), place, BOOST_VOLUME);

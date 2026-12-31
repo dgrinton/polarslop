@@ -215,6 +215,7 @@ export class Game {
       shots: this.#tick,
       oiled: 0,
       spilling: 0,
+      tipped: 0,
       blind: 0,
       target: null,
       lock: 0,
@@ -576,6 +577,7 @@ export class Game {
     p.lock = 0;
     p.launching = 0;
     p.spilling = 0;
+    p.tipped = 0;
     p.revving = 0;
     p.boost = 0;
   }
@@ -650,7 +652,17 @@ const countSides = (players: Player[]) =>
 function publicState(p: Player): Racer {
   const { id, name, isBot, team, car, input, health, distance } = p;
   const { points, gained } = p;
-  const { weapon, ammo, reload, charge, shots, oiled, spilling, blind } = p;
+  const {
+    weapon,
+    ammo,
+    reload,
+    charge,
+    shots,
+    oiled,
+    spilling,
+    tipped,
+    blind,
+  } = p;
   const { target, lock, launching, revving, boost, spawned } = p;
   return {
     id,
@@ -670,6 +682,7 @@ function publicState(p: Player): Racer {
     shots,
     oiled,
     spilling,
+    tipped,
     blind,
     target,
     lock,

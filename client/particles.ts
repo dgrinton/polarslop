@@ -261,6 +261,16 @@ export const jet = new Cloud({
   sizes: [0.22, 1.2],
 });
 
+/** Air blown by the rotors of quadcopters. */
+export const gust = new Cloud({
+  material: softMaterial(0.3, false),
+  isSoft: true,
+  most: 700,
+  seconds: 0.28,
+  rise: 0,
+  sizes: [0.16, 0.75],
+});
+
 /** Snow, thrown up by cars. */
 export const powder = new Cloud({
   material: new THREE.MeshLambertMaterial({
@@ -308,6 +318,7 @@ export function updateParticles(dt: number) {
   smoke.update(dt);
   fire.update(dt);
   jet.update(dt);
+  gust.update(dt);
 }
 
 /** A random amount either side of zero. */

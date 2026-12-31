@@ -3,6 +3,7 @@
  * to predict what the server will say, so the same rules apply as in sim.ts:
  * no clocks and no randomness.
  */
+import { stepQuadcopter } from "./quadcopter.ts";
 import {
   type Car,
   collide,
@@ -72,6 +73,8 @@ export interface Racer {
   oiled: number;
   /** Ticks left of dropping their own oil. */
   spilling: number;
+  /** Ticks that a quadcopter has waited for the car to stop tipping over. */
+  tipped: number;
   /** Ticks left of being blinded by a flashbang. */
   blind: number;
   /** Metres driven along the lap since the start line of the first lap. */
@@ -272,6 +275,7 @@ export function stepWorld(world: World): Effect[] {
       r.boost--;
       if (isAlive(r)) thrust(r.car, BOOST_THRUST);
     }
+    stepQuadcopter(world, r);
     const damage = 1 - r.health / MAX_HEALTH;
     stepCar(r.car, input, r.oiled > 0, power, world.walls, damage);
     if (!input.fire) r.charge = 0;

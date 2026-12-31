@@ -187,13 +187,14 @@ export function orientationOf(
   };
 }
 
-function spinOf(body: Body): Vec {
+/** In radians per second, about each of the world's axes. */
+export function spinOf(body: Body): Vec {
   const sh = Math.sin(body.heading), ch = Math.cos(body.heading);
   const { pitchRate: p, rollRate: r } = body;
   return [ch * p + sh * r, body.yawRate, ch * r - sh * p];
 }
 
-function setSpin(body: Body, [x, y, z]: Vec) {
+export function setSpin(body: Body, [x, y, z]: Vec) {
   const sh = Math.sin(body.heading), ch = Math.cos(body.heading);
   body.yawRate = y;
   body.pitchRate = x * ch - z * sh;

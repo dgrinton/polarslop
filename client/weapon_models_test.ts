@@ -2,11 +2,11 @@
 import * as THREE from "three";
 import { assertAlmostEquals } from "@std/assert";
 import { spotOn } from "../shared/body.ts";
-import { MOUTHS } from "../shared/weapons.ts";
-import { createWeaponModel, MOUNT } from "./weapon_models.ts";
+import { MOUTHS, ROTORS, type Weapon } from "../shared/weapons.ts";
+import { createWeaponModel, MOUNT, ROTOR_RADIUS } from "./weapon_models.ts";
 
 /** The space a weapon takes up on a car that's standing at the origin. */
-function boundsOf(weapon: keyof typeof MOUTHS) {
+function boundsOf(weapon: Weapon) {
   const model = createWeaponModel(weapon);
   model.position.set(0, MOUNT.y, MOUNT.z);
   model.updateMatrixWorld(true);
@@ -23,6 +23,12 @@ Deno.test("shots come out of the ends of the weapons", () => {
   assertAlmostEquals(MOUTHS.mortar.z, mortar.max.z, 0.35);
   const laser = boundsOf("laser");
   assertAlmostEquals(MOUTHS.laser.z, laser.max.z, 0.02);
+  const drone = boundsOf("quadcopter");
+  for (const { x, z } of ROTORS) {
+    assertAlmostEquals(Math.abs(x) + ROTOR_RADIUS, drone.max.x, 0.1);
+    const end = z > MOUNT.z ? drone.max.z : -drone.min.z;
+    assertAlmostEquals(Math.abs(z) + ROTOR_RADIUS, end, 0.1);
+  }
   const middle = boundsOf("shotgun").getCenter(new THREE.Vector3());
   assertAlmostEquals(MOUTHS.shotgun.z, middle.z, 0.02);
 });

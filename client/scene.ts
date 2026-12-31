@@ -10,7 +10,12 @@ import { createCarModel, sootAt, wheelMesh } from "./car_model.ts";
 import { PIVOT } from "./car_parts.ts";
 import { debris, throwOff } from "./debris.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
-import { createWeaponModel, MOUNT, spinWeapon } from "./weapon_models.ts";
+import {
+  createWeaponModel,
+  MOUNT,
+  spinRotors,
+  spinWeapon,
+} from "./weapon_models.ts";
 import {
   centreline,
   isOverRoad,
@@ -439,13 +444,16 @@ export function createCarView(id: number) {
   }
 
   return {
-    update(pose: Pose, racer: Racer, dt: number) {
+    update(pose: Pose, racer: Racer, isFlying: boolean, dt: number) {
       const { car, input } = racer;
       showWeapon(isAlive(racer) ? racer.weapon : null);
       if (weaponModel && input.fire) spinWeapon(weaponModel, dt);
       root.position.set(pose.x, pose.y + PIVOT * pose.size, pose.z);
       root.scale.setScalar(pose.size);
       root.rotation.set(pose.pitch, pose.heading, pose.roll);
+      if (weaponModel && weapon === "quadcopter") {
+        spinRotors(weaponModel, isFlying, dt);
+      }
       const speed = car.vx * Math.sin(car.heading) +
         car.vz * Math.cos(car.heading);
       const color = carColor(id);

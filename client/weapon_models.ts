@@ -102,6 +102,12 @@ interface Shapes {
   glowing?: THREE.BufferGeometry[];
   /** Turns about its own z axis while firing. */
   spinning?: { shapes: THREE.BufferGeometry[]; at: Position };
+  /** Lying flat. The blades turn inside the guard. */
+  rotors?: {
+    guard: THREE.BufferGeometry[];
+    blades: THREE.BufferGeometry[];
+    at: Position[];
+  };
 }
 
 function mortar(): Shapes {
@@ -422,6 +428,100 @@ function laser(): Shapes {
   };
 }
 
+/** From the middle of a rotor to the ends of its blades. */
+export const ROTOR_RADIUS = 0.42;
+
+function quadcopter(): Shapes {
+  // Where ROTORS in weapons.ts are, from the MOUNT.
+  const y = 0.5;
+  const corners = SIDES.flatMap((x) =>
+    SIDES.map((z): Position => [x * 0.78, y, z * 0.72])
+  );
+  /** A flat piece of a strap, across the car. */
+  const strap = (from: [number, number], to: [number, number], z: number) => {
+    const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+    return part(
+      new THREE.BoxGeometry(Math.hypot(dx, dy) + 0.02, 0.022, 0.1)
+        .rotateZ(Math.atan2(dy, dx)),
+      YELLOW,
+      [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, z],
+    );
+  };
+  return {
+    solid: [
+      box([0.4, 0.17, 0.72], WHITE, [0, 0.27, 0]),
+      box([0.3, 0.07, 0.5], GUNMETAL, [0, 0.385, -0.04]),
+      box([0.24, 0.1, 0.36], BLACK, [0, 0.14, 0]), // battery
+      // A camera, looking ahead.
+      ball(0.08, BLACK, [0, 0.24, 0.41]),
+      tube(0.045, 0.05, STEEL, [0, 0.24, 0.48]),
+      // Skids, which stand on the roof.
+      ...SIDES.flatMap((x) => [
+        strut([x * 0.33, 0.03, -0.42], [x * 0.33, 0.03, 0.42], 0.025, BLACK),
+        ...SIDES.map((z) =>
+          strut(
+            [x * 0.33, 0.03, z * 0.2],
+            [x * 0.17, 0.22, z * 0.2],
+            0.02,
+            BLACK,
+          )
+        ),
+      ]),
+      ...corners.flatMap(([x, , z]) => [
+        strut([x * 0.2, 0.3, z * 0.4], [x, 0.36, z], 0.042, GUNMETAL),
+        can(0.075, 0.085, 0.13, STEEL, [x, 0.38, z], 14),
+      ]),
+      // Ratchet straps over its back, hooked on below the windows.
+      ...[-0.2, 0.2].flatMap((z) => [
+        strap([-0.21, 0.43], [0.21, 0.43], z),
+        ...SIDES.flatMap((x) => [
+          strap([x * 0.21, 0.43], [x * 0.6, 0.02], z),
+          strap([x * 0.6, 0.02], [x * 0.76, -0.42], z),
+          box([0.04, 0.09, 0.12], STEEL, [x * 0.77, -0.44, z]),
+        ]),
+        box([0.1, 0.05, 0.13], RED, [0.41, 0.24, z]),
+      ]),
+    ],
+    glowing: [
+      // Red on the left and green on the right, like aircraft.
+      ...SIDES.flatMap((x) =>
+        SIDES.map((z) =>
+          ball(0.032, x > 0 ? 0xff3020 : 0x30ff60, [x * 0.78, 0.3, z * 0.72])
+        )
+      ),
+      box([0.12, 0.012, 0.05], 0x60d0ff, [0, 0.425, -0.05]),
+    ],
+    rotors: {
+      guard: [
+        part(
+          new THREE.TorusGeometry(ROTOR_RADIUS + 0.03, 0.022, 8, 28)
+            .rotateX(Math.PI / 2),
+          ORANGE,
+        ),
+        ...[0, Math.PI / 2].map((a) =>
+          part(
+            new THREE.BoxGeometry(2 * ROTOR_RADIUS + 0.05, 0.014, 0.022)
+              .rotateY(a),
+            BLACK,
+            [0, -0.05, 0],
+          )
+        ),
+      ],
+      blades: [
+        ...SIDES.map((x) =>
+          part(
+            new THREE.BoxGeometry(ROTOR_RADIUS, 0.012, 0.075).rotateX(x * 0.3)
+              .translate(x * ROTOR_RADIUS / 2, 0, 0),
+            BLACK,
+          )
+        ),
+        can(0.045, 0.05, 0.06, STEEL, [0, 0, 0], 12),
+      ],
+      at: corners,
+    },
+  };
+}
+
 const BUILD: Record<Weapon, () => Shapes> = {
   mortar,
   machinegun,
@@ -431,6 +531,7 @@ const BUILD: Record<Weapon, () => Shapes> = {
   shotgun,
   mine,
   laser,
+  quadcopter,
 };
 
 const solidMaterial = new THREE.MeshStandardMaterial({
@@ -442,11 +543,29 @@ const solidMaterial = new THREE.MeshStandardMaterial({
 });
 const glowingMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
 
+/** What blades look like when they turn too fast to see. */
+const blurMaterial = new THREE.MeshBasicMaterial({
+  color: 0xc4d2dc,
+  transparent: true,
+  opacity: 0.3,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
+const blurGeometry = new THREE.CircleGeometry(ROTOR_RADIUS, 28)
+  .rotateX(-Math.PI / 2);
+
+const ROTOR = "rotor";
+/** How fast blades turn, in radians per second, and how quickly that changes. */
+const IDLE_SPIN = 14;
+const FULL_SPIN = 75;
+const SPIN_UP = 12;
+const BLUR_SPIN = 30;
+
 const SPINNING = "spinning";
 /** In radians per second. */
 const SPIN_SPEED = 28;
 
-function build({ solid, glowing, spinning }: Shapes) {
+function build({ solid, glowing, spinning, rotors }: Shapes) {
   const add = (shapes: THREE.BufferGeometry[], material: THREE.Material) => {
     const m = new THREE.Mesh(mergeGeometries(shapes), material);
     m.castShadow = true;
@@ -460,6 +579,23 @@ function build({ solid, glowing, spinning }: Shapes) {
     const m = add(spinning.shapes, solidMaterial);
     m.position.set(...spinning.at);
     m.name = SPINNING;
+  }
+  if (rotors) {
+    const [guard, blades] = [rotors.guard, rotors.blades].map((shapes) =>
+      mergeGeometries(shapes)
+    );
+    for (const at of rotors.at) {
+      const rotor = new THREE.Group();
+      rotor.name = ROTOR;
+      rotor.position.set(...at);
+      rotor.add(
+        new THREE.Mesh(blades, solidMaterial),
+        new THREE.Mesh(blurGeometry, blurMaterial),
+        new THREE.Mesh(guard, solidMaterial),
+      );
+      rotor.children[2].castShadow = true;
+      model.add(rotor);
+    }
   }
   return model;
 }
@@ -482,4 +618,23 @@ export function spinWeapon(model: THREE.Object3D, dt: number) {
   if (part) {
     part.rotation.z = (part.rotation.z + SPIN_SPEED * dt) % (2 * Math.PI);
   }
+}
+
+/** Turn a quadcopter's blades, faster while it's working. */
+export function spinRotors(
+  model: THREE.Object3D,
+  isWorking: boolean,
+  dt: number,
+) {
+  const wanted = isWorking ? FULL_SPIN : IDLE_SPIN;
+  const last = model.userData.spin ?? IDLE_SPIN;
+  const spin = wanted + (last - wanted) * Math.exp(-SPIN_UP * dt);
+  model.userData.spin = spin;
+  const rotors = model.children.filter((c) => c.name === ROTOR);
+  rotors.forEach(({ children: [blades, blur] }, i) => {
+    // Neighbours turn opposite ways, as on real ones.
+    const way = i === 0 || i === 3 ? 1 : -1;
+    blades.rotation.y = (blades.rotation.y + way * spin * dt) % (2 * Math.PI);
+    blur.visible = spin > BLUR_SPIN;
+  });
 }

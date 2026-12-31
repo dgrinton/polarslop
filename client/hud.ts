@@ -32,6 +32,7 @@ const WEAPON_LABELS: Record<Weapon, string> = {
   shotgun: "Shotgun (all four sides)",
   mine: "Mine (dropped behind)",
   laser: "Laser cannon (hold fire to charge)",
+  quadcopter: "Quadcopter (fire to jump)",
 };
 const GO_SECONDS = 1;
 const LEFT_BEHIND = "Too far from the leader!";
@@ -150,7 +151,10 @@ export function updateHud(
   const aiming = game && me && !isAlive(me) && round?.phase === "playing" &&
     game.world.locked === 0;
   document.body.classList.toggle("aiming", !!me && !isAlive(me));
-  fireEl.classList.toggle("empty", !!me && isAlive(me) && !me.weapon);
+  fireEl.classList.toggle(
+    "empty",
+    !!me && isAlive(me) && !me.weapon,
+  );
   const stranded = me && isAlive(me) && isStranded(me.car);
   const counting = game && round?.phase === "playing" && game.world.locked > 0;
   const hint = counting
@@ -159,7 +163,11 @@ export function updateHud(
     : aiming
     ? aimingHint(game, me)
     : stranded
-    ? me.weapon === "mortar" ? STRANDED_MORTAR : STRANDED
+    ? me.weapon === "mortar"
+      ? STRANDED_MORTAR
+      : me.weapon === "quadcopter"
+      ? ""
+      : STRANDED
     : "";
   if (hintEl.textContent !== hint) hintEl.textContent = hint;
   padHelpEl.hidden = readPads().length === 0;
@@ -196,9 +204,9 @@ function showWeapon({ weapon, ammo, reload, charge }: Racer) {
   reloadEl.style.width = `${ready * 100}%`;
 }
 
-/** Shots left, or for the flamethrower, percent of fuel. */
+/** Shots left, or percent of fuel or battery. */
 function ammoText(weapon: Weapon, ammo: number) {
-  return weapon === "flamethrower"
+  return weapon === "flamethrower" || weapon === "quadcopter"
     ? `${Math.ceil(ammo / WEAPONS[weapon].ammo * 100)}%`
     : String(ammo);
 }

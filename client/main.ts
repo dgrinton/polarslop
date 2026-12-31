@@ -6,6 +6,7 @@ import type {
 } from "../shared/protocol.ts";
 import type { Rounds } from "../shared/scoring.ts";
 import { updateMenuPad } from "./menu_pad.ts";
+import { isLaunched, planFlight } from "../shared/quadcopter.ts";
 import { WEAPON_NAMES } from "../shared/weapons.ts";
 import { DT, IDLE, type Input } from "../shared/sim.ts";
 import { isAlive } from "../shared/world.ts";
@@ -53,6 +54,7 @@ import { rememberedSettings, setUp } from "./settings.ts";
 import { leaveDemo, showRoom, start } from "./start.ts";
 import { showWalls } from "./wharf_models.ts";
 import { emitSplashes } from "./splash.ts";
+import { emitDownwash } from "./quadcopter.ts";
 import { updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
 import { updateTrails } from "./trails.ts";
@@ -183,7 +185,9 @@ function updateViews(alpha: number, dt: number) {
   for (const racer of racers) {
     const { id } = racer;
     if (!views.has(id)) views.set(id, createCarView(id));
-    views.get(id)!.update(game!.pose(id, alpha), racer, dt);
+    const isFlying = isLaunched(racer) ||
+      !!planFlight(game!.world, racer);
+    views.get(id)!.update(game!.pose(id, alpha), racer, isFlying, dt);
   }
   updateShells(game?.inFlight(game.world.shells, alpha) ?? []);
   updateSlicks(game?.world.slicks ?? []);
@@ -232,6 +236,7 @@ function frame(now: number) {
   if (game) {
     emitDamageSmoke(game, alpha, dt);
     emitPowder(game, alpha, dt);
+    emitDownwash(game, alpha, dt);
   }
   emitBurning(game, alpha, dt);
   if (game) emitGrinding(game, alpha, dt);

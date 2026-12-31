@@ -375,6 +375,8 @@ export class Bot {
       this.#firing = this.#holding = 0;
       return false;
     }
+    // It works by itself, and firing it would use it up.
+    if (racer.weapon === "quadcopter") return false;
     this.#holding++;
     // On its roof, a mortar might get it back on its wheels.
     const shot = racer.weapon === "mortar" && isStranded(racer.car)

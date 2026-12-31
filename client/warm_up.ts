@@ -23,6 +23,8 @@ export function warmUp(render: () => void) {
     // These have both of the materials that weapons are made of.
     createWeaponModel("mine"),
     createWeaponModel("flamethrower"),
+    // And this one has blurred rotors too.
+    createWeaponModel("quadcopter"),
     createSlick(),
     createMissile(),
     createLaserSample(),

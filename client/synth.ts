@@ -18,12 +18,21 @@ export interface EngineVoice {
 
 /** A continuous sound. Call update for as long as it lasts. */
 export interface Voice {
-  update(place: Place): void;
+  /** effort is 0, 1, or 2 for a quadcopter that throws its car upwards. */
+  update(place: Place, effort?: number): void;
   stop(): void;
 }
 
 /** Seconds for continuous sounds to follow a change, to avoid clicks. */
 const FOLLOW = 0.05;
+/** Of quadcopters, idling and working hard. The first two are in hertz. */
+const ROTOR_PITCH: [number, number] = [150, 520];
+const ROTOR_TONE: [number, number] = [900, 5200];
+const ROTOR_LEVEL: [number, number] = [0.22, 2.4];
+/** How quickly they get from one to the other, in seconds. */
+const SPOOL = 0.09;
+/** Once working, they keep that up for at least this many seconds. */
+const ROTOR_BURST = 0.35;
 const NOISE_SECONDS = 3;
 const MASTER_VOLUME = 0.8;
 /** Sums louder than this are cut off. */
@@ -544,6 +553,77 @@ export class Synth {
     mix.gain.value = 2;
     roar.connect(filter).connect(mix);
     return this.#voice([roar], mix);
+  }
+
+  /** A quadcopter: four little motors that whine higher the harder they work. */
+  rotors(): Voice {
+    const mix = this.#ctx.createGain();
+    const filter = this.#filter("lowpass", ROTOR_TONE[0], 1.5);
+    filter.connect(mix);
+    // Never quite in step, so they beat against each other.
+    const motors = [0.96, 0.99, 1.017, 1.05].map((ratio) => {
+      const motor = this.#ctx.createOscillator();
+      motor.type = "sawtooth";
+      const detune = ratio * vary(0.01);
+      motor.frequency.value = ROTOR_PITCH[0] * detune;
+      const level = this.#ctx.createGain();
+      level.gain.value = 0.16;
+      motor.connect(level).connect(filter);
+      return { motor, detune };
+    });
+    // The air that they chop.
+    const air = this.#noiseSource(true);
+    const rush = this.#filter("bandpass", 1300, 0.7);
+    const blowing = this.#ctx.createGain();
+    blowing.gain.value = 0.1;
+    air.connect(rush).connect(blowing).connect(mix);
+    mix.gain.value = ROTOR_LEVEL[0];
+    const sources = motors.map(({ motor }) => motor);
+    const voice = this.#voice([...sources, air], mix);
+    let busyUntil = 0;
+    let hasLaunched = false;
+    return {
+      update: (place, wanted = 0) => {
+        const now = this.#ctx.currentTime;
+        if (wanted > 0) {
+          if (wanted > 1 && !hasLaunched) this.#liftOff(place);
+          else if (now >= busyUntil) this.#kickIn(place);
+          hasLaunched = wanted > 1;
+          busyUntil = now + ROTOR_BURST;
+        }
+        const effort = now < busyUntil ? 1 : 0;
+        const follow = (param: AudioParam, [idle, full]: [number, number]) =>
+          param.setTargetAtTime(idle + (full - idle) * effort, now, SPOOL);
+        for (const { motor, detune } of motors) {
+          const [idle, full] = ROTOR_PITCH;
+          follow(motor.frequency, [idle * detune, full * detune]);
+        }
+        follow(filter.frequency, ROTOR_TONE);
+        follow(blowing.gain, [0.1, 0.7]);
+        follow(mix.gain, ROTOR_LEVEL);
+        voice.update(place);
+      },
+      stop: () => voice.stop(),
+    };
+  }
+
+  /** A quadcopter throwing its car upwards: a thump, and a rising scream. */
+  #liftOff(place: Place) {
+    this.#tone(place, 1.2, 0.2, "sine", [150, 45]);
+    this.#tone(place, 1, 0.6, "sawtooth", [240, 1300], { attack: 0.02 });
+    this.#hiss(place, 3, 0.8, "bandpass", [500, 3200], { attack: 0.04 });
+  }
+
+  /** A quadcopter waking up: two quick beeps, over a rising whirr. */
+  #kickIn(place: Place) {
+    for (const delay of [0, 0.1]) {
+      this.#tone(place, 0.7, 0.07, "square", [1760, 1760], {
+        delay,
+        attack: 0.004,
+      });
+    }
+    this.#tone(place, 0.8, 0.3, "sawtooth", [160, 900], { attack: 0.03 });
+    this.#hiss(place, 1.6, 0.4, "bandpass", [700, 2600], { attack: 0.08 });
   }
 
   /** A laser charging: a hum that climbs, for this many seconds. */

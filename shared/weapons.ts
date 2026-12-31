@@ -25,6 +25,7 @@ import {
   surfaceAt,
   wallAlong,
 } from "./track.ts";
+import { isLaunched, launch } from "./quadcopter.ts";
 import {
   type Effect,
   isAlive,
@@ -36,7 +37,7 @@ import {
   type World,
 } from "./world.ts";
 
-/** ammo: shots, or ticks of fuel. reload: ticks between shots. */
+/** ammo: shots, or ticks of fuel or battery. reload: ticks between shots. */
 export const WEAPONS = {
   mortar: { ammo: 1, reload: 0 },
   machinegun: { ammo: 30, reload: 5 },
@@ -46,6 +47,7 @@ export const WEAPONS = {
   shotgun: { ammo: 3, reload: 20 },
   mine: { ammo: 1, reload: 0 },
   laser: { ammo: 1, reload: 0 },
+  quadcopter: { ammo: 200, reload: 0 },
 } as const;
 export type Weapon = keyof typeof WEAPONS;
 export const WEAPON_NAMES = Object.keys(WEAPONS) as Weapon[];
@@ -67,6 +69,10 @@ export const MOUTHS = {
   shotgun: { y: 1.6, z: -0.3 },
   laser: { y: 1.68, z: 1.3 },
 };
+/** The same for the middles of a quadcopter's rotors. */
+export const ROTORS = [-0.78, 0.78].flatMap((x) =>
+  [-1.02, 0.42].map((z) => ({ x, y: 1.8, z }))
+);
 
 const SHELL_SPEED = 28; // forwards, on top of the car's own forward speed
 const SHELL_LOB = 13.2; // upwards; with the above, lands about 34 m ahead
@@ -150,6 +156,7 @@ export function giveWeapon(racer: Racer, weapon: Weapon) {
   racer.weapon = weapon;
   racer.ammo = WEAPONS[weapon].ammo;
   racer.charge = 0;
+  racer.tipped = 0;
   // A moment to see what it is, if the trigger is already held down.
   racer.reload = 30;
 }
@@ -158,6 +165,11 @@ export function giveWeapon(racer: Racer, weapon: Weapon) {
 export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
   const { weapon, car } = racer;
   if (!weapon) return;
+  if (weapon === "quadcopter") {
+    // It isn't gone until the car has landed: see quadcopter.ts.
+    if (!isLaunched(racer)) launch(racer);
+    return;
+  }
   // These need ground to lie on.
   if ((weapon === "oil" || weapon === "mine") && !canDrop(world, car)) return;
   if (weapon === "laser") {

@@ -72,6 +72,11 @@ The version is at the bottom left: the number of commits, and the last one.
 - Drive through a purple box to get a random weapon.
 - Hold fire for 2 seconds to charge the laser cannon. It then goes off by itself,
   through every car in front of you. Let go, and it has to start again.
+- A quadcopter on your roof works by itself: it turns you the right way up, and
+  pulls you back when you're about to go over the edge, for as long as the
+  battery lasts. That's 20 seconds at most, even if you never need it. Fire to
+  jump two cars high, which uses up all that's left, but it still lands you on
+  your wheels.
 - The side lanes have more boxes, but end in a jump. Take it at 90 km/h or more,
   or you won't reach the other side.
 - Accelerate just as the countdown reaches GO for a boost, but not too early.
