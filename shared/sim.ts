@@ -5,12 +5,15 @@
  * Axes: y is up. Heading 0 faces +z and increases to the left.
  */
 import {
+  AXLE,
   type Body,
+  CENTRE_HEIGHT,
   cross,
   dot,
   footing,
   GRAVITY,
   type Ground,
+  INERTIA,
   normalized,
   plus,
   stepBody,
@@ -18,6 +21,7 @@ import {
   uprightness,
   type Vec,
 } from "./body.ts";
+import { type Material, MATERIALS } from "./materials.ts";
 import {
   ALL_WALLS,
   ARCH_HEIGHT,
@@ -46,29 +50,81 @@ const DRAG = 0.1; // how quickly cars coast to a stop
  */
 const MAX_SPEED = 55.5;
 const FADE = 4;
-const GRIP = 1.5; // how fast sideways sliding dies out
-const TURN_RATE = 1.5;
-const TURN_RESPONSE = 5;
-// The handbrake only locks the rear wheels, so it's a weak brake, until the car
-// slides sideways. Then it digs in and sheds speed whichever way it's sliding.
-// That makes it the best way to turn round at speed.
-const HANDBRAKE_TURN_RATE = 1.5;
-const HANDBRAKE_SCRUB = 0.2; // straight ahead
-const HANDBRAKE_DIG = 0.8; // sideways
-const FULL_DIG = 0.5; // from this part of its speed being sideways
-// On oil the wheels hardly grip. The nose still turns, though late, but the car
-// keeps sliding the way it was going. The engine loses some of its power, the
-// brakes most of theirs, and the handbrake does nothing.
-const OILED_GRIP = 0.7; // below DRAG, steering would push it the wrong way
-const OILED_ENGINE = 0.7; // the part of its power that's left
+// How well the tyres grip depends on what's under them: see materials.ts.
+/** How much of the grip used by the engine and brakes is lost to cornering. */
+const SHARING = 0.8;
+/** Wheelspin never takes more than this part of it. */
+const MOST_SHARED = 0.8;
+/**
+ * With full throttle and full lock at low speed, the rear wheels just spin: they
+ * lose most of their grip, and this part of their push. That fades with
+ * speed, and is gone at SPIN_SPEED. It only happens where the engine is stronger
+ * than the grip: on ice or oil, hardly on snow, and not on concrete.
+ */
+const SPIN_SPEED = 25;
+const SPIN_LOSS = 0.3;
+const SPIN_SHARED = 0.92;
+/** It fades out over this many m/s, up to SPIN_SPEED. */
+const SPIN_FADE = 10;
+/** The part of YAW_DAMPING that's gone meanwhile. */
+const SPIN_FREE = 0.5;
+/**
+ * Below SPIN_SPEED, letting go of the wheel or countersteering calms the car: the
+ * engine takes no more than this part of the rear grip, and there's this much
+ * more YAW_DAMPING.
+ */
+const CALM_SHARED = 0.4;
+const CALM_DAMPING = 1;
+/** At any speed, it also undoes this part of the weight transfer. */
+const CALM_SHIFT = 1;
+/** And this part of ENGINE_BRAKE. */
+const CALM_ENGINE = 0.4;
+/** The rear has to slide sideways this fast for steering to counter it. */
+const COUNTER_SPEED = 0.5;
+/** Brakes can use this part of the grip before the wheels would lock. */
+const BRAKE_GRIP = 0.95;
+/** The front wheels turn this far, in radians, but less at speed. */
+const MAX_STEER = 0.55;
+/** Turning into a slide, they go this far. */
+const MAX_CATCH = 0.9;
+/**
+ * At speed, full lock slides the front tyres at this many times peakSlip. The
+ * higher it is, the more a car that's steered too hard ploughs straight on.
+ */
+const LOCK_SLIP = 1.2;
+/** How fast the wheels follow the controls. */
+const STEER_RESPONSE = 9;
+/** Left alone, they turn this much of the way into a slide, which helps. */
+const CASTER = 1.2;
+/** At full lock the other way, they lose this part of that. */
+const NO_HELP = 1;
+/** This isn't real, but makes slides easier to catch. */
+const YAW_DAMPING = 2.5;
+/**
+ * Flat out, cars are nervous: from FAST_SPEED on, only this part of CASTER is
+ * left. The rest fades over the FAST_FADE m/s before that. The lower it is, the
+ * less it takes to spin on a straight.
+ */
+const FAST_SPEED = 50;
+const FAST_FADE = 20;
+const FAST_CASTER = 0.8;
+/** The part of the braking that the front wheels do. */
+const FRONT_BRAKES = 0.5;
+/** How hard the engine slows the rear wheels when it's not being used. */
+const ENGINE_BRAKE = 5;
+// The handbrake locks the rear wheels. They slide, so they no longer keep the
+// car straight, but only slow it down.
+// On oil the tyres hardly grip. The engine loses some of its power, the brakes
+// most of theirs, and the handbrake does nothing.
+const OILED_GRIP = 0.2; // the part that's left
+const OILED_ENGINE = 0.7; // the same
 const OILED_BRAKE = 0.3; // the same
-const OILED_TURN_RESPONSE = 1.5;
-// A damaged car turns as much as any other, but answers the wheel late: this
-// part of its response is lost at worst.
+// A damaged car's wheels turn as far as any other's, but late: this part of
+// their response is lost at worst.
 const DAMAGED_RESPONSE_LOSS = 0.8;
-// It also wobbles: this far either way at worst (in radians), and this fast (in
+// They also wobble: this far either way at worst (in radians), and this fast (in
 // radians per second).
-const WOBBLE = 0.24;
+const WOBBLE = 0.1;
 const WOBBLE_RATE = 7;
 /**
  * Tyres push at ground level, which leans the car over. This is how far below
@@ -126,14 +182,30 @@ export const TOP_SPEED = (() => {
   return speed;
 })();
 
+/**
+ * The part of its weight that the front gains, and the rear loses, when slowing
+ * down this hard. So lifting off or braking tucks the nose in, and lets the rear
+ * slide. Really, power would move it back again, but these cars have so much
+ * that they'd never slide.
+ */
+const weightShift = (slowing: number, { weightTransfer }: Material) =>
+  weightTransfer * Math.max(0, slowing) * CENTRE_HEIGHT / (AXLE * GRAVITY);
+
 /** Metres it takes to slow down with both the brakes and the handbrake. */
-export function brakingDistance(from: number, to: number) {
+export function brakingDistance(
+  from: number,
+  to: number,
+  on: Material = MATERIALS.ice,
+) {
   if (from <= to) return 0;
   // Drag grows with speed, and the brakes always slow it by as much.
-  const drag = DRAG + HANDBRAKE_SCRUB;
-  const slowing = (speed: number) => drag * speed + BRAKE;
-  return (from - to) / drag -
-    BRAKE / drag ** 2 * Math.log(slowing(from) / slowing(to));
+  // Going straight, no weight moves: see CALM_SHIFT.
+  const { grip, slidingGrip, rearGrip } = on;
+  const brakes = Math.min(BRAKE * FRONT_BRAKES, grip / 2 * BRAKE_GRIP) +
+    grip / 2 * rearGrip * slidingGrip;
+  const slowing = (speed: number) => DRAG * speed + brakes;
+  return (from - to) / DRAG -
+    brakes / DRAG ** 2 * Math.log(slowing(from) / slowing(to));
 }
 
 /**
@@ -164,6 +236,8 @@ export const IDLE: Readonly<Input> = {
 };
 
 export interface Car extends Body {
+  /** Which way its front wheels are turned, from -1 (right) to 1 (left). */
+  steering: number;
   /** How far through its wobble a damaged car is, in radians. */
   wobble: number;
 }
@@ -179,6 +253,7 @@ export function spawnCar(id = 0, start?: number): Car {
     vz: 0,
     heading: slot.heading,
     yawRate: 0,
+    steering: 0,
     wobble: 0,
     pitch: 0,
     roll: 0,
@@ -300,6 +375,69 @@ export function stepCar(
   hitWalls(car, walls);
 }
 
+/** The part of its grip a tyre has at this angle, given what's left if it slides. */
+function gripAt(slip: number, { peakSlip }: Material, sliding: number) {
+  const part = slip / peakSlip;
+  if (part < 1) return part * (2 - part);
+  return sliding + (1 - sliding) / (1 + (part - 1) ** 2);
+}
+
+/** How much of the car's weight an axle feels when pushed sideways. */
+const AXLE_LOAD = 1 / (1 + AXLE ** 2 / INERTIA[1]);
+
+/**
+ * How an axle's tyres push the car in a tick, forwards and to the left, given
+ * how it's moving, how far its wheels are turned, its grip, and how hard the
+ * engine or brakes are pushing.
+ */
+function tyrePush(
+  forward: number,
+  side: number,
+  angle: number,
+  on: Material,
+  grip: number,
+  sliding: number,
+  engine: number,
+  brakes: number,
+  mostShared = MOST_SHARED,
+) {
+  const most = grip * BRAKE_GRIP;
+  const drive = engine + Math.max(-most, Math.min(most, brakes));
+  const sin = Math.sin(angle), cos = Math.cos(angle);
+  const along = forward * cos + side * sin;
+  const across = side * cos - forward * sin;
+  const used = Math.min(
+    mostShared,
+    SHARING * Math.abs(drive) / Math.max(grip, 1e-6),
+  );
+  const hold = grip * Math.sqrt(1 - used ** 2) *
+    gripAt(Math.atan2(Math.abs(across), Math.abs(along)), on, sliding);
+  // No more than it takes to stop it sliding.
+  const push = -Math.sign(across) *
+    Math.min(hold * DT, Math.abs(across) * AXLE_LOAD);
+  return [drive * DT * cos - push * sin, drive * DT * sin + push * cos];
+}
+
+/** The same for wheels that are locked: friction, whichever way they slide. */
+function lockedPush(
+  forward: number,
+  side: number,
+  { slidingGrip }: Material,
+  grip: number,
+) {
+  const speed = Math.hypot(forward, side);
+  if (speed === 0) return [0, 0];
+  const push = Math.min(grip * slidingGrip * DT, speed * AXLE_LOAD) / speed;
+  return [-forward * push, -side * push];
+}
+
+/** How far the front wheels turn at full lock. */
+function lockAt(speed: number, { grip, peakSlip }: Material) {
+  // Enough for the tightest corner that there's grip for.
+  const corner = 2 * AXLE * grip / Math.max(1, speed ** 2);
+  return Math.min(MAX_STEER, corner + LOCK_SLIP * peakSlip);
+}
+
 function drive(
   car: Car,
   input: Input,
@@ -308,63 +446,123 @@ function drive(
   damage: number,
   ground: Ground,
 ) {
+  const { steer, throttle } = input;
+  const response = STEER_RESPONSE * (1 - DAMAGED_RESPONSE_LOSS * damage);
+  car.steering += (steer - car.steering) * (1 - Math.exp(-response * DT));
+
   // Everything here is weaker with fewer wheels down. The front ones steer, the
   // rear ones have the engine, and all of them brake and grip.
-  const { front, rear, traction, normal } = footing(car, ground);
+  const { front, rear, traction, normal, frontOn, rearOn } = footing(
+    car,
+    ground,
+  );
   if (traction === 0) return;
   // Split velocity into forward and sideways (left) parts, along the road.
   const heading: Vec = [Math.sin(car.heading), 0, Math.cos(car.heading)];
   const ahead = normalized(plus(heading, normal, -dot(heading, normal)));
   const left = cross(normal, ahead);
   const velocity: Vec = [car.vx, car.vy, car.vz];
-  const before = [dot(velocity, ahead), dot(velocity, left)];
-  let [forward, side] = before;
+  const forward = dot(velocity, ahead);
+  const side = dot(velocity, left);
+  const speed = Math.hypot(forward, side);
   const time = DT * traction;
 
-  const { steer, throttle } = input;
-  const handbrake = input.handbrake && !oiled;
+  const slide = forward > 0 ? forward * side / Math.max(1, speed ** 2) : 0;
+  // No help for those who steer to make it slide further.
+  const help = car.steering * slide < 0
+    ? 1 - NO_HELP * Math.min(1, Math.abs(car.steering))
+    : 1;
+  const fast = Math.max(0, Math.min(1, 1 - (FAST_SPEED - speed) / FAST_FADE));
+  const caster = CASTER * (1 - (1 - FAST_CASTER) * fast);
+  const turning = car.yawRate * AXLE;
+  // Countersteering stops it: steering the way that the rear is sliding.
+  const isCountering = car.steering * (side - turning) > COUNTER_SPEED;
+  const countering = isCountering
+    ? 1
+    : Math.max(0, 1 - 2 * Math.abs(car.steering));
+
   const braking = throttle < 0 && forward > 0;
-  forward += throttle *
-    (braking
-      ? BRAKE * traction * (oiled ? OILED_BRAKE : 1)
-      : enginePower(forward * Math.sign(throttle), boost) * rear *
-        (oiled ? OILED_ENGINE : 1)) *
-    DT;
-  const sideways = Math.abs(side) / Math.max(1, Math.hypot(forward, side));
-  const dig = Math.min(1, sideways / FULL_DIG);
-  const scrub = handbrake
-    ? HANDBRAKE_SCRUB + (HANDBRAKE_DIG - HANDBRAKE_SCRUB) * dig
-    : 0;
-  forward *= Math.exp(-(DRAG + scrub) * time);
-  side *= Math.exp(-((oiled ? OILED_GRIP : GRIP) + scrub) * time);
+  const brakes = braking ? throttle * BRAKE * (oiled ? OILED_BRAKE : 1) : 0;
+  const engine = braking ? 0 : throttle * (oiled ? OILED_ENGINE : 1) *
+      enginePower(forward * Math.sign(throttle), boost) -
+    ENGINE_BRAKE * (1 - CALM_ENGINE * countering) *
+      (1 - Math.abs(throttle)) *
+      Math.max(-1, Math.min(1, forward / 5));
+  const hold = oiled ? OILED_GRIP : 1;
 
-  const push = plus(
-    plus([0, 0, 0], ahead, forward - before[0]),
-    left,
-    side - before[1],
+  const excess = Math.max(0, engine) /
+    (rearOn.grip / 2 * rearOn.rearGrip * hold);
+  const slowness = Math.max(0, Math.min(1, (SPIN_SPEED - speed) / SPIN_FADE));
+  const spin = isCountering ? 0 : car.steering ** 2 *
+    Math.max(0, throttle) * Math.max(0, Math.min(1, 2 * (excess - 0.9))) *
+    slowness;
+  const calm = slowness * countering;
+
+  const most = (frontOn.grip + rearOn.grip) / 2 * hold;
+  // Weight moving forwards starts a slide, but shouldn't stop anyone catching it.
+  const shift = (1 - CALM_SHIFT * countering) * weightShift(
+    -Math.max(-most, Math.min(most, engine + brakes)) *
+      Math.sign(forward),
+    rearOn,
   );
-  [car.vx, car.vy, car.vz] = plus(velocity, push);
-  twist(car, plus([0, 0, 0], normal, -LEAN), push);
 
-  // No turning on the spot. Speed in any direction counts, so the car keeps
-  // rotating mid-slide; steering only flips when deliberately reversing.
-  const authority = Math.min(1, Math.hypot(forward, side) / 8) *
-    (forward < 0 && throttle < 0 ? -1 : 1);
-  // Without the front wheels, the rear ones only stop it turning.
-  const wanted = steer * front * authority *
-    (handbrake ? HANDBRAKE_TURN_RATE : TURN_RATE);
-  const response = oiled
-    ? OILED_TURN_RESPONSE
-    : TURN_RESPONSE * (1 - DAMAGED_RESPONSE_LOSS * damage);
-  car.yawRate += (wanted - car.yawRate) * (1 - Math.exp(-response * time));
-
-  if (damage === 0) return;
-  car.wobble += WOBBLE_RATE * time;
-  // Two rhythms together, so that it's hard to steer against. This turns the
-  // car as much one way as the other, so on average it still goes straight.
-  const sway = (Math.cos(car.wobble) + 0.6 * Math.cos(car.wobble * 0.6)) / 2;
-  car.heading += sway * WOBBLE * WOBBLE_RATE * damage * Math.abs(authority) *
-    time;
+  // Two rhythms together, so that it's hard to steer against. They turn the car
+  // as much one way as the other, so on average it still goes straight.
+  if (damage > 0) car.wobble += WOBBLE_RATE * time;
+  const sway = damage * WOBBLE *
+    (Math.cos(car.wobble) + 0.6 * Math.cos(car.wobble * 0.6)) / 2;
+  const angle = Math.max(
+    -MAX_CATCH,
+    Math.min(
+      MAX_CATCH,
+      car.steering * lockAt(speed, frontOn) + caster * help * slide + sway,
+    ),
+  );
+  const rearGrip = rearOn.grip / 2 * hold * (1 - shift) * rearOn.rearGrip *
+    rear;
+  const pushes = [
+    tyrePush(
+      forward,
+      side + turning,
+      angle,
+      frontOn,
+      frontOn.grip / 2 * hold * (1 + shift) * front,
+      frontOn.slidingGrip,
+      0,
+      brakes * FRONT_BRAKES * front,
+    ),
+    input.handbrake && !oiled
+      ? lockedPush(forward, side - turning, rearOn, rearGrip)
+      : tyrePush(
+        forward,
+        side - turning,
+        0,
+        rearOn,
+        rearGrip,
+        rearOn.slidingGrip,
+        engine * (1 - SPIN_LOSS * spin) * rear,
+        brakes * (1 - FRONT_BRAKES) * rear,
+        MOST_SHARED + (SPIN_SHARED - MOST_SHARED) * spin +
+          (CALM_SHARED - MOST_SHARED) * calm,
+      ),
+  ];
+  const slowing = Math.exp(-DRAG * time) - 1;
+  let total = plus(
+    plus([0, 0, 0], ahead, forward * slowing),
+    left,
+    side * slowing,
+  );
+  pushes.forEach(([along, across], i) => {
+    const push = plus(plus([0, 0, 0], ahead, along), left, across);
+    total = plus(total, push);
+    const axle = i === 0 ? AXLE : -AXLE;
+    twist(car, plus(plus([0, 0, 0], ahead, axle), normal, -LEAN), push);
+  });
+  [car.vx, car.vy, car.vz] = plus(velocity, total);
+  car.yawRate *= Math.exp(
+    -YAW_DAMPING * (1 - SPIN_FREE * spin + CALM_DAMPING * calm) *
+      (oiled ? OILED_GRIP : 1) * time,
+  );
 }
 
 /** Walls that a car at this height can't fly over. */

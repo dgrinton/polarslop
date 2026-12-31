@@ -245,7 +245,8 @@ export function floatingAt(x: number, z: number): Surface | null {
 
 function leaning(y: number, x: number, z: number): Surface {
   const length = Math.hypot(x, 1, z);
-  return { y, normal: [x / length, 1 / length, z / length] };
+  const normal: Surface["normal"] = [x / length, 1 / length, z / length];
+  return { y, normal, material: "ice" };
 }
 
 /**
@@ -283,5 +284,9 @@ export function groundAt(
   return floatingAt(x, z);
 }
 const tops = new Map(
-  SOLIDS.map((s): [Solid, Surface] => [s, { y: s.top, normal: [0, 1, 0] }]),
+  SOLIDS.map((s): [Solid, Surface] => [s, {
+    y: s.top,
+    normal: [0, 1, 0],
+    material: "concrete",
+  }]),
 );

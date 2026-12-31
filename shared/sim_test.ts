@@ -7,6 +7,7 @@ import {
   type Surface,
 } from "./body.ts";
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import type { MaterialName } from "./materials.ts";
 import {
   applyExplosion,
   brakingDistance,
@@ -57,43 +58,37 @@ function touchesWall(car: Car) {
 }
 
 /**
- * Drive flat out up the straight, turn left with full lock `before` metres
- * from the hairpin for `hold` seconds, then steer down the other straight.
+ * Drive up the straight, brake to some speed, turn left with full lock `before`
+ * metres from the hairpin for `hold` seconds, then use the gas to get out of it
+ * and onto the other straight. All without the handbrake.
  */
-function attemptHairpin(before: number, hold: number, handbrake: boolean) {
+function attemptHairpin(speed: number, before: number, hold: number) {
   const car = spawnCar();
-  let turning = -1;
+  const brakeAt = STRAIGHT_HALF - before - 5 -
+    brakingDistance(TOP_SPEED, speed);
+  let turning = 0;
   for (let i = 0; i < 1200; i++) {
-    if (turning < 0 && car.z > STRAIGHT_HALF - before) turning = i;
-    if (turning < 0) stepCar(car, gas);
-    else if (i - turning <= hold * 60) {
-      stepCar(car, { ...gas, steer: 1, handbrake });
-    } else {
+    const brake = car.z > brakeAt && car.vz > speed;
+    if (turning > 0 || car.z > STRAIGHT_HALF - before) turning++;
+    if (turning === 0) stepCar(car, brake ? { ...idle, throttle: -1 } : gas);
+    else if (turning <= hold * 60) stepCar(car, { ...idle, steer: 1 });
+    else {
       const aim = (TURN_RADIUS - car.x) * 0.06 - car.vx * 0.05;
       const want = Math.PI - Math.max(-0.6, Math.min(0.6, aim));
-      const steer = Math.max(-1, Math.min(1, (want - car.heading) * 4));
-      stepCar(car, { ...gas, steer });
+      const error = want - car.heading;
+      const steer = error * 4 - car.yawRate * 0.8;
+      stepCar(car, {
+        ...idle,
+        throttle: Math.abs(error) > 1.2 ? 0.4 : 1,
+        steer: Math.max(-1, Math.min(1, steer)),
+      });
     }
-    if (isOut(car)) return "fell";
-    if (touchesWall(car)) return "wall";
-    // Fast cars can fly over the gap between the straights.
-    if (!isDrivable(car.x, car.z)) return "cut across";
-    if (car.x > 0 && car.z < STRAIGHT_HALF - 40) return "clean";
-  }
-  return "stuck";
-}
-
-/** How many ways of timing the turn get round it cleanly. */
-function cleanHairpins(handbrake: boolean) {
-  let clean = 0;
-  // The faster the cars, the earlier they have to turn in.
-  const earliest = Math.max(40, TOP_SPEED);
-  for (let before = -15; before <= earliest; before += 2) {
-    for (let hold = 0.3; hold <= 2.4; hold += 0.1) {
-      if (attemptHairpin(before, hold, handbrake) === "clean") clean++;
+    if (isOut(car) || touchesWall(car) || !isDrivable(car.x, car.z)) {
+      return false;
     }
+    if (car.x > 0 && car.z < STRAIGHT_HALF - 40) return true;
   }
-  return clean;
+  return false;
 }
 
 Deno.test("steering left turns towards the car's left", () => {
@@ -158,10 +153,116 @@ Deno.test("braking takes as far as expected", () => {
   assertEquals(brakingDistance(10, 20), 0);
 });
 
-Deno.test("the handbrake is the best way round the hairpin at speed", () => {
-  const drifting = cleanHairpins(true);
-  assert(drifting > 0);
-  assert(drifting > cleanHairpins(false));
+Deno.test("there's no need for the handbrake to get round the hairpin", () => {
+  let clean = 0;
+  for (const speed of [12, 16, 20]) {
+    for (let before = -4; before <= 12; before += 4) {
+      for (let hold = 0.4; hold <= 1.6; hold += 0.3) {
+        if (attemptHairpin(speed, before, hold)) clean++;
+      }
+    }
+  }
+  assert(clean > 3, `${clean} ways round it`);
+});
+
+Deno.test("on ice, the gas swings the tail round, but a tap settles", () => {
+  for (const part of [0.6, 0.9]) {
+    const slide = (steered: number, ticks: number) => {
+      const car = { ...spawnCar(), x: 1e4, z: 0, vz: TOP_SPEED * part };
+      roll(car, steered, levelOn("ice"), { ...gas, steer: 1 });
+      roll(car, ticks - steered, levelOn("ice"), gas);
+      return car.heading - Math.atan2(car.vx, car.vz);
+    };
+    const held = slide(60, 60), tapped = slide(15, 180);
+    assert(held > 0.35, `${held} at ${part}`);
+    assertAlmostEquals(tapped, 0, 0.1);
+  }
+});
+
+Deno.test("full throttle and full lock from a standstill spins out on ice", () => {
+  const mostSlide = (material: MaterialName) => {
+    const car = { ...spawnCar(), x: 1e4, z: 0 };
+    let most = 0;
+    for (let i = 0; i < 180; i++) {
+      roll(car, 1, levelOn(material), { ...gas, steer: 1 });
+      if (i < 20) continue; // too slow to tell
+      const slide = car.heading - Math.atan2(car.vx, car.vz);
+      most = Math.max(
+        most,
+        Math.abs(Math.atan2(Math.sin(slide), Math.cos(slide))),
+      );
+    }
+    return most;
+  };
+  assert(mostSlide("ice") > Math.PI / 2, `${mostSlide("ice")}`);
+  assert(mostSlide("concrete") < 0.5, `${mostSlide("concrete")}`);
+});
+
+Deno.test("on ice the tail slides, on the gas, off it, or on the brakes", () => {
+  for (const throttle of [1, 0, -1]) {
+    const car = { ...spawnCar(), x: 1e4, z: 0, vz: TOP_SPEED * 0.7 };
+    roll(car, 60, levelOn("ice"), { ...idle, throttle, steer: 1 });
+    const slide = car.heading - Math.atan2(car.vx, car.vz);
+    assert(slide > 0.4, `${slide} with throttle ${throttle}`);
+  }
+});
+
+Deno.test("holding a turn on an icy straight spins a car only at top speed", () => {
+  const furthest = (speed: number) => {
+    const car = { ...spawnCar(), x: 1e4, z: 0, vz: speed };
+    let most = 0;
+    for (let i = 0; i < 300; i++) {
+      roll(car, 1, levelOn("ice"), { ...gas, steer: Number(i < 30) });
+      const angle = car.heading - Math.atan2(car.vx, car.vz);
+      most = Math.max(
+        most,
+        Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))),
+      );
+    }
+    return most;
+  };
+  assert(furthest(TOP_SPEED) > Math.PI / 2);
+  assert(furthest(TOP_SPEED / 2) < Math.PI / 4);
+  // Nobody touching the wheel is still safe.
+  const car = { ...spawnCar(), x: 1e4, z: 0, vz: TOP_SPEED };
+  roll(car, 300, levelOn("ice"), gas);
+  assertAlmostEquals(car.heading, 0, 1e-6);
+});
+
+Deno.test("at low speed on ice, countersteering catches a slide", () => {
+  for (const speed of [0, 5, 10, 15]) {
+    const car = { ...spawnCar(), x: 1e4, z: 0, vz: speed };
+    const slide = () => {
+      const angle = car.heading - Math.atan2(car.vx, car.vz);
+      return Math.atan2(Math.sin(angle), Math.cos(angle));
+    };
+    const drive = (steer: number) =>
+      roll(car, 1, levelOn("ice"), { ...gas, steer });
+    for (let i = 0; i < 40 || (slide() < 0.7 && i < 300); i++) drive(1);
+    assert(slide() >= 0.7, `never slid from ${speed}`);
+    // It takes a moment to react, and then keys are either up or down.
+    for (let i = 0; i < 12; i++) drive(1);
+    let ticks = 0;
+    for (; ticks < 180 && Math.abs(slide()) > 0.1; ticks++) {
+      const ahead = slide() + car.yawRate * 0.2;
+      drive(Math.abs(ahead) < 0.1 ? 0 : -Math.sign(ahead));
+    }
+    assert(ticks < 120, `${ticks} ticks from ${speed}`);
+  }
+});
+
+Deno.test("lifting off turns a car tighter than staying on the gas", () => {
+  /** How far its course has turned, for every metre it went. */
+  const tightness = (throttle: number) => {
+    const car = { ...spawnCar(), x: 1e4, z: 0, vz: TOP_SPEED * 0.8 };
+    let metres = 0;
+    for (let i = 0; i < 90; i++) {
+      roll(car, 1, levelOn("ice"), { ...idle, steer: 1, throttle });
+      metres += Math.hypot(car.vx, car.vz) / 60;
+    }
+    return Math.atan2(car.vx, car.vz) / metres;
+  };
+  assert(tightness(0) > tightness(1), `${tightness(0)}, ${tightness(1)}`);
 });
 
 Deno.test("the brakes stop a car sooner than the handbrake", () => {
@@ -173,6 +274,69 @@ Deno.test("the brakes stop a car sooner than the handbrake", () => {
   const brakes = distance({ ...idle, throttle: -1 });
   const handbrake = distance({ ...idle, handbrake: true });
   assert(brakes < handbrake, `${brakes} m, ${handbrake} m`);
+});
+
+/** Turning left from some speed, on level ground without any edges. */
+function corner(speed: number, input: Partial<Input>, ticks: number) {
+  const car = { ...spawnCar(), x: 1e4, z: 0, vz: speed };
+  for (let i = 0; i < ticks; i++) {
+    stepCar(car, { ...idle, steer: 1, ...input }, false, 1, 0, 0, plain);
+  }
+  const course = Math.atan2(car.vx, car.vz);
+  return { course, slide: car.heading - course };
+}
+
+Deno.test("faster cars run wider, and so do those that are braking", () => {
+  const slow = corner(TOP_SPEED / 3, {}, 30);
+  const fast = corner(TOP_SPEED, {}, 30);
+  assert(slow.course > fast.course * 1.3, `${slow.course}, ${fast.course}`);
+  const braking = corner(TOP_SPEED, { throttle: -1 }, 30);
+  assert(braking.course < fast.course, `${braking.course}, ${fast.course}`);
+});
+
+Deno.test("the handbrake lets the back of the car go", () => {
+  const gripping = corner(TOP_SPEED * 0.7, {}, 40);
+  const sliding = corner(TOP_SPEED * 0.7, { handbrake: true }, 40);
+  assert(gripping.slide < 0.3, `${gripping.slide}`);
+  assert(sliding.slide > 2 * gripping.slide, `${sliding.slide}`);
+});
+
+Deno.test("cars turn less on ice than on concrete", () => {
+  const [ice, concrete] = (["ice", "concrete"] as const).map((material) => {
+    const car = { ...spawnCar(), x: 1e4, z: 0, vz: TOP_SPEED / 2 };
+    roll(car, 60, levelOn(material), { ...idle, steer: 1 });
+    return Math.atan2(car.vx, car.vz);
+  });
+  assert(ice > 0 && ice < concrete * 0.8, `${ice}, ${concrete}`);
+});
+
+Deno.test("each axle grips what's under it", () => {
+  const spun = (front: MaterialName, rear: MaterialName) => {
+    const car = { ...spawnCar(), x: 1e4, z: 0, vx: 8, vz: 20 };
+    stepCar(
+      car,
+      idle,
+      false,
+      1,
+      0,
+      0,
+      (x, z) => levelOn(z > 0 ? front : rear)(x, z),
+    );
+    return car.yawRate;
+  };
+  // Sliding left, whichever end holds on better is the one that lags behind.
+  assert(spun("ice", "concrete") > spun("concrete", "ice") + 0.01);
+});
+
+Deno.test("a car that starts to slide straightens up when let go", () => {
+  const car = { ...spawnCar(), x: 1e4, z: 0, vz: TOP_SPEED * 0.7 };
+  for (let i = 0; i < 150; i++) {
+    const input = i < 20 ? { ...idle, steer: 1, handbrake: true } : idle;
+    stepCar(car, input, false, 1, 0, 0, plain);
+  }
+  const slide = car.heading - Math.atan2(car.vx, car.vz);
+  assertAlmostEquals(slide, 0, 0.05);
+  assertAlmostEquals(car.yawRate, 0, 0.05);
 });
 
 Deno.test("the hairpin wall stops a car that misses the turn", () => {
@@ -209,7 +373,12 @@ Deno.test("a blast can throw a car over a wall one container high", () => {
 });
 
 /** Level ground in all directions. */
-const plain: Ground = () => ({ y: 0, normal: [0, 1, 0] });
+const levelOn = (material: MaterialName): Ground => () => ({
+  y: 0,
+  normal: [0, 1, 0],
+  material,
+});
+const plain = levelOn("concrete");
 
 const roll = (car: Car, ticks: number, ground = plain, input = idle) => {
   for (let i = 0; i < ticks; i++) {
@@ -318,7 +487,7 @@ function onOneAxle(isFront: boolean, input: Input) {
 Deno.test("front wheels steer, and rear wheels have the engine", () => {
   const input = { ...gas, steer: 1 };
   const front = onOneAxle(true, input);
-  assertAlmostEquals(front.speed, 0, 1e-6);
+  assert(front.speed <= 0, "turned wheels only slow it down");
   assert(front.turning > 0.001);
   const rear = onOneAxle(false, input);
   assert(rear.speed > 0.1);
@@ -331,6 +500,7 @@ Deno.test("a car can stand on a slope, and take off from a ramp", () => {
   const hill: Surface = {
     y: 0,
     normal: [0, Math.cos(angle), -Math.sin(angle)],
+    material: "concrete",
   };
   const ramp: Ground = (x, z) =>
     z > 0 && z < 10 ? { ...hill, y: z * Math.tan(angle) } : plain(x, z);
@@ -432,7 +602,7 @@ Deno.test("cars on the road bounce off the side of a ramp", () => {
     Object.assign(car, {
       x: -way * TURN_RADIUS,
       z: way * (LANE_HALF_LENGTH - 3),
-      vx: -way * 12,
+      vx: -way * 20,
     });
     let furthest = 0;
     for (let i = 0; i < 90; i++) {
@@ -478,15 +648,19 @@ Deno.test("every edge of the road is either a wall or a straight", () => {
   }
 });
 
-Deno.test("a damaged car turns later, but just as much", () => {
+Deno.test("a damaged car turns later, but nearly as much", () => {
   /** How far it has turned after 20 ticks of steering, and once straight. */
   const turned = (damage: number) => {
     // Left compared to right, which cancels out the wobble.
     const [left, right] = [1, -1].map((steer) => {
-      const car = { ...spawnCar(), vz: 30 };
+      // Far away from everything.
+      const car = { ...spawnCar(), x: 1e4, z: 0, vz: 30 };
       const headings = [];
       for (let i = 0; i < 400; i++) {
-        const input = { ...gas, steer: i < 20 ? steer : 0 };
+        // Gently, so that the tyres don't let go.
+        // At a steady speed, as faster cars turn less.
+        const throttle = Math.hypot(car.vx, car.vz) < 30 ? 1 : 0;
+        const input = { ...idle, throttle, steer: i < 20 ? steer * 0.3 : 0 };
         stepCar(car, input, false, 1, 0, damage, plain);
         headings.push(car.heading);
       }
@@ -497,7 +671,7 @@ Deno.test("a damaged car turns later, but just as much", () => {
   const [early, late] = turned(0);
   const [damagedEarly, damagedLate] = turned(1);
   assert(damagedEarly < early / 2, `${damagedEarly} of ${early}`);
-  assertAlmostEquals(damagedLate / late, 1, 0.05);
+  assertAlmostEquals(damagedLate / late, 1, 0.1);
 });
 
 Deno.test("a damaged car wobbles both ways, but still goes straight on", () => {

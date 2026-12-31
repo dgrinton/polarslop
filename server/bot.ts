@@ -37,17 +37,25 @@ import {
 import { areFriends, judgeShot } from "./gunner.ts";
 import type { Pickup } from "./pickups.ts";
 
-const HAIRPIN_SPEED = 18;
+const HAIRPIN_SPEED = 14;
+/** How hard to steer for where it's going, and against swinging round. */
+const STEER_PULL = 3;
+const STEER_DAMP = 0.8;
 /** Finish slowing down this many metres before the hairpin. */
 const BRAKING_MARGIN = 5;
 /**
  * Healthy cars drift round the hairpin instead: they aim to slide this far past
  * the end of the straight, and let go of the handbrake after turning this far.
  */
-const DRIFT_DEPTH = 11.5;
-const DRIFT_TURN = 2.5;
-/** Slower than this, there's nothing to slide with. */
-const MIN_DRIFT_SPEED = 25;
+const DRIFT_DEPTH = 18;
+const DRIFT_TURN = 1.4;
+/** Not full lock, or the front would slide wide. */
+export const DRIFT_STEER = 0.7;
+/**
+ * Slower than this, there's nothing to slide with. For now they never drift, but
+ * brake and steer: a drift would need new timing for how cars handle on ice.
+ */
+const MIN_DRIFT_SPEED = Infinity;
 /** With less health than this, a car answers too late to drift. */
 const MIN_DRIFT_HEALTH = 60;
 /** It has to be going this straight, in radians. */
@@ -60,12 +68,10 @@ const WIDE_FROM = 200;
 /** How hard to steer for the middle of the next straight, and against sliding. */
 const EXIT_PULL = 0.06;
 const EXIT_DAMP = 0.03;
+const EXIT_STEER = 4;
 /** While pointing well away from where it should be going. */
 const TURNING_SPEED = 4;
 const TURNING_ERROR = 0.6;
-/** Swing round with the handbrake when this far off course at speed. */
-const HANDBRAKE_ERROR = 0.25;
-const HANDBRAKE_SPEED = 8;
 const STUCK_SPEED = 1;
 const STUCK_TICKS = 60;
 const REVERSE_TICKS = 45;
@@ -107,7 +113,12 @@ const AIM_SHAKE = 0.05;
 /** How often it times its start well enough for a boost. */
 const GOOD_START_CHANCE = 0.8;
 
-const DRIFT: Input = { ...IDLE, throttle: 1, steer: 1, handbrake: true };
+const DRIFT: Input = {
+  ...IDLE,
+  throttle: 1,
+  steer: DRIFT_STEER,
+  handbrake: true,
+};
 const SPEED_STEP = 5;
 /** How far a car slides on in a drift, for every SPEED_STEP of speed. */
 const slides: number[] = [];
@@ -121,9 +132,14 @@ function slideDistance(speed: number) {
     const flat = () => ({
       y: 0,
       normal: [0, 1, 0] as [number, number, number],
+      material: "ice" as const,
     });
-    while (car.vz > 0) {
-      stepCar(car, DRIFT, false, 1, 0, 0, flat);
+    let isTurning = true;
+    for (let i = 0; i < MAX_DRIFT_TICKS && car.vz > 0; i++) {
+      if (car.heading > DRIFT_TURN) isTurning = false;
+      const steer = clamp((Math.PI - car.heading) * EXIT_STEER);
+      const input = isTurning ? DRIFT : { ...DRIFT, steer, handbrake: false };
+      stepCar(car, input, false, 1, 0, 0, flat);
     }
     return slides[step] = car.z;
   };
@@ -226,9 +242,8 @@ export class Bot {
       throttle: clamp(
         limit - car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading),
       ),
-      steer: clamp(error * 3),
-      handbrake: turning || braking ||
-        (Math.abs(error) > HANDBRAKE_ERROR && speed > HANDBRAKE_SPEED),
+      steer: clamp(error * STEER_PULL - car.yawRate * STEER_DAMP),
+      handbrake: false,
       fire,
       aim: null,
     };
@@ -295,7 +310,7 @@ export class Bot {
       this.#drift = null;
       return null;
     }
-    return { ...IDLE, throttle: 1, steer: clamp(error * 4) };
+    return { ...IDLE, throttle: 1, steer: clamp(error * EXIT_STEER) };
   }
 
   /** Wait for the countdown, and perhaps earn a boost. */
