@@ -11,11 +11,11 @@ import {
   type Snake,
   SNAKE_LENGTH,
   SNAKE_RADIUS,
-  snakeSize,
   thicknessAt,
 } from "../shared/snake.ts";
 import { type Effect, isAlive } from "../shared/world.ts";
-import { flash } from "./effects.ts";
+import { flash, play } from "./effects.ts";
+import { alarmOf, BOMB_COLOR } from "./fuse.ts";
 import { powder, spread } from "./particles.ts";
 import type { Pose, Prediction } from "./prediction.ts";
 import { scene } from "./scene.ts";
@@ -94,8 +94,8 @@ const skinMaterial = new THREE.MeshStandardMaterial({
   map: skin(),
   roughness: 0.45,
 });
-const headMaterial = standard(0x3f9a35, 0.45);
-const jawMaterial = standard(0xe9dfa4, 0.6);
+const HEAD_COLOR = 0x3f9a35;
+const JAW_COLOR = 0xe9dfa4;
 const browMaterial = standard(0x173d1c);
 const fangMaterial = standard(0xfffbea, 0.3);
 const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0xffd21c });
@@ -103,7 +103,7 @@ const pupilMaterial = new THREE.MeshBasicMaterial({ color: 0x0a0a08 });
 const tongueMaterial = new THREE.MeshBasicMaterial({ color: 0xe0203a });
 
 /** Faces +z, with the neck at the origin. In units of SNAKE_RADIUS. */
-function createHead() {
+function createHead(headMaterial: THREE.Material, jawMaterial: THREE.Material) {
   const head = new THREE.Group();
   const add = (
     geometry: THREE.BufferGeometry,
@@ -177,9 +177,15 @@ export function createSnakeModel() {
   }
   geometry.setAttribute("position", positions)
     .setAttribute("normal", normals).setAttribute("uv", uvs).setIndex(index);
-  const body = new THREE.Mesh(geometry, skinMaterial);
+  // Its own, as each of them can turn into a bomb.
+  const coats = [
+    { material: skinMaterial.clone(), color: 0xffffff },
+    { material: standard(HEAD_COLOR, 0.45), color: HEAD_COLOR },
+    { material: standard(JAW_COLOR, 0.6), color: JAW_COLOR },
+  ];
+  const body = new THREE.Mesh(geometry, coats[0].material);
   body.castShadow = true;
-  const { head, tongue } = createHead();
+  const { head, tongue } = createHead(coats[1].material, coats[2].material);
   const root = new THREE.Group().add(body, head);
   // Its shape changes all the time, so there's no telling whether it's in view.
   root.traverse((o) => o.frustumCulled = false);
@@ -223,7 +229,15 @@ export function createSnakeModel() {
     tongue.scale.z = 0.02 + flick;
     tongue.rotation.x = 0.25 * Math.sin(time * 31) * flick;
   }
-  return { root, bend };
+  /** Black and flashing while it's a bomb, like the cars. */
+  function paint(fuse: number) {
+    const alarm = fuse > 0 ? alarmOf(fuse) : 0;
+    for (const { material, color } of coats) {
+      material.color.setHex(fuse > 0 ? BOMB_COLOR : color);
+      material.emissive.setRGB(alarm, alarm * 0.04, 0);
+    }
+  }
+  return { root, bend, paint };
 }
 
 /** Metres behind the head, for each ring. */
@@ -299,7 +313,6 @@ function drawLoose(
   time: number,
 ) {
   const age = snake.age - 1 + alpha;
-  const size = snakeSize(snake);
   const seconds = age * DT;
   const isLeaving = seconds < UNCOIL_SECONDS + UNCOIL_DELAY &&
     game.racers.some((r) => r.id === snake.owner);
@@ -314,7 +327,7 @@ function drawLoose(
         UNCOIL_SECONDS,
       )
       : 1;
-    const full = FULL[i] * size;
+    const full = FULL[i];
     thickness.push(coil ? coiled[i] + (full - coiled[i]) * part : full);
     // The whole of it moves along with where its head should be drawn.
     const at = new THREE.Vector3(
@@ -324,7 +337,9 @@ function drawLoose(
     );
     return coil ? at.lerp(coil[i], 1 - part) : at;
   });
-  nextModel().bend(spine, thickness, time);
+  const model = nextModel();
+  model.paint(snake.fuse);
+  model.bend(spine, thickness, time);
 }
 
 export function updateSnakes(game: Prediction | null, alpha: number) {
@@ -334,7 +349,9 @@ export function updateSnakes(game: Prediction | null, alpha: number) {
     if (racer.weapon !== "snake" || !isAlive(racer)) continue;
     // Or they'd all move as one.
     const own = time + racer.id * 1.3;
-    nextModel().bend(coilOn(game!.pose(racer.id, alpha), own), coiled, own);
+    const model = nextModel();
+    model.paint(0);
+    model.bend(coilOn(game!.pose(racer.id, alpha), own), coiled, own);
   }
   const snakes = game?.world.snakes ?? [];
   const shown = game?.inFlight(snakes, alpha) ?? [];
@@ -357,4 +374,50 @@ export function showBite({ x, y, z }: Extract<Effect, { kind: "bite" }>) {
       color: SNOW,
     });
   }
+}
+
+/** How long the pieces of a dead one fly about, in seconds. */
+const SPLAT_SECONDS = 1;
+const PIECE_FALL = 18;
+const chunk = new THREE.CapsuleGeometry(SNAKE_RADIUS * 0.8, 0.7, 4, 12);
+const GOO = new THREE.Color(0x4fae3f);
+
+/** It comes apart, all the way along. */
+export function showSplat({ body }: Extract<Effect, { kind: "splat" }>) {
+  const faded = new THREE.MeshStandardMaterial({
+    ...{ color: GREEN, roughness: 0.5, transparent: true },
+  });
+  const pieces = new THREE.Group();
+  const flights = body.map(({ x, z }, i) => {
+    const piece = new THREE.Mesh(chunk, faded);
+    // It gets thinner towards the tail.
+    const size = Math.max(0.3, 1 - 0.6 * i / body.length);
+    piece.scale.setScalar(size);
+    piece.castShadow = true;
+    pieces.add(piece);
+    const [vx, vz, up] = [spread(6), spread(6), 4 + Math.random() * 5];
+    const spin = new THREE.Vector3().randomDirection();
+    const turns = 5 + Math.random() * 8;
+    for (let n = 0; n < 4; n++) {
+      powder.add({
+        ...{ x: x + spread(1), y: 0.6, z: z + spread(1) },
+        ...{ vx: spread(5), vy: 2 + Math.random() * 3, vz: spread(5) },
+        size: 0.4 + Math.random() * 0.5,
+        color: GOO,
+      });
+    }
+    return (seconds: number) => {
+      const y = SNAKE_RADIUS + up * seconds - PIECE_FALL * seconds ** 2 / 2;
+      piece.position.set(
+        x + vx * seconds,
+        Math.max(SNAKE_RADIUS * size, y),
+        z + vz * seconds,
+      );
+      piece.quaternion.setFromAxisAngle(spin, turns * seconds);
+    };
+  });
+  play(pieces, faded, SPLAT_SECONDS, (t) => {
+    for (const fly of flights) fly(t * SPLAT_SECONDS);
+    faded.opacity = Math.min(1, 3 * (1 - t));
+  });
 }

@@ -267,6 +267,7 @@ function playOneShots(
     const place = heardFrom(e);
     if (e.kind === "boom") synth?.explosion(place);
     else if (e.kind === "stomp") synth?.stomp(place);
+    else if (e.kind === "splat") synth?.splat(place);
     else if (e.kind === "break") synth?.bones(place);
     else if (e.kind === "roar") synth?.roar(place);
     else if (e.kind === "bullet") synth?.bullet(place);
@@ -415,6 +416,10 @@ function playVoices(
     if (r.boost > 0) {
       play(`boost${r.id}`, () => synth.boost(), place, BOOST_VOLUME);
     }
+  }
+  for (const snake of game.world.snakes) {
+    if (snake.fuse === 0) continue;
+    play(`tail${snake.id}`, () => synth.fuse(), heardFrom(snake), FUSE_VOLUME);
   }
   for (const { id, car } of game.racers) {
     const skid = skidOf(car);

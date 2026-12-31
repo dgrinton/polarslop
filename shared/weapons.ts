@@ -123,7 +123,8 @@ export const FLAME_THRUST = 5;
 const FLAME_WIDENING = 0.3;
 
 export const SLICK_RADIUS = 2.5;
-const SLICK_TICKS = 20 * 60;
+/** Long enough to often still be there in the next round. */
+const SLICK_TICKS = 60 * 60;
 /** Cars can't slip on their own oil for this long, so they can get clear. */
 export const SLICK_FRESH_TICKS = 60;
 /** How long it lasts once a flamethrower has set it alight. */
@@ -137,7 +138,7 @@ const OILED_TICKS = 120;
 
 export const MINE_RADIUS = 0.6;
 const MINE_TRIGGER_DISTANCE = 2;
-/** Blasts set off mines, and take down Faves, from this far away. */
+/** Blasts set off mines, and take down Faves and snakes, from this far away. */
 export const MINE_BLAST_DISTANCE = 5;
 /** Bullets hit mines that they pass this close to, from the middle. */
 const MINE_WIDTH = 1;
@@ -286,7 +287,7 @@ function reach(
 
 /**
  * Where a straight shot from a car ends up, and what it hits, if anything. Shots
- * from the road hit live mines too, and any hit a Fave.
+ * from the road hit live mines too, and any hit a Fave or a snake.
  */
 export function castRay(
   world: World,
@@ -333,9 +334,12 @@ export function castRay(
   };
 }
 
+/** How finely it looks for a snake to point at, along its body, in metres. */
+const AIM_STEP = 2.8;
+
 /**
  * Which way a machinegun points: at the car nearest to straight ahead, out of
- * those it could hit, or else at a mine or a Fave.
+ * those it could hit, or else at a mine, a Fave or a snake.
  */
 export function aimGun(
   world: World,
@@ -361,7 +365,7 @@ export function aimGun(
   }
   if (least < AUTO_AIM) return best;
   for (const m of world.mines) consider(m, (h) => h.mine === m);
-  for (const p of fragileAt(world, from.y + MUZZLE_HEIGHT)) {
+  for (const p of fragileAt(world, from.y + MUZZLE_HEIGHT, AIM_STEP)) {
     consider(p, (h) => h.fragile === p.of);
   }
   return best;
@@ -859,7 +863,7 @@ export function touchesCar(
   );
 }
 
-/** Throw and damage every car near a point, and take down any Fave. */
+/** Throw and damage every car near a point, and take down any Fave or snake. */
 export function explode(
   world: World,
   { id, x, y, z }: { id: number; x: number; y: number; z: number },

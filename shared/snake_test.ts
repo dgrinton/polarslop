@@ -1,17 +1,21 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Game, type Player } from "../server/game.ts";
+import { lightFuse } from "./bomb.ts";
 import { CAR_WIDTH } from "./body.ts";
-import { IDLE, type Input, TOP_SPEED } from "./sim.ts";
+import { IDLE, type Input, spawnCar, TOP_SPEED } from "./sim.ts";
+import { bodyAt, SNAKE_LENGTH, SNAKE_RADIUS, SNAKE_SPEED } from "./snake.ts";
 import {
-  bodyAt,
-  SNAKE_LENGTH,
-  SNAKE_RADIUS,
-  SNAKE_SPEED,
-  SNAKE_TICKS,
-} from "./snake.ts";
-import { isOverRoad, progressAt, TURN_RADIUS } from "./track.ts";
-import { giveWeapon } from "./weapons.ts";
+  isOverRoad,
+  LAP_LENGTH,
+  MAX_PLAYERS,
+  progressAt,
+  TURN_RADIUS,
+} from "./track.ts";
+import { explode, giveWeapon, type Weapon } from "./weapons.ts";
 import { MAX_HEALTH, RULE_LIMITS, stepWorld, type World } from "./world.ts";
+
+/** Plenty of time to pass a car. */
+const PASSING_TICKS = 12 * 60;
 
 const fire: Input = { ...IDLE, fire: true };
 const gas: Input = { ...IDLE, throttle: 1 };
@@ -53,7 +57,7 @@ Deno.test("the snake hurts a car once, shoves it aside and passes it", () => {
       p.car.vz = target.car.vz = speed;
       const snake = release(game, p);
       let bites = 0, moved = 0;
-      while (snake.age < SNAKE_TICKS - 1) {
+      while (snake.age < PASSING_TICKS) {
         if (speed > 0) press(game, target, gas);
         game.tick();
         const { effects } = game.snapshots()[0][1];
@@ -63,7 +67,7 @@ Deno.test("the snake hurts a car once, shoves it aside and passes it", () => {
         if (snake.progress - SNAKE_LENGTH > progressAt(x, z) + 5) break;
       }
       const what = `at ${speed} m/s, size ${size}`;
-      assert(snake.age < SNAKE_TICKS - 1, `never passed it ${what}`);
+      assert(snake.age < PASSING_TICKS, `never passed it ${what}`);
       assertEquals(bites, 1, what);
       assert(target.health < MAX_HEALTH, what);
       assert(moved > 1, `${moved} m ${what}`);
@@ -93,11 +97,11 @@ Deno.test("the snake goes after whoever fired it, if they overtake it", () => {
   assert(p.health < MAX_HEALTH);
 });
 
-Deno.test("the snake stays on the road all the way, and then it's gone", () => {
+Deno.test("the snake stays on the road, lap after lap", () => {
   const { game, p } = lineUp();
   const snake = release(game, p);
-  let fastest = 0, furthest = 0;
-  while (game.world.snakes.length > 0) {
+  let fastest = 0;
+  while (snake.travelled < 2.5 * LAP_LENGTH) {
     if (snake.travelled > SNAKE_LENGTH) {
       for (let s = 0; s <= SNAKE_LENGTH; s++) {
         const { x, z } = bodyAt(snake, s);
@@ -105,12 +109,37 @@ Deno.test("the snake stays on the road all the way, and then it's gone", () => {
       }
       fastest = Math.max(fastest, snake.speed);
     }
-    furthest = snake.travelled;
     game.tick();
-    assert(snake.age <= SNAKE_TICKS);
+    assert(snake.age < 60 * 120);
   }
   assert(fastest >= SNAKE_SPEED - 1e-6);
-  assert(furthest > 400, `${furthest} m`);
+  assertEquals(game.world.snakes, [snake]);
+});
+
+Deno.test("the snake hurts a car again when it's back round", () => {
+  const { game, p, others: [target] } = lineUp(30);
+  const snake = release(game, p);
+  let bites = 0;
+  while (snake.travelled < 1.5 * LAP_LENGTH) {
+    game.tick();
+    bites += game.snapshots()[0][1].effects.filter((e) =>
+      e.kind === "bite" && e.id % MAX_PLAYERS === target.id
+    ).length;
+  }
+  assertEquals(bites, 2);
+});
+
+Deno.test("the snake is gone by the next round", () => {
+  const game = new Game({ pickups: false, debug: true });
+  const [p] = [game.join()!, game.join()!];
+  game.tick();
+  while (game.world.locked > 0) game.tick();
+  giveWeapon(p, "snake");
+  p.reload = 0;
+  release(game, p);
+  game.receive(p, { type: "reset" });
+  game.tick();
+  assertEquals(game.world.snakes, []);
 });
 
 Deno.test("the snake survives being sent as JSON", () => {
@@ -127,4 +156,81 @@ Deno.test("the snake survives being sent as JSON", () => {
     copy.racers.map((r) => r.car),
     game.world.racers.map((r) => r.car),
   );
+});
+
+Deno.test("one hit from any weapon kills the snake", () => {
+  /** Whether it's killed, lying this far ahead of a car that fires this. */
+  const kills = (weapon: Weapon, ahead: number, aside = 0) => {
+    const { game, p, others: [target] } = lineUp(30);
+    const snake = release(game, p);
+    for (let i = 0; i < 60; i++) game.tick();
+    // Hold it still, with the middle of its body in front of the gun.
+    const { x, z } = bodyAt(snake, SNAKE_LENGTH / 2);
+    snake.speed = 0;
+    Object.assign(target.car, spawnCar(), { x: TURN_RADIUS, y: 0, z: 0 });
+    Object.assign(p.car, spawnCar(), {
+      ...{ x: x + aside, y: 0, z: z - ahead, heading: 0 },
+    });
+    giveWeapon(p, weapon);
+    p.reload = 0;
+    p.input = { ...fire };
+    for (let i = 0; i < 200; i++) {
+      snake.speed = 0;
+      const splats = stepWorld(game.world).filter((e) => e.kind === "splat");
+      if (splats.length === 0) continue;
+      assertEquals([splats.length, game.world.snakes.length], [1, 0]);
+      return true;
+    }
+    return false;
+  };
+  assert(kills("machinegun", 20));
+  assert(kills("shotgun", 9));
+  assert(kills("laser", 40));
+  assert(kills("flamethrower", -8));
+  assert(!kills("machinegun", 20, 9));
+});
+
+Deno.test("explosions kill the snake, but only from close by", () => {
+  for (const [away, left] of [[2, 0], [30, 1]]) {
+    const { game, p } = lineUp();
+    const snake = release(game, p);
+    for (let i = 0; i < 60; i++) game.tick();
+    const { x, z } = bodyAt(snake, SNAKE_LENGTH / 2);
+    explode(game.world, { id: -1, x: x + away, y: 0, z });
+    stepWorld(game.world);
+    assertEquals(game.world.snakes.length, left, `${away} m`);
+  }
+});
+
+Deno.test("the snake steals the bomb off a car, and blows up itself", () => {
+  const { game, p, others: [target] } = lineUp(30);
+  const snake = release(game, p);
+  lightFuse(target);
+  for (let i = 0; i < 120 && snake.fuse === 0; i++) game.tick();
+  assert(snake.fuse > 0);
+  assertEquals(target.fuse, 0);
+  // Nobody is near by the time that it goes off.
+  Object.assign(target.car, { x: TURN_RADIUS, y: 0, z: 0 });
+  const left = snake.fuse;
+  const kinds: string[] = [];
+  let ticks = 0;
+  while (game.world.snakes.length > 0) {
+    kinds.push(...stepWorld(game.world).map((e) => e.kind));
+    assert(++ticks <= left, "never went off");
+  }
+  assertEquals(ticks, left);
+  assertEquals(kinds.filter((k) => k === "boom" || k === "splat"), [
+    "splat",
+    "boom",
+  ]);
+});
+
+Deno.test("shooting a snake that is a bomb sets it off", () => {
+  const { game, p } = lineUp();
+  const snake = release(game, p);
+  for (let i = 0; i < 60; i++) game.tick();
+  Object.assign(snake, { fuse: 300, isHit: true });
+  const kinds = stepWorld(game.world).map((e) => e.kind);
+  assert(kinds.includes("boom") && kinds.includes("splat"));
+  assertEquals(game.world.snakes, []);
 });

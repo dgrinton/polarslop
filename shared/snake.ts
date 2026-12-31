@@ -8,6 +8,7 @@
  * the middle of the road. So it never leaves the road, and takes any bend.
  */
 import { CAR_WIDTH } from "./body.ts";
+import { blastFaves, LEG_REACH } from "./fave.ts";
 import {
   bumpersOf,
   type Car,
@@ -25,7 +26,15 @@ import {
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
 } from "./track.ts";
-import { hurt, knockbackOf, nextShotId, widthOf } from "./weapons.ts";
+import {
+  explode,
+  hurt,
+  knockbackOf,
+  MINE_BLAST_DISTANCE,
+  nextShotId,
+  setOffMines,
+  widthOf,
+} from "./weapons.ts";
 import { type Effect, isAlive, type Racer, type World } from "./world.ts";
 
 /** Two thirds as wide as a normal car, whatever the size of the cars. */
@@ -34,9 +43,11 @@ export const SNAKE_RADIUS = 2 / 3 * CAR_WIDTH / 2;
 export const SNAKE_LENGTH = 14;
 /** The last part of it, which gets thinner and thinner. */
 const TAIL = 7;
-/** It's around for this long, and shrinks away in the last part of that. */
-export const SNAKE_TICKS = 12 * 60;
-const SHRINK_TICKS = 40;
+/**
+ * It goes round and round until the round is over. With more than this many
+ * about, which takes a long practice, the oldest one goes.
+ */
+export const MAX_SNAKES = 8;
 
 /** It's faster than any car, so that it gets past those it hits. */
 export const SNAKE_SPEED = 1.25 * TOP_SPEED;
@@ -95,6 +106,12 @@ export interface Snake {
   travelled: number;
   /** It goes through whoever fired it, until it has got away from them. */
   isClear: boolean;
+  /** For the effect when it's killed, which any hit does. */
+  splatId: number;
+  isHit: boolean;
+  /** It takes the bomb off any car it touches: ticks until that goes off. */
+  fuse: number;
+  boomId: number;
   /** Cars it has hurt, that aren't ahead of it again yet. */
   bitten: number[];
 }
@@ -146,15 +163,16 @@ export function launchSnake(world: World, racer: Racer, effects: Effect[]) {
     age: 0,
     travelled: 0,
     isClear: false,
+    splatId: nextShotId(racer),
+    isHit: false,
+    fuse: 0,
+    boomId: nextShotId(racer),
     bitten: [],
   };
   world.snakes.push(snake);
+  if (world.snakes.length > MAX_SNAKES) world.snakes.shift();
   effects.push({ kind: "hiss", id: snake.id, x, y, z });
 }
-
-/** How much of its size is left, from 0 to 1. */
-export const snakeSize = ({ age }: Snake) =>
-  Math.max(0, Math.min(1, (SNAKE_TICKS - age) / SHRINK_TICKS));
 
 /** How thick it is this far behind its head, from the middle to the outside. */
 export const thicknessAt = (behind: number) =>
@@ -225,16 +243,18 @@ function move(world: World, snake: Snake) {
   snake.z = z + out.z * snake.aside;
 }
 
+/** How much of it has left the roof, from the head, in metres. */
+export const looseLength = ({ travelled }: Snake) =>
+  Math.min(SNAKE_LENGTH, travelled);
+
 /** Where a car is deepest inside its body, if it is. */
 function findTouch(snake: Snake, car: Car) {
   let deepest = 0;
   let touch: ReturnType<typeof bodyAt> & { behind: number } | null = null;
-  const size = snakeSize(snake);
-  // Only what has left the roof.
-  const length = Math.min(SNAKE_LENGTH, snake.travelled);
+  const length = looseLength(snake);
   for (let behind = 0; behind <= length; behind += STEP) {
     const at = bodyAt(snake, behind);
-    const reach = thicknessAt(behind) * size + widthOf(car);
+    const reach = thicknessAt(behind) + widthOf(car);
     for (const o of bumpersOf(car)) {
       const overlap = reach - Math.hypot(
         car.x + Math.sin(car.heading) * o - at.x,
@@ -258,6 +278,10 @@ function shove(world: World, snake: Snake, racer: Racer, effects: Effect[]) {
   if (gap > reach || gap < -SNAKE_LENGTH - reach) return;
   const touch = findTouch(snake, car);
   if (!touch) return;
+  if (racer.fuse > 0 && snake.fuse === 0) {
+    snake.fuse = racer.fuse;
+    racer.fuse = 0;
+  }
   const { outX, outZ, behind, overlap } = touch;
   // Never forwards, or it would push them along in front of it.
   const side = (car.x - touch.x) * outX + (car.z - touch.z) * outZ < 0 ? -1 : 1;
@@ -288,15 +312,39 @@ function hasLeft(world: World, snake: Snake) {
   return gap > CLEAR_AHEAD || gap < -SNAKE_LENGTH - 2 * car.size;
 }
 
+/** Metres between the pieces it falls into. */
+const PIECE = 1.4;
+
+function splat(snake: Snake): Effect {
+  const body = [];
+  for (let behind = 0; behind <= looseLength(snake); behind += PIECE) {
+    const { x, z } = bodyAt(snake, behind);
+    body.push({ x, z });
+  }
+  return { kind: "splat", id: snake.splatId, ...body[0], y: 0, body };
+}
+
 export function stepSnakes(world: World, effects: Effect[]) {
+  const dying = world.snakes.filter((s) => s.isHit || s.fuse === 1);
+  world.snakes = world.snakes.filter((s) => !dying.includes(s));
+  for (const snake of dying) {
+    effects.push(splat(snake));
+    if (snake.fuse === 0) continue;
+    const { x, z } = bodyAt(snake, 0);
+    effects.push(explode(world, { id: snake.boomId, x, y: 0, z }));
+    setOffMines(world, { x, y: 0, z }, MINE_BLAST_DISTANCE, effects);
+  }
   for (const snake of world.snakes) {
     snake.age++;
+    if (snake.fuse > 0) snake.fuse--;
     move(world, snake);
     snake.isClear ||= hasLeft(world, snake);
+    // It goes right through a Fave.
+    const head = { ...bodyAt(snake, 0), y: 0 };
+    if (snake.travelled > 1) blastFaves(world, head, SNAKE_RADIUS + LEG_REACH);
     for (const r of world.racers) {
       if (r.id === snake.owner && !snake.isClear) continue;
       shove(world, snake, r, effects);
     }
   }
-  world.snakes = world.snakes.filter((s) => s.age < SNAKE_TICKS);
 }

@@ -278,6 +278,7 @@ Deno.test("any weapon or explosion takes down a Fave that stands there", () => {
     shooter.input = { ...fire };
     for (let i = 0; i < 200; i++) {
       const effects = stepWorld(game.world);
+      if (weapon === "snake") shooter.input = { ...IDLE };
       if (effects.some((e) => e.kind === "break")) {
         assertEquals(game.world.faves.includes(fave), false);
         return true;
@@ -292,6 +293,7 @@ Deno.test("any weapon or explosion takes down a Fave that stands there", () => {
       ["shotgun", 6],
       ["laser", 60],
       ["mortar", 34],
+      ["snake", 40],
     ] as const
   ) assert(breaks(weapon, ahead), weapon);
   assert(!breaks("machinegun", 40, 8));

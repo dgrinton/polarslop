@@ -105,8 +105,10 @@ The version is at the bottom left: the number of commits, and the last one.
   that you only just touch are pushed aside. Nothing shows you where you'll end
   up, so learn to judge the distance.
 - The giant snake shoots off your roof and down the track, after whoever is next.
-  It hurts the cars it runs into, shoves them aside and slithers on past. Don't
-  overtake it, or it comes after you too.
+  It hurts the cars it runs into, shoves them aside and slithers on past. It keeps
+  lapping until the round is over, so it comes for you too in the end. One hit
+  from any weapon kills it. If you're a bomb, it steals that when it touches you,
+  and blows up instead of you.
 - One box is a trap: it turns you into a bomb, all black with a burning fuse.
   After 10 seconds you blow up, along with anyone close by. Touch another car
   before then, and it's their problem instead, with whatever is left of the fuse.

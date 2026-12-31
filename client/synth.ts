@@ -322,6 +322,13 @@ export class Synth {
     }
   }
 
+  /** A snake being killed: a last hiss, and a wet slap. */
+  splat(place: Place) {
+    this.#hiss(place, 1.5, 0.35, "highpass", [3000, 6000], { q: 0.7 });
+    this.#hiss(place, 2, 0.25, "lowpass", [900, 150], { q: 2 });
+    this.#tone(place, 1, 0.2, "sine", [220 * vary(0.1), 50]);
+  }
+
   /** Fave going to pieces: a crack, and then bones all over the road. */
   bones(place: Place) {
     this.#hiss(place, 2, 0.12, "bandpass", [2400, 700], { q: 1.5 });

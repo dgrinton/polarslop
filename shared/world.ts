@@ -173,6 +173,8 @@ export type Effect =
     | { kind: "stomp" }
     /** And going to pieces. */
     | { kind: "break" }
+    /** A snake being killed, and where all of it was. */
+    | { kind: "splat"; body: { x: number; z: number }[] }
     /** The snake leaving, and its head running into a car. */
     | { kind: "hiss" }
     | { kind: "bite" }
