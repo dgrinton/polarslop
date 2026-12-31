@@ -177,7 +177,7 @@ export function updateHud(
   padHelpEl.hidden = readPads().length === 0;
   sandboxHelpEl.hidden = round?.phase !== "waiting";
   flashEl.style.opacity = String(
-    Math.min(1, (me?.blind ?? 0) / BLIND_FADE_TICKS),
+    Math.min(1, (game?.blind ?? 0) / BLIND_FADE_TICKS),
   );
   const away = game && me && isAlive(me)
     ? offScreen(game.pose(me.id, alpha))

@@ -104,6 +104,14 @@ export class Prediction {
     return this.racers.find((r) => r.id === this.id);
   }
 
+  /**
+   * Ticks left of being blinded by a flashbang. Those who are only watching see
+   * what the cars do.
+   */
+  get blind() {
+    return this.me?.blind ?? Math.max(0, ...this.racers.map((r) => r.blind));
+  }
+
   /** Advance one tick. Returns what to send, or null if we have to wait. */
   tick(input: Input) {
     if (!this.me || this.pending.length >= MAX_PENDING) return null;

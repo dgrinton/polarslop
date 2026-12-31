@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { Demo } from "../client/demo.ts";
 import { LAP_LENGTH } from "../shared/track.ts";
+import { BLIND_TICKS } from "../shared/weapons.ts";
 import { Game } from "./game.ts";
 
 /** The same every time, unlike Math.random. */
@@ -42,4 +43,15 @@ Deno.test("one bot can lap the track alone, for watching", () => {
   }
   assertEquals(demo.view.racers.length, 1);
   assert(demo.view.racers[0].distance > LAP_LENGTH);
+});
+
+Deno.test("flashbangs also blind those who watch the bots", () => {
+  const demo = new Demo();
+  assertEquals(demo.view.blind, 0);
+  let blind = 0;
+  for (let i = 0; i < 60 * 60 * 10 && blind === 0; i++) {
+    demo.tick();
+    blind = demo.view.blind;
+  }
+  assert(blind > BLIND_TICKS - 5, `${blind}`);
 });

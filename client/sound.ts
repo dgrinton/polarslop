@@ -194,7 +194,7 @@ export function playSplash(at: Point) {
 }
 
 function playOneShots(
-  { world, me }: Prediction,
+  { world, blind: nowBlind }: Prediction,
   effects: Effect[],
   synth: Synth | null,
 ) {
@@ -222,7 +222,6 @@ function playOneShots(
   }
 
   // It counts down, unless there's a new flash.
-  const nowBlind = me?.blind ?? 0;
   if (nowBlind > blind + 30) synth?.flashbang();
   blind = nowBlind;
 
