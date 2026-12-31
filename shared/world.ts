@@ -11,6 +11,7 @@ import {
   type Input,
   isOut,
   stepCar,
+  thrust,
 } from "./sim.ts";
 import { stepMissiles, stepTargeting } from "./missiles.ts";
 import { isDrivable, LAP_LENGTH, progressAt, type Standing } from "./track.ts";
@@ -37,7 +38,8 @@ export const COUNTDOWN_TICKS = 3 * COUNT_TICKS;
  */
 export const BOOST_WINDOW_TICKS = 10;
 export const BOOST_TICKS = 60;
-const BOOST_POWER = 0.3;
+/** How hard its flames push the car, in m/s². The engine manages about 15. */
+export const BOOST_THRUST = 18;
 /** The camera shows cars up to this many metres from the leader. */
 export const MAX_IN_VIEW = 35;
 /** Off screen, they have until this far away to recover before they're out. */
@@ -243,9 +245,11 @@ export function stepWorld(world: World): Effect[] {
     if (r.blind > 0) r.blind--;
     // Wrecks still slide and get blown about, but nobody is driving.
     const input = world.locked > 0 || !isAlive(r) ? IDLE : r.input;
-    const power = 1 + CATCH_UP_BOOST * Math.min(1, behind[i] / MAX_BEHIND) +
-      (r.boost > 0 ? BOOST_POWER : 0);
-    if (r.boost > 0) r.boost--;
+    const power = 1 + CATCH_UP_BOOST * Math.min(1, behind[i] / MAX_BEHIND);
+    if (r.boost > 0) {
+      r.boost--;
+      if (isAlive(r)) thrust(r.car, BOOST_THRUST);
+    }
     const damage = 1 - r.health / MAX_HEALTH;
     stepCar(r.car, input, r.oiled > 0, power, world.walls, damage);
     if (r.reload > 0) r.reload--;

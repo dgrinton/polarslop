@@ -111,7 +111,7 @@ const AIM_SPEED = 2;
 const AIM_SHAKE = 0.05;
 
 /** How often it times its start well enough for a boost. */
-const GOOD_START_CHANCE = 0.8;
+export const GOOD_START_CHANCE = 0.8;
 
 const DRIFT: Input = {
   ...IDLE,

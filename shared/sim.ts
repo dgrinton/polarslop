@@ -5,6 +5,7 @@
  * Axes: y is up. Heading 0 faces +z and increases to the left.
  */
 import {
+  axesOf,
   AXLE,
   type Body,
   CENTRE_HEIGHT,
@@ -616,6 +617,19 @@ function bounceOff(car: Car, near: { x: number; z: number }) {
     car.vx -= nx * into * (1 + WALL_BOUNCE);
     car.vz -= nz * into * (1 + WALL_BOUNCE);
   }
+}
+
+/**
+ * Push a car the way it's pointing for a tick, like a rocket. That has nothing to
+ * do with its tyres, so it works just as well on oil, sideways or in the air.
+ */
+export function thrust(car: Car, acceleration: number) {
+  const [, , front] = axesOf(car);
+  [car.vx, car.vy, car.vz] = plus(
+    [car.vx, car.vy, car.vz],
+    front,
+    acceleration * DT,
+  );
 }
 
 /** Throw a car up and away from a blast. Returns the strength felt, 0 to 1. */
