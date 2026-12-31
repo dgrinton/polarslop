@@ -396,7 +396,11 @@ export class Bot {
     if (weapon) return null;
     let best = null, nearest = PICKUP_SIGHT;
     for (const p of pickups) {
-      if (Math.abs(p.x) > TURN_RADIUS + TRACK_HALF_WIDTH) continue;
+      // Not down the side lanes, nor into the corners of the yards.
+      if (
+        Math.abs(p.x) > TURN_RADIUS + TRACK_HALF_WIDTH ||
+        Math.abs(p.z) > STRAIGHT_HALF
+      ) continue;
       const gap = progressAt(p.x, p.z) - progress;
       if ((gap + LAP_LENGTH) % LAP_LENGTH > PICKUP_SIGHT || gap === 0) continue;
       const distance = Math.hypot(p.x - car.x, p.z - car.z);

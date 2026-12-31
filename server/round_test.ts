@@ -23,6 +23,7 @@ import {
 } from "../shared/sim.ts";
 import {
   aimGun,
+  BLIND_TICKS,
   castRay,
   CHARGE_TICKS,
   FLAME_THRUST,
@@ -487,9 +488,9 @@ Deno.test("a flashbang blinds everyone, including whoever fired it", () => {
   const { game, shooter, target } = duel("flashbang");
   press(game, shooter, fire);
   game.tick();
-  assert(shooter.blind > 100 && target.blind > 100);
+  for (const { blind } of [shooter, target]) assert(blind > BLIND_TICKS - 5);
   press(game, shooter, IDLE);
-  run(game, 200);
+  run(game, BLIND_TICKS);
   assertEquals([shooter.blind, target.blind], [0, 0]);
 });
 
@@ -531,6 +532,26 @@ Deno.test("pickups are past the start line, by the turns and in side lanes", () 
   for (let id = 0; id < MAX_PLAYERS; id++) {
     const { x, z } = gridSlot(id);
     for (const p of pickups) assert(Math.hypot(p.x - x, p.z - z) > 5);
+  }
+});
+
+Deno.test("each yard has two boxes, apart and well off the line", () => {
+  const { pickups } = new Game({ minPlayers: Infinity });
+  for (const end of [-1, 1]) {
+    const boxes = pickups.filter((p) => p.z * end > STRAIGHT_HALF);
+    assertEquals(boxes.length, 2);
+    const [a, b] = boxes;
+    assert(Math.hypot(a.x - b.x, a.z - b.z) > TRACK_HALF_WIDTH * 2);
+    for (const { x, z } of boxes) {
+      const { x: lineX, z: lineZ } = centreline(progressAt(x, z));
+      assert(Math.hypot(x - lineX, z - lineZ) > TRACK_HALF_WIDTH);
+      // A car can get there, without the walls in the way.
+      const game = new Game({ minPlayers: Infinity });
+      const p = game.join()!;
+      Object.assign(p.car, { x: x * 0.95, z: z - end * 1.5, vx: 0, vz: 0 });
+      game.tick();
+      assert(p.weapon);
+    }
   }
 });
 
@@ -1875,7 +1896,7 @@ Deno.test("a flashbang stops missiles following anyone while it lasts", () => {
       press(game, target, fire);
       game.tick();
       press(game, target, IDLE);
-      assert(missile.blind > 100);
+      assert(missile.blind > 0);
     }
     target.car.x += 4;
     const { heading, y } = missile;

@@ -38,11 +38,27 @@ const LANE_BOXES = [
   { y: RAMP_HEIGHT + 0.7, z: LANE_HALF_LENGTH + 8 },
   { y: 0, z: LANDING.z2 - 18 },
 ];
+/**
+ * On their own in the outside corners of each yard, well off the line round the
+ * turn: straight on past the first straight, and beside the way out. z is from
+ * the end of the straights.
+ */
+const YARD_BOXES = [
+  { x: -12.5, z: 21.5 },
+  { x: 19.5, z: 14.5 },
+];
 const BOXES: Pickup[] = [
   ...ROWS.flatMap(({ x, z }) => OFFSETS.map((o) => ({ x: x + o, y: 0, z }))),
   // Laid out for the side where traffic goes towards +z.
   ...[1, -1].flatMap((way) =>
     LANE_BOXES.map(({ y, z }) => ({ x: -way * LANE_X, y, z: way * z }))
+  ),
+  ...[1, -1].flatMap((end) =>
+    YARD_BOXES.map(({ x, z }) => ({
+      x: end * x,
+      y: 0,
+      z: end * (STRAIGHT_HALF + z),
+    }))
   ),
 ].map((place, id) => ({ id, ...place }));
 /**
