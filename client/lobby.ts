@@ -50,6 +50,7 @@ const sizeEl = el("size") as HTMLInputElement;
 const mirrorEl = el("mirror") as HTMLInputElement;
 const endWallsEl = el("end-walls") as HTMLInputElement;
 const weaponsEl = el("open-weapons");
+const allWeaponsEl = el("all-weapons");
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
 
@@ -181,6 +182,16 @@ const weaponBoxes = WEAPON_NAMES.map((weapon) => {
   label.append(nameOf(weapon), box);
   el("weapon-list").append(label);
   return box;
+});
+
+/** Allow every weapon, or none if they all are already. */
+allWeaponsEl.addEventListener("click", () => {
+  const on = !weaponBoxes.every((box) => box.checked);
+  weaponBoxes.forEach((box, i) => {
+    if (box.checked === on) return;
+    change({ type: "allow", weapon: WEAPON_NAMES[i], on });
+  });
+  shown = "";
 });
 
 const countButtons = TEAM_COUNTS.map((count) => {
@@ -466,6 +477,7 @@ export function updateLobby(
   weaponBoxes.forEach((box, i) =>
     box.checked = !banned.includes(WEAPON_NAMES[i])
   );
+  allWeaponsEl.textContent = banned.length === 0 ? "Select none" : "Select all";
   countButtons.forEach((button, i) => {
     button.ariaPressed = String(TEAM_COUNTS[i] === teamCount);
   });
