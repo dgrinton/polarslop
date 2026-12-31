@@ -123,8 +123,8 @@ const DROP_OFFSET = 2.5;
  * Everyone sees white for a second, which then fades. Missiles lose track of
  * their target for all of it.
  */
-export const BLIND_TICKS = 180;
-export const BLIND_FADE_TICKS = 120;
+export const BLIND_TICKS = 100;
+export const BLIND_FADE_TICKS = 100;
 
 export const SHOTGUN_RANGE = 7;
 const SHOTGUN_DAMAGE = 36; // less with distance, down to half
