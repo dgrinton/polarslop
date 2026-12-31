@@ -4,7 +4,7 @@
  * other cars. Off the screen it has to guess where it is, as people do. Once
  * it's knocked out, it fires missiles at opponents.
  */
-import { blinkTo } from "../shared/blink.ts";
+import { BLINK_DISTANCE, blinkTo } from "../shared/blink.ts";
 import { LOCK_TICKS } from "../shared/missiles.ts";
 import {
   brakingDistance,
@@ -88,6 +88,12 @@ const NOTICE_CHANCE = 1 / 12;
 const FIRE_ON_TICKS = 10;
 /** With nobody to use it on for this long, get rid of a weapon. */
 const PATIENCE_TICKS = 12 * 60;
+/** This far behind the leader, blink to catch up before they're off the screen. */
+const BLINK_BEHIND = 0.5 * MAX_IN_VIEW;
+/** Otherwise, blink just to get ahead after holding on to it for this long. */
+const BLINK_PATIENCE_TICKS = 3 * 60;
+/** Only if at least this part of it is progress along the track. */
+const BLINK_ALONG = 0.9;
 
 /** Bots can't see while the screen is at least this white, from 0 to 1. */
 const BLINDING = 0.5;
@@ -204,7 +210,9 @@ export class Bot {
     // Flashbangs blind whoever fires them too, which is no way to take a turn.
     const isTurnNear = !!this.#drift ||
       distanceToHairpin(progress) < FLASH_ROOM;
-    const fire = isSeen && this.#trigger(racer, world) &&
+    // Off the screen they can't aim, but blinking may bring them back.
+    const canFire = isSeen || racer.weapon === "blink";
+    const fire = canFire && this.#trigger(racer, world, isSeen) &&
       !(racer.weapon === "flashbang" && isTurnNear);
     const target = (isSeen && this.#wantedPickup(racer, pickups, progress)) ||
       this.#lineAt(progress + 4 + speed * 0.4, speed);
@@ -377,7 +385,7 @@ export class Bot {
   }
 
   /** Fire at opponents, after a moment to notice them, but not at friends. */
-  #trigger(racer: Racer, world: World) {
+  #trigger(racer: Racer, world: World, isSeen: boolean) {
     if (!racer.weapon) {
       this.#firing = this.#holding = 0;
       return false;
@@ -392,6 +400,8 @@ export class Bot {
     // On its roof, a mortar might get it back on its wheels.
     const shot = racer.weapon === "mortar" && isStranded(racer.car)
       ? "good"
+      : racer.weapon === "blink"
+      ? this.#judgeBlink(racer, world, isSeen)
       : judgeShot(world, racer);
     if (shot === "bad") this.#firing = 0;
     else if (shot === "good" || this.#holding > PATIENCE_TICKS) {
@@ -401,6 +411,26 @@ export class Bot {
     } // Let go of a laser, and it would have to charge all over again.
     else if (this.#firing > 0 && racer.charge === 0) this.#firing--;
     return this.#firing > 0;
+  }
+
+  /** Whether to blink onto someone, or else to gain some ground. */
+  #judgeBlink(racer: Racer, world: World, isSeen: boolean) {
+    // Without seeing itself, it can't tell who it would land on.
+    const shot = isSeen ? judgeShot(world, racer) : null;
+    if (shot) return shot;
+    const isBehind = fromLeader(world, racer) > BLINK_BEHIND;
+    if (!isBehind && this.#holding < BLINK_PATIENCE_TICKS) return null;
+    const { car } = racer;
+    const progress = progressAt(car.x, car.z);
+    const to = blinkTo(world, car);
+    const gained = progressAt(to.x, to.z) - progress;
+    // It still has to slow down for the hairpin after that.
+    const speed = Math.hypot(car.vx, car.vz);
+    const room = distanceToHairpin(progress) - BLINK_DISTANCE - BRAKING_MARGIN;
+    return gained > BLINK_ALONG * BLINK_DISTANCE &&
+        room > brakingDistance(speed, HAIRPIN_SPEED)
+      ? "good"
+      : null;
   }
 
   /**

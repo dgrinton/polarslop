@@ -42,7 +42,7 @@ function pair(weapon: Weapon, ahead: number, teams: [number, number] | null) {
     giveWeapon(bot, weapon);
   };
   hold();
-  return { game, bot, hold };
+  return { game, bot, other, hold };
 }
 
 Deno.test("bots fire at opponents, but not at team mates", () => {
@@ -77,4 +77,31 @@ Deno.test("bots don't waste shots, but get rid of a useless weapon", () => {
   }
   for (let i = 0; i < 60 * 60 && bot.weapon; i++) game.tick();
   assertEquals(bot.weapon, null);
+});
+
+Deno.test("bots blink to catch up, sooner than just to get ahead", () => {
+  /** How long a bot holds on to it, this far behind the other car. */
+  const wait = (behind: number, heading = 0) => {
+    const { game, bot, other } = pair("blink", behind, null);
+    let ticks = 0;
+    while (bot.weapon && ticks < 60 * 8) {
+      Object.assign(bot.car, { x: -TURN_RADIUS, z: 0, heading });
+      Object.assign(other.car, { x: -TURN_RADIUS, z: behind });
+      game.tick();
+      ticks++;
+    }
+    return ticks;
+  };
+  const average = (behind: number) => {
+    const waits = Array.from({ length: 20 }, () => wait(behind));
+    return waits.reduce((a, b) => a + b) / waits.length;
+  };
+  const leading = average(-BLINK_DISTANCE);
+  assert(leading < 60 * 8);
+  // Whether it's about to be off the screen, or is already.
+  for (const behind of [MAX_IN_VIEW - 2, MAX_IN_VIEW + 10]) {
+    assert(average(behind) < leading / 2, `${behind} m behind`);
+  }
+  // Not back the way it came.
+  assertEquals(wait(MAX_IN_VIEW - 2, Math.PI), 60 * 8);
 });
