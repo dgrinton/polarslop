@@ -25,6 +25,8 @@ const JUMP_GAP = 18;
 const LANDING_LENGTH = 50;
 /** The road is at 0. */
 export const SEA_LEVEL = -6;
+/** How far down its edges go. */
+export const ROAD_THICKNESS = 1.5;
 export const WALL_THICKNESS = 0.6;
 
 export interface Rect {
@@ -333,12 +335,44 @@ export function surfaceAt(x: number, z: number) {
   if (!isDrivable(x, z)) return null;
   const y = rampHeight(x, z);
   const { material } = nearestRoad(x, z);
-  if (y === 0) return { y, normal: UP, material };
+  if (y === 0) return { y, normal: UP, material, edge: edgeAt };
   const side = {
     depth: Math.abs(x) - OUTER,
     normal: [-Math.sign(x), 0, 0] as Direction,
   };
-  return { y, normal: x < 0 ? LEFT_RAMP : RIGHT_RAMP, material, side };
+  return {
+    y,
+    normal: x < 0 ? LEFT_RAMP : RIGHT_RAMP,
+    material,
+    side,
+    edge: edgeAt,
+  };
+}
+
+/**
+ * For a place inside the road, below its surface: the nearest way out through
+ * its outer edges, and how far that is. Null if it isn't inside.
+ */
+function edgeAt(x: number, y: number, z: number) {
+  if (y < -ROAD_THICKNESS) return null;
+  let nearest: { depth: number; normal: Direction } | null = null;
+  for (const r of ROAD) {
+    if ((x - r.x1) * (x - r.x2) > 0 || (z - r.z1) * (z - r.z2) > 0) continue;
+    const ways: [depth: number, normal: Direction][] = [
+      [x - Math.min(r.x1, r.x2), [-1, 0, 0]],
+      [Math.max(r.x1, r.x2) - x, [1, 0, 0]],
+      [z - Math.min(r.z1, r.z2), [0, 0, -1]],
+      [Math.max(r.z1, r.z2) - z, [0, 0, 1]],
+    ];
+    for (const [depth, normal] of ways) {
+      if (nearest && depth >= nearest.depth) continue;
+      // Not where another part of the road goes on.
+      const past = depth + 0.01;
+      if (isOverRoad(x + normal[0] * past, z + normal[2] * past)) continue;
+      nearest = { depth, normal };
+    }
+  }
+  return nearest;
 }
 
 /** The nearest point of a box or a wall. */

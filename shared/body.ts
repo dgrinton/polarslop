@@ -42,7 +42,15 @@ export interface Surface {
   normal: Vec;
   material: MaterialName;
   /** If it's raised, the way out through its side, and how far that is. */
-  side?: { depth: number; normal: Vec };
+  side?: Side;
+  /** If it has a solid outer edge, the way out through that, when it's near. */
+  edge?: (x: number, y: number, z: number) => Side | null;
+  /** How far under the top things still get pushed up, instead of out. */
+  lip?: number;
+}
+interface Side {
+  depth: number;
+  normal: Vec;
 }
 /** Null where there is nothing to stand on. */
 export type Ground = (x: number, z: number) => Surface | null;
@@ -93,6 +101,11 @@ const MIN_BOUNCE_SPEED = 2;
 const PUSH_OUT = 0.2;
 /** Anything deeper than this has gone past the edge, and is under the road. */
 const MAX_DEPTH = 0.8;
+/**
+ * How fast things get pushed out of the edge of the road, at most. A car that
+ * tips over it can be far in already, and shouldn't be flung away.
+ */
+const MAX_EDGE_PUSH = 2;
 
 /**
  * In radians per second. Any faster, and a corner that catches the ground
@@ -234,18 +247,26 @@ const fromCentre = ([left, up, front]: Vec[], [x, y, z]: Vec, size: number) =>
 
 /**
  * How far a point is into the ground, and which way is out, if it is. That's
- * through the side of a ramp, if it's nearer than the top.
+ * through the side of a ramp, if it's nearer than the top. Things that are too
+ * far down to get back up bounce off the edge of the road.
  */
 export function touching(ground: Ground, [x, y, z]: Vec) {
   const surface = ground(x, z);
   if (!surface) return null;
-  const { normal, side, material } = surface;
+  const { normal, side, edge, material, lip = MAX_DEPTH } = surface;
   const depth = (surface.y - y) * normal[1];
   if (side && side.depth < depth) {
-    return side.depth < MAX_DEPTH ? { ...side, material, isSide: true } : null;
+    return side.depth < MAX_DEPTH
+      ? { ...side, material, isSide: true, isEdge: false }
+      : null;
   }
-  return depth > 0 && depth < MAX_DEPTH
-    ? { depth, normal, material, isSide: false }
+  if (depth <= 0) return null;
+  if (depth < lip) {
+    return { depth, normal, material, isSide: false, isEdge: false };
+  }
+  const out = edge?.(x, y, z);
+  return out && out.depth < MAX_DEPTH
+    ? { ...out, material, isSide: true, isEdge: true }
     : null;
 }
 
@@ -348,7 +369,9 @@ function step(body: Body, dt: number, ground: Ground | null) {
     const moving = velocityAt(at);
     const into = -dot(moving, normal);
     const bounce = into > MIN_BOUNCE_SPEED ? into * HULL_BOUNCE : 0;
-    const wanted = into + bounce + PUSH_OUT * depth / dt;
+    const pushOut = PUSH_OUT * depth / dt;
+    const wanted = into + bounce +
+      (touch.isEdge ? Math.min(MAX_EDGE_PUSH, pushOut) : pushOut);
     if (wanted <= 0) continue;
     const ease = (way: Vec) => {
       const lever = cross(at, way);

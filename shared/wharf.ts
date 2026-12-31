@@ -283,6 +283,13 @@ export function groundAt(
   }
   return floatingAt(x, z);
 }
+
+/** For cars that have fallen: they can't get back up, but the edges are solid. */
+export function groundBelow(x: number, z: number): Surface | null {
+  const road = surfaceAt(x, z);
+  return road ? { ...road, side: undefined, lip: 0 } : floatingAt(x, z);
+}
+
 const tops = new Map(
   SOLIDS.map((s): [Solid, Surface] => [s, {
     y: s.top,

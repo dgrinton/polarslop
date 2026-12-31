@@ -40,6 +40,7 @@ import {
   RAMP_HEIGHT,
   RAMP_LENGTH,
   ROAD,
+  ROAD_THICKNESS,
   STRAIGHT_HALF,
   surfaceAt,
   TRACK_HALF_WIDTH,
@@ -664,9 +665,62 @@ Deno.test("a car hangs over the edge until its middle is past it", () => {
     const car = spawnCar();
     // Clear of the side lane and landing strip.
     Object.assign(car, { x: edge - over, z: STRAIGHT_HALF * 0.75 });
-    run(car, idle, 300);
+    let rolled = 0;
+    for (let i = 0; i < 300; i++) {
+      stepCar(car, idle);
+      rolled = Math.max(rolled, Math.abs(car.roll));
+    }
     assertEquals(isOut(car), falls, `${over} m over`);
-    if (falls) assert(Math.abs(car.roll) > 0.5, "topples");
+    if (falls) assert(rolled > 0.5, "topples");
+  }
+});
+
+/** Thrown at the far side of the gap between the straights, from this low. */
+function acrossTheGap(y: number, way: number) {
+  const car = spawnCar();
+  const edge = TURN_RADIUS - TRACK_HALF_WIDTH;
+  Object.assign(car, { x: way * (edge - 3), y, z: STRAIGHT_HALF / 2 });
+  Object.assign(car, { heading: way * Math.PI / 2, vx: way * 20 });
+  let furthest = -Infinity;
+  while (!isOut(car)) {
+    stepCar(car, idle);
+    furthest = Math.max(furthest, car.x * way - edge);
+    if (furthest > 3) break;
+  }
+  return { car, furthest };
+}
+
+Deno.test("the edges of the road stop cars that are too low to get up", () => {
+  for (const way of [-1, 1]) {
+    for (const part of [0.75, 0.85, 0.95]) {
+      const { car, furthest } = acrossTheGap(-ROAD_THICKNESS * part, way);
+      assert(furthest < 0, `got ${furthest} m in, from ${part}`);
+      assert(isOut(car) && car.vx * way < 5, `still at ${car.vx}`);
+    }
+  }
+});
+
+Deno.test("a car that just misses the edge of the road still gets up", () => {
+  for (const way of [-1, 1]) {
+    const { car, furthest } = acrossTheGap(0, way);
+    assert(furthest > 3 && car.y > -0.5, `at ${furthest}, ${car.y}`);
+  }
+});
+
+Deno.test("cars can pass under the road", () => {
+  const { furthest } = acrossTheGap(-2 * ROAD_THICKNESS, 1);
+  assert(furthest > 3, `got ${furthest} m in`);
+});
+
+Deno.test("tipping over the edge doesn't fling a car away", () => {
+  const edge = TURN_RADIUS + TRACK_HALF_WIDTH;
+  for (let heading = 0; heading < 6; heading += 0.5) {
+    const car = spawnCar();
+    Object.assign(car, { x: edge + 0.7, z: STRAIGHT_HALF * 0.75, heading });
+    while (!isOut(car)) {
+      stepCar(car, idle);
+      assert(Math.hypot(car.vx, car.vz) < 6, `${car.vx}, ${car.vz}`);
+    }
   }
 });
 

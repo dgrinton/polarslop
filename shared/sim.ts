@@ -37,7 +37,14 @@ import {
   WALL_BOXES,
   WALL_THINGS,
 } from "./track.ts";
-import { floatingAt, groundAt, solidsNear, STEP, wayOff } from "./wharf.ts";
+import {
+  floatingAt,
+  groundAt,
+  groundBelow,
+  solidsNear,
+  STEP,
+  wayOff,
+} from "./wharf.ts";
 
 export { GRAVITY } from "./body.ts";
 
@@ -409,7 +416,7 @@ export function stepCar(
     car.vx += way.x * PUSH_OFF * DT;
     car.vz += way.z * PUSH_OFF * DT;
   }
-  if (fallen) stepBody(car, DT, floatingAt);
+  if (fallen) stepBody(car, DT, groundBelow);
   else {
     drive(car, input, oiled, boost, damage, ground);
     stepBody(car, DT, ground);

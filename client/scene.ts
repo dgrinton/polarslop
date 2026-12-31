@@ -28,6 +28,7 @@ import {
   POST_WIDTH,
   RAMP_LENGTH,
   ROAD,
+  ROAD_THICKNESS,
   SEA_LEVEL,
   STARTS,
   STRAIGHT_HALF,
@@ -155,7 +156,6 @@ function addMerged(meshes: ReturnType<typeof mesh>[]) {
   }
 }
 
-const SLAB_THICKNESS = 1.5;
 /** Width of the paint along open edges. */
 const EDGE_LINE = 0.4;
 
@@ -218,7 +218,7 @@ function buildSupports() {
       polesBetween(z1, z2, POLE_GAP_ALONG).map((z) => ({ x, z }))
     )
   );
-  const height = -SLAB_THICKNESS - SEA_LEVEL;
+  const height = -ROAD_THICKNESS - SEA_LEVEL;
   drawTogether(
     new THREE.BoxGeometry(POST_WIDTH, height, POST_WIDTH),
     new THREE.MeshLambertMaterial({ color: 0x6f8794 }),
@@ -332,10 +332,10 @@ function buildTrack() {
 
   for (const { x1, z1, x2, z2, material } of ROAD) {
     parts.push(box(
-      [Math.abs(x2 - x1), SLAB_THICKNESS, Math.abs(z2 - z1)],
+      [Math.abs(x2 - x1), ROAD_THICKNESS, Math.abs(z2 - z1)],
       ROAD_COLORS[material],
       (x1 + x2) / 2,
-      -SLAB_THICKNESS / 2,
+      -ROAD_THICKNESS / 2,
       (z1 + z2) / 2,
       0.6,
     ));
