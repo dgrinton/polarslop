@@ -1,12 +1,19 @@
 /**
  * The camera everyone shares: behind the group, turning with the track, and
- * just far enough back to fit the cars. It doesn't wait for stragglers, though.
+ * just far enough back to fit the cars. It doesn't wait for stragglers, though,
+ * or follow anyone who flies off the track.
  */
 // @ts-types="@types/three"
 import * as THREE from "three";
 import type { Car } from "../shared/sim.ts";
-import { follow, PITCH, type Point, viewHeading } from "../shared/view.ts";
-import { isAlive, leaderOf } from "../shared/world.ts";
+import {
+  follow,
+  followed,
+  PITCH,
+  type Point,
+  viewHeading,
+} from "../shared/view.ts";
+import { leaderOf } from "../shared/world.ts";
 import { clearUntil } from "./kit.ts";
 import { Glide } from "./framing.ts";
 import type { Place } from "./synth.ts";
@@ -56,15 +63,15 @@ export function resetCamera() {
 }
 
 export function updateCamera(game: Prediction, alpha: number, dt: number) {
-  const cars = game.racers.filter(isAlive);
+  const cars = followed(game.world);
   // With nobody left, hold still.
-  const leader = leaderOf(game.world);
+  const leader = leaderOf({ ...game.world, racers: cars });
   if (!leader) {
     isHeld = !!position;
     return;
   }
 
-  const wanted = viewHeading(game.world);
+  const wanted = viewHeading(cars);
   heading ??= wanted;
   heading += wrapAngle(wanted - heading) * (1 - Math.exp(-TURN_SPEED * dt));
 

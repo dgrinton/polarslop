@@ -2,8 +2,14 @@
  * Where the camera that everyone shares wants to be. client/camera.ts draws from
  * there, and missiles.ts launches from just behind it.
  */
-import { centreline } from "./track.ts";
-import { isAlive, leaderOf, MAX_IN_VIEW, type World } from "./world.ts";
+import { centreline, nearestRoad } from "./track.ts";
+import {
+  isAlive,
+  leaderOf,
+  MAX_IN_VIEW,
+  type Racer,
+  type World,
+} from "./world.ts";
 
 /** How far the camera is tilted down, in radians. */
 export const PITCH = 0.62;
@@ -20,6 +26,11 @@ const BOTTOM_MARGIN = 0.9;
 const TURN_WITH = 0.65;
 /** Look at the track's direction over this distance, to round off corners. */
 const LOOK_SPAN = 24;
+/**
+ * Cars further than this from any road are as good as gone, so they're ignored,
+ * even in the air. Jumping from a side lane takes them up to 6 m away.
+ */
+export const MAX_OFF_TRACK = 10;
 
 export interface Point {
   x: number;
@@ -93,6 +104,12 @@ export function frame(
   };
 }
 
+/** Those still in the round, other than any that are flying off for good. */
+export const followed = <R extends Racer>({ racers }: World<R>) =>
+  racers.filter((r) =>
+    isAlive(r) && nearestRoad(r.car.x, r.car.z).distance <= MAX_OFF_TRACK
+  );
+
 /** The nearest place to a car that's within view of the leader. */
 function keepUp({ x, y, z }: Point, first: Point) {
   // Don't follow them down when they fall.
@@ -123,9 +140,9 @@ export function follow(
   return { at: frame(poses, heading, PITCH, lens, MIN_DISTANCE), poses };
 }
 
-/** The way to face, along the track. Someone must still be in the round. */
-export function viewHeading({ racers }: World) {
-  const distances = racers.filter(isAlive).map((r) => r.distance);
+/** The way to face, along the track, to follow these. There must be some. */
+export function viewHeading(racers: Racer[]) {
+  const distances = racers.map((r) => r.distance);
   const first = Math.max(...distances);
   const last = Math.max(Math.min(...distances), first - MAX_IN_VIEW);
   const middle = last + (first - last) * TURN_WITH;
@@ -139,9 +156,12 @@ const USUAL_ASPECT = 16 / 9;
 
 /** Where the camera is and which way it faces, or null with nobody to follow. */
 export function viewOf(world: World) {
-  const leader = leaderOf(world);
+  const near = followed(world);
+  // Missiles still need somewhere to come from if everyone has flown off.
+  const racers = near.length > 0 ? near : world.racers.filter(isAlive);
+  const leader = leaderOf({ ...world, racers });
   if (!leader) return null;
-  const heading = viewHeading(world);
-  const cars = world.racers.filter(isAlive).map((r) => r.car);
+  const heading = viewHeading(racers);
+  const cars = racers.map((r) => r.car);
   return { ...follow(cars, leader.car, heading, USUAL_ASPECT).at, heading };
 }
