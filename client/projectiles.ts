@@ -9,6 +9,7 @@ import { box, part, tube } from "./car_parts.ts";
 import { flash, halo, plumeGeometry, plumeMaterial } from "./effects.ts";
 import { objectPerItem } from "./objects.ts";
 import { smoke } from "./particles.ts";
+import { camera } from "./scene.ts";
 
 const OLIVE = 0x66753f;
 const ORANGE = 0xff6a1a;
@@ -160,14 +161,27 @@ export function createMissile() {
 export const updateMissiles = objectPerItem<Missile>(
   createMissile,
   (object, { x, y, z, heading }) => {
+    const { userData } = object;
+    const last: THREE.Vector3 = userData.last ??= new THREE.Vector3(x, y, z);
+    // Its nose points the way it's really flying, up and down too.
+    const flown = Math.hypot(x - last.x, z - last.z);
+    if (flown > 0) {
+      const dive = Math.atan2(last.y - y, flown);
+      userData.dive ??= dive;
+      userData.dive += (dive - userData.dive) * Math.min(1, flown / TILT_OVER);
+    }
+    last.set(x, y, z);
     object.position.set(x, y + 0.2, z);
-    // Nose down, until it levels off beside its target.
-    const dive = Math.min(1, Math.max(0, y - LEVEL_HEIGHT)) * 0.29;
-    object.rotation.set(dive, heading, 0, "YXZ");
+    object.rotation.set(userData.dive ?? 0, heading, 0, "YXZ");
     object.children[1].scale.set(0.6, 0.6, 2.2 + Math.random() * 0.8);
-    leaveSmoke(object, 0.8, PALE);
+    // Smoke this close would hide everything else.
+    if (object.position.distanceTo(camera.position) > SMOKE_CLEARANCE) {
+      leaveSmoke(object, 0.8, PALE);
+    } else object.userData.smokedAt = object.position.clone();
   },
 );
 
-/** Missiles fly level once they're down to here. */
-const LEVEL_HEIGHT = 0.7;
+/** Missiles leave no smoke within this many metres of the camera. */
+const SMOKE_CLEARANCE = 12;
+/** Missiles tilt smoothly, over about this many metres. */
+const TILT_OVER = 3;

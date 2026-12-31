@@ -82,7 +82,7 @@ export interface Racer {
   /** When knocked out: the car being aimed at, and for how many ticks. */
   target: number | null;
   lock: number;
-  /** Ticks until their missile launches, once fired. Held at 1 for turns. */
+  /** Ticks until their missile launches, once fired. */
   launching: number;
   /**
    * World.locked when they began accelerating in the countdown. If they hadn't

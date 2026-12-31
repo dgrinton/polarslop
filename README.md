@@ -89,6 +89,7 @@ The version is at the bottom left: the number of commits, and the last one.
 - Don't fall into the sea, or get too far from the leader, or you're out. You can turn
   back, as long as you keep level with them on the other straight.
 - Once you're out, hold your reticle over a car to lock on, then fire a missile.
+  It comes from the camera, as if that were a helicopter.
 
 ## Play with friends
 

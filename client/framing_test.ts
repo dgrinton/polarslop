@@ -1,5 +1,6 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
-import { CLEARANCE, frame, Glide } from "./framing.ts";
+import { CLEARANCE, frame } from "../shared/view.ts";
+import { Glide } from "./framing.ts";
 
 const lens = { across: 1, up: 0.5, down: 0.6 };
 

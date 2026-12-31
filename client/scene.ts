@@ -1,5 +1,6 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
+import { FIELD_OF_VIEW } from "../shared/view.ts";
 import type { MaterialName } from "../shared/materials.ts";
 // @ts-types="@types/three/addons/utils/BufferGeometryUtils.js"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -48,7 +49,7 @@ export const THROUGH_FOG = `
     return 1.0 - smoothstep(float(${FOG_NEAR}), float(${FOG_FAR}), depth);
   }`;
 
-export const camera = new THREE.PerspectiveCamera(65, 1, 0.5, 600);
+export const camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.5, 600);
 /** For things that the ice doesn't reflect. */
 export const NOT_REFLECTED = 1;
 camera.layers.enable(NOT_REFLECTED);

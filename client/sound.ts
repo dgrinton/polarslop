@@ -11,7 +11,7 @@ import { CHARGE_TICKS, isFlaming } from "../shared/weapons.ts";
 import { COUNT_TICKS, type Effect, isAlive } from "../shared/world.ts";
 import { heardFrom, heardInMenus } from "./camera.ts";
 import { Gearbox } from "./engine.ts";
-import type { Point } from "./framing.ts";
+import type { Point } from "../shared/view.ts";
 import type { Prediction } from "./prediction.ts";
 import { Rubs, skidOf } from "./rubbing.ts";
 import { rushOf } from "./speed_lines.ts";
