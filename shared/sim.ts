@@ -336,10 +336,13 @@ export function overlapOf(a: Car, b: Car) {
   return overlap > 0 ? { overlap, nx, nz, onA, onB } : null;
 }
 
-/** Push two overlapping cars apart and bounce them off each other. */
+/**
+ * Push two overlapping cars apart and bounce them off each other. Returns
+ * whether they touched.
+ */
 export function collide(a: Car, b: Car) {
   const found = overlapOf(a, b);
-  if (!found) return;
+  if (!found) return false;
   const { overlap, nx, nz, onA, onB } = found;
 
   a.x -= nx * overlap / 2;
@@ -347,7 +350,7 @@ export function collide(a: Car, b: Car) {
   b.x += nx * overlap / 2;
   b.z += nz * overlap / 2;
   const closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
-  if (closing <= 0) return;
+  if (closing <= 0) return true;
   const impulse = closing * (1 + CAR_BOUNCE) / 2;
   a.vx -= nx * impulse;
   a.vz -= nz * impulse;
@@ -371,6 +374,7 @@ export function collide(a: Car, b: Car) {
   };
   spin(a, onA, 1);
   spin(b, onB, -1);
+  return true;
 }
 
 /**

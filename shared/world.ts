@@ -4,6 +4,7 @@
  * no clocks and no randomness.
  */
 import { BLINK_DISTANCE, BLINKING_TICKS, makeRoom } from "./blink.ts";
+import { passBomb, stepBombs } from "./bomb.ts";
 import { type Fave, stepFaves } from "./fave.ts";
 import { stepQuadcopter } from "./quadcopter.ts";
 import {
@@ -86,6 +87,10 @@ export interface Racer {
   blinks: number;
   /** Ticks left of going through other cars, after blinking. */
   blinking: number;
+  /** Ticks until they blow up, for those who are a bomb. Or else 0. */
+  fuse: number;
+  /** Ticks left of not getting that back, after passing it on. */
+  passed: number;
   /** Metres driven along the lap since the start line of the first lap. */
   distance: number;
   /** When knocked out: the car being aimed at, and for how many ticks. */
@@ -329,12 +334,14 @@ export function stepWorld(world: World): Effect[] {
   for (let i = 0; i < racers.length; i++) {
     for (let j = i + 1; j < racers.length; j++) {
       const [a, b] = [racers[i], racers[j]];
-      if (a.blinking === 0 && b.blinking === 0) collide(a.car, b.car);
-      // Whoever blinked last stays where they are.
+      if (a.blinking === 0 && b.blinking === 0) {
+        if (collide(a.car, b.car)) passBomb(a, b);
+      } // Whoever blinked last stays where they are.
       else if (a.blinking >= b.blinking) makeRoom(a.car, b.car);
       else makeRoom(b.car, a.car);
     }
   }
+  stepBombs(world, effects);
   stepFaves(world, effects);
   stepSnakes(world, effects);
   for (const r of racers) if (isAlive(r)) trackDistance(r);

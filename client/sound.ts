@@ -29,6 +29,7 @@ const WIND_VOLUME = 0.6;
 const CRASH_VOLUME = 0.8;
 const GRIND_VOLUME = 0.7;
 const SKID_VOLUME = 0.45;
+const FUSE_VOLUME = 0.5;
 const HELICOPTER_VOLUME = 0.8;
 /** In metres per second. */
 const SPEED_OF_SOUND = 340;
@@ -320,6 +321,9 @@ function playVoices(
       const effort = isLaunched(r) ? 2 : planFlight(game.world, r) ? 1 : 0;
       const make = () => synth.rotors();
       play(`rotors${r.id}`, make, place, ROTOR_VOLUME, effort);
+    }
+    if (r.fuse > 0) {
+      play(`fuse${r.id}`, () => synth.fuse(), place, FUSE_VOLUME);
     }
     if (r.boost > 0) {
       play(`boost${r.id}`, () => synth.boost(), place, BOOST_VOLUME);

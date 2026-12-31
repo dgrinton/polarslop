@@ -1,7 +1,7 @@
 /**
  * A simple driver for testing: laps the track, picks up a weapon when it has
  * none, and fires when an opponent is in the way of it. It doesn't steer for
- * other cars. Off the screen it has to guess where it is, as people do. Once
+ * other cars, except to pass on a bomb. Off the screen it has to guess where it is, as people do. Once
  * it's knocked out, it fires missiles at opponents.
  */
 import { BLINK_DISTANCE, blinkTo } from "../shared/blink.ts";
@@ -84,6 +84,8 @@ const REVERSE_THROTTLE = 0.36;
 const ROOM_TO_TURN = 3.5;
 /** How far ahead to spot a pickup. */
 const PICKUP_SIGHT = 30;
+/** How far ahead to look for someone to pass a bomb on to, or beside it. */
+const VICTIM_SIGHT = 45;
 /** Chance per tick of noticing that there's someone to fire at. */
 const NOTICE_CHANCE = 1 / 12;
 /** Keep firing for this long after they're gone. */
@@ -175,6 +177,12 @@ const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
 
+type Spot = { x: number; z: number };
+const isRoadBetween = (a: Spot, b: Spot) =>
+  [0.2, 0.4, 0.6, 0.8].every((t) =>
+    isOverRoad(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)
+  );
+
 export class Bot {
   #stuck = 0;
   #reversing = 0;
@@ -224,7 +232,8 @@ export class Bot {
       racer.weapon === "flamethrower";
     const fire = canFire && this.#trigger(racer, world, isSeen) &&
       !(racer.weapon === "flashbang" && isTurnNear);
-    const target = (isSeen && this.#wantedPickup(racer, pickups, progress)) ||
+    const target = (isSeen && (this.#victim(racer, world, progress) ||
+      this.#wantedPickup(racer, pickups, progress))) ||
       this.#lineAt(progress + 4 + speed * 0.4, speed);
     const error = wrap(
       Math.atan2(target.x - car.x, target.z - car.z) - car.heading,
@@ -472,6 +481,23 @@ export class Bot {
       : null;
   }
 
+  /** While it's a bomb: the closest car ahead that it could pass that on to. */
+  #victim(racer: Racer, { racers }: World, progress: number) {
+    if (racer.fuse === 0) return null;
+    let best = null, nearest = VICTIM_SIGHT;
+    for (const r of racers) {
+      if (r === racer || r.id === racer.id || !isAlive(r)) continue;
+      if (r.fuse > 0 || r.passed > 0 || areFriends(r, racer)) continue;
+      const { x, z } = r.car;
+      const gap = progressAt(x, z) - progress;
+      if ((gap + LAP_LENGTH) % LAP_LENGTH > VICTIM_SIGHT) continue;
+      const distance = Math.hypot(x - racer.car.x, z - racer.car.z);
+      if (distance >= nearest || !isRoadBetween(racer.car, r.car)) continue;
+      [best, nearest] = [{ x, z }, distance];
+    }
+    return best;
+  }
+
   /**
    * The closest pickup ahead, if one is needed and the road leads there. Not
    * those in the side lanes: it can't turn off and back on without falling.
@@ -488,10 +514,9 @@ export class Bot {
       const gap = progressAt(p.x, p.z) - progress;
       if ((gap + LAP_LENGTH) % LAP_LENGTH > PICKUP_SIGHT || gap === 0) continue;
       const distance = Math.hypot(p.x - car.x, p.z - car.z);
-      const clear = [0.2, 0.4, 0.6, 0.8].every((t) =>
-        isOverRoad(car.x + (p.x - car.x) * t, car.z + (p.z - car.z) * t)
-      );
-      if (clear && distance < nearest) [best, nearest] = [p, distance];
+      if (distance < nearest && isRoadBetween(car, p)) {
+        [best, nearest] = [p, distance];
+      }
     }
     return best;
   }

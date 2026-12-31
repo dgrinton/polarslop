@@ -901,6 +901,17 @@ export class Synth {
     };
   }
 
+  /** The fuse of a bomb, fizzing. */
+  fuse(): Voice {
+    const fizz = this.#noiseSource(true);
+    const filter = this.#filter("highpass", 4200);
+    const mix = this.#ctx.createGain();
+    mix.gain.value = 0.7;
+    fizz.connect(filter).connect(mix);
+    const crackle = this.#flutter(mix.gain, 3, 9);
+    return this.#voice([fizz, crackle], mix);
+  }
+
   /** Wheels that slide sideways on ice: a crisp hiss, over a low rumble. */
   skid(): Voice {
     const ice = this.#noiseSource(true);

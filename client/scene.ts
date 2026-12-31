@@ -5,6 +5,7 @@ import type { MaterialName } from "../shared/materials.ts";
 // @ts-types="@types/three/addons/utils/BufferGeometryUtils.js"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Weapon } from "../shared/weapons.ts";
+import { alarmOf, BOMB_COLOR, createFuse } from "./fuse.ts";
 import { carColor } from "./colors.ts";
 import type { Pose } from "./prediction.ts";
 import { createCarModel, sootAt, wheelMesh } from "./car_model.ts";
@@ -445,6 +446,9 @@ export function createCarView(id: number) {
   const { root } = model;
   root.rotation.order = "YXZ";
   scene.add(root);
+  const fuse = createFuse();
+  fuse.root.position.y = -PIVOT;
+  root.add(fuse.root);
 
   let weapon: Weapon | null = null;
   let weaponModel: THREE.Group | null = null;
@@ -471,7 +475,9 @@ export function createCarView(id: number) {
       }
       const speed = car.vx * Math.sin(car.heading) +
         car.vz * Math.cos(car.heading);
-      const color = carColor(id);
+      const isBomb = isAlive(racer) && racer.fuse > 0;
+      const color = isBomb ? BOMB_COLOR : carColor(id);
+      fuse.update(isBomb ? racer.fuse : 0);
       const lost = model.update({
         color,
         health: isAlive(racer) ? racer.health : 0,
@@ -479,6 +485,7 @@ export function createCarView(id: number) {
         // Sliding counts too, or they'd stop while the car slides sideways.
         rolled: Math.hypot(car.vx, car.vz) * (speed < 0 ? -dt : dt) / pose.size,
         handbrake: input.handbrake,
+        alarm: isBomb ? alarmOf(racer.fuse) : 0,
       }, dt);
       model.placeWheels();
       for (const panel of lost) {
@@ -488,6 +495,7 @@ export function createCarView(id: number) {
     remove() {
       showWeapon(null);
       scene.remove(root);
+      fuse.dispose();
       model.dispose();
     },
   };

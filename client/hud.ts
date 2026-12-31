@@ -33,6 +33,7 @@ export const WEAPON_LABELS: Record<Weapon, string> = {
   fave: "Fave (fire to send it at the leader)",
   snake: "Giant snake (goes after whoever is ahead)",
   blink: "Blink (teleports you forwards)",
+  bomb: "Bomb (touch another car to pass it on)",
 };
 const GO_SECONDS = 1;
 const STRANDED =
@@ -193,9 +194,13 @@ export function updateHud(
   showPanels(locals);
 }
 
-/** What to do for someone who's out, or on their roof. */
+/** What to do for someone who's out, a bomb, or on their roof. */
 function hintFor(game: Prediction, r: Racer, round: Round) {
   if (!isAlive(r)) return round.phase === "playing" ? aimingHint(game, r) : "";
+  if (r.fuse > 0) {
+    const left = Math.ceil(r.fuse / 60);
+    return `You're a bomb! Touch another car to pass it on: ${left}`;
+  }
   if (!isStranded(r.car) || r.weapon === "quadcopter") return "";
   return r.weapon === "mortar" ? STRANDED_MORTAR : STRANDED;
 }

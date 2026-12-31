@@ -248,6 +248,8 @@ export class Game {
       blind: 0,
       blinks: 0,
       blinking: 0,
+      fuse: 0,
+      passed: 0,
       target: null,
       lock: 0,
       launching: 0,
@@ -657,6 +659,8 @@ export class Game {
       p.oiled =
       p.blind =
       p.blinking =
+      p.fuse =
+      p.passed =
         0;
     p.deadTicks = 0;
     p.distance = progressAt(p.car.x, p.car.z);
@@ -763,6 +767,8 @@ function publicState(p: Player): Racer {
     blind,
     blinks,
     blinking,
+    fuse,
+    passed,
   } = p;
   const { target, lock, launching, cooldown, revving, boost, spawned } = p;
   return {
@@ -788,6 +794,8 @@ function publicState(p: Player): Racer {
     blind,
     blinks,
     blinking,
+    fuse,
+    passed,
     target,
     lock,
     launching,

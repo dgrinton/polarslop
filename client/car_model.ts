@@ -232,6 +232,8 @@ export interface CarState {
   rolled: number;
   /** Locks the rear wheels. The front ones still roll, as they still steer. */
   handbrake: boolean;
+  /** How brightly it glows red, from 0 to 1. */
+  alarm: number;
 }
 
 const WRECK_COLOR = 0x2b2826;
@@ -305,10 +307,11 @@ export function createCarModel(id: number) {
     root,
     /** Returns the panels that just came off. */
     update(
-      { health, color, steer: turn, rolled, handbrake }: CarState,
+      { health, color, steer: turn, rolled, handbrake, alarm }: CarState,
       dt: number,
     ) {
       coat.set(health > 0 ? color : WRECK_COLOR, sootAt(health));
+      coat.paint.emissive.setRGB(alarm, alarm * 0.04, 0);
       steer += (turn - steer) * (1 - Math.exp(-STEER_SPEED * dt));
       const roll = Math.max(
         -MAX_ROLL,

@@ -133,6 +133,7 @@ function lay(wreck: Wreck, index: number) {
     steer: random() - 0.5,
     rolled: 0,
     handbrake: true,
+    alarm: 0,
   }, 1);
   group.add(root);
   return { ...wreck, x, model };

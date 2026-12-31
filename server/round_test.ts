@@ -108,6 +108,9 @@ function until(game: Game, done: () => boolean, limit = 1000) {
   throw new Error("never happened");
 }
 
+/** For boxes that always have the same thing in them, which is a weapon. */
+const noBombs = () => 0;
+
 function press(game: Game, p: Player, input: Input) {
   game.receive(p, { type: "input", seq: p.received + 1, input });
 }
@@ -601,7 +604,7 @@ Deno.test("each yard has two boxes, apart and well off the line", () => {
       const { x: lineX, z: lineZ } = centreline(progressAt(x, z));
       assert(Math.hypot(x - lineX, z - lineZ) > TRACK_HALF_WIDTH);
       // A car can get there, without the walls in the way.
-      const game = new Game({ minPlayers: Infinity });
+      const game = new Game({ minPlayers: Infinity, random: noBombs });
       const p = game.join()!;
       Object.assign(p.car, { x: x * 0.95, z: z - end * 1.5, vx: 0, vz: 0 });
       game.tick();
@@ -611,22 +614,21 @@ Deno.test("each yard has two boxes, apart and well off the line", () => {
 });
 
 Deno.test("only an unarmed car takes a box, which later comes back", () => {
-  const random = () => 0.99;
-  const last = WEAPON_NAMES.at(-1)!;
-  const game = new Game({ minPlayers: Infinity, random });
+  const [first] = WEAPON_NAMES;
+  const game = new Game({ minPlayers: Infinity, random: noBombs });
   const p = game.join()!;
   const all = game.pickups.length;
   assertEquals(p.weapon, null);
-  arm(p, "mortar");
+  arm(p, "laser");
   Object.assign(p.car, { x: game.pickups[0].x, z: game.pickups[0].z });
   game.tick();
-  assertEquals([p.weapon, game.pickups.length], ["mortar", all]);
+  assertEquals([p.weapon, game.pickups.length], ["laser", all]);
 
   p.weapon = null;
   game.tick();
-  assertEquals([p.weapon, game.pickups.length], [last, all - 1]);
+  assertEquals([p.weapon, game.pickups.length], [first, all - 1]);
   run(game, 200);
-  assertEquals([p.weapon, game.pickups.length], [last, all]);
+  assertEquals([p.weapon, game.pickups.length], [first, all]);
 });
 
 Deno.test("a mine arms after a moment, then blows up any car", () => {
@@ -736,7 +738,7 @@ Deno.test("every grid has room for all, away from pickups, and works", () => {
 
 Deno.test("driving through the row gets exactly one weapon, on any line", () => {
   for (let offset = -5; offset <= 5; offset += 0.25) {
-    const game = new Game({ minPlayers: Infinity });
+    const game = new Game({ minPlayers: Infinity, random: noBombs });
     const p = game.join()!;
     const all = game.pickups.length;
     Object.assign(p.car, { x: -TURN_RADIUS + offset, vz: 30 });
@@ -763,7 +765,7 @@ Deno.test("pickups in a side lane are only for cars that turn off", () => {
 Deno.test("side lanes have a box before, during and after the jump", () => {
   for (const way of [1, -1]) {
     for (const speed of [27, 35, 45]) {
-      const game = new Game({ minPlayers: Infinity });
+      const game = new Game({ minPlayers: Infinity, random: noBombs });
       const p = game.join()!;
       const x = -way * (TURN_RADIUS + TRACK_HALF_WIDTH + LANE_WIDTH / 2);
       const heading = way > 0 ? 0 : Math.PI;
@@ -790,7 +792,7 @@ Deno.test("side lanes have a box before, during and after the jump", () => {
 });
 
 Deno.test("a car can take another box as soon as its weapon is spent", () => {
-  const game = new Game({ minPlayers: Infinity });
+  const game = new Game({ minPlayers: Infinity, random: noBombs });
   const p = game.join()!;
   const all = game.pickups.length;
   const [first, second] = game.pickups;
@@ -1733,6 +1735,8 @@ Deno.test("for testing, you can have any weapon, instead of your own", () => {
   shooter.ammo = 1;
   shooter.reload = 9;
   for (const weapon of WEAPON_NAMES) {
+    // Nobody holds that one.
+    if (weapon === "bomb") continue;
     game.receive(shooter, { type: "weapon", weapon });
     const { ammo } = WEAPONS[weapon];
     assertEquals(

@@ -614,8 +614,9 @@ function blink(): Shapes {
   };
 }
 
-/** All but Fave and the snake, which have files of their own. */
-const BUILD: Record<Exclude<Weapon, "fave" | "snake">, () => Shapes> = {
+/** Those with files of their own, or that nobody can hold. */
+type NotHere = "fave" | "snake" | "bomb";
+const BUILD: Record<Exclude<Weapon, NotHere>, () => Shapes> = {
   mortar,
   machinegun,
   flamethrower,
@@ -698,7 +699,9 @@ function build({ solid, glowing, spinning, rotors }: Shapes) {
 const originals = new Map<Weapon, THREE.Group>();
 
 export function createWeaponModel(weapon: Weapon) {
-  if (weapon === "fave" || weapon === "snake") return null;
+  if (weapon === "fave" || weapon === "snake" || weapon === "bomb") {
+    return null;
+  }
   let original = originals.get(weapon);
   if (!original) {
     original = build(BUILD[weapon]());

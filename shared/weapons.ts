@@ -26,6 +26,7 @@ import {
   wallAlong,
 } from "./track.ts";
 import { blink } from "./blink.ts";
+import { lightFuse } from "./bomb.ts";
 import { launchFave } from "./fave.ts";
 import { launchSnake } from "./snake.ts";
 import { isLaunched, launch } from "./quadcopter.ts";
@@ -54,6 +55,8 @@ export const WEAPONS = {
   fave: { ammo: 1, reload: 0 },
   blink: { ammo: 1, reload: 0 },
   snake: { ammo: 1, reload: 0 },
+  // Nobody ever holds this one: it turns their car into a bomb instead.
+  bomb: { ammo: 0, reload: 0 },
 } as const;
 export type Weapon = keyof typeof WEAPONS;
 export const WEAPON_NAMES = Object.keys(WEAPONS) as Weapon[];
@@ -167,6 +170,10 @@ const WAVE_HOP = 10;
 const WAVE_SPIN = 2.5; // radians per second
 
 export function giveWeapon(racer: Racer, weapon: Weapon) {
+  if (weapon === "bomb") {
+    lightFuse(racer);
+    return;
+  }
   racer.weapon = weapon;
   racer.ammo = WEAPONS[weapon].ammo;
   racer.charge = 0;

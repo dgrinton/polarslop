@@ -408,6 +408,7 @@ Deno.test("armed bots pick up and use every weapon", () => {
       const last = before[n];
       if (last.weapon && ammo < last.ammo) used.add(last.weapon);
       before[n] = { weapon: weapon ?? "", ammo };
+      if (bots[n].fuse > 0) used.add("bomb");
     });
   }
   assertEquals([...used].sort(), [...WEAPON_NAMES].sort());

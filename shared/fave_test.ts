@@ -202,6 +202,8 @@ Deno.test("Fave is in the pickups like any other weapon", () => {
     Object.assign(p.car, { x: box.x, y: 0, z: box.z });
     pickups.tick([p]);
     if (p.weapon) found.add(p.weapon);
+    if (p.fuse > 0) found.add("bomb");
+    p.fuse = 0;
   }
   assert(found.has("fave"));
   assertEquals(found.size, WEAPON_NAMES.length);

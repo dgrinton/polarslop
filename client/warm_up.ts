@@ -7,6 +7,7 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { createBlinkSample } from "./blink.ts";
+import { createFuseSample } from "./fuse.ts";
 import { createSamples } from "./effects.ts";
 import { createFaveModel } from "./fave.ts";
 import { TURN_RADIUS } from "../shared/track.ts";
@@ -34,6 +35,7 @@ export function warmUp(render: () => void) {
     createBlinkSample(),
     createFaveModel().root,
     createSnakeModel().root,
+    createFuseSample(),
     ...createSamples(),
   );
   samples.scale.setScalar(TINY);

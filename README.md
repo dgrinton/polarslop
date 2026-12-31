@@ -103,6 +103,9 @@ The version is at the bottom left: the number of commits, and the last one.
 - The giant snake shoots off your roof and down the track, after whoever is next.
   It hurts the cars it runs into, shoves them aside and slithers on past. Don't
   overtake it, or it comes after you too.
+- One box is a trap: it turns you into a bomb, all black with a burning fuse.
+  After 10 seconds you blow up, along with anyone close by. Touch another car
+  before then, and it's their problem instead, with whatever is left of the fuse.
 - The side lanes have more boxes, but end in a jump. Take it at 90 km/h or more,
   or you won't reach the other side.
 - Accelerate just as the countdown reaches GO for a boost, but not too early.
@@ -141,5 +144,5 @@ your name and room.
 
 There are no passwords, so anyone with the address can join. Don't
 share a server started with `deno task dev`: it has `--debug` on, which lets any
-player reset the game, or take any weapon with the number keys (and - and =
-for the last two).
+player reset the game, or take any weapon with the number keys (and -, =
+and [ for the last three).

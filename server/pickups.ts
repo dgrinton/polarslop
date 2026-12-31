@@ -114,10 +114,12 @@ export class Pickups {
         const distance = Math.hypot(p.x - x, p.y - y, p.z - z);
         if (distance < nearest) [found, nearest] = [p, distance];
       }
-      if (!found) continue;
+      // Nobody can be two bombs at once.
+      const weapons = this.#weapons.filter((w) => w !== "bomb" || r.fuse === 0);
+      if (!found || weapons.length === 0) continue;
       this.#returning.set(found.id, RETURN_TICKS);
-      const pick = Math.floor(this.random() * this.#weapons.length);
-      giveWeapon(r, this.#weapons[pick]);
+      const pick = Math.floor(this.random() * weapons.length);
+      giveWeapon(r, weapons[pick]);
     }
   }
 }
