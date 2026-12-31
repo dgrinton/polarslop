@@ -6,6 +6,8 @@
  * Traffic runs up the x < 0 straight, turns left, and comes back down x > 0.
  */
 
+import type { MaterialName } from "./materials.ts";
+
 /** Half the width of the straights. */
 export const TRACK_HALF_WIDTH = 7;
 /** Distance from the middle to each straight; also the ideal line's radius. */
@@ -30,6 +32,10 @@ export interface Rect {
   z1: number;
   x2: number;
   z2: number;
+}
+/** Part of the road, and what it's made of. */
+export interface RoadPart extends Rect {
+  material: MaterialName;
 }
 /** A line from one point to another. */
 export type Segment = Rect;
@@ -90,22 +96,24 @@ export const LANDING: Rect = {
 };
 
 /** Rectangles that make up the road surface. They touch but don't overlap. */
-export const ROAD: readonly Rect[] = [
+export const ROAD: readonly RoadPart[] = [
   ...[-TURN_RADIUS, TURN_RADIUS].map((x) => ({
     x1: x - TRACK_HALF_WIDTH,
     z1: -STRAIGHT_HALF,
     x2: x + TRACK_HALF_WIDTH,
     z2: STRAIGHT_HALF,
+    material: "ice" as const,
   })),
   ...[-1, 1].map((side) => ({
     x1: side * OUTER,
     z1: -LANE_HALF_LENGTH,
     x2: side * (OUTER + LANE_WIDTH),
     z2: LANE_HALF_LENGTH,
+    material: "snow" as const,
   })),
-  LANDING,
-  rotated(LANDING),
-  ...atBothEnds(YARD),
+  { ...LANDING, material: "concrete" },
+  { ...rotated(LANDING), material: "concrete" },
+  ...atBothEnds(YARD).map((part) => ({ ...part, material: "ice" as const })),
 ];
 
 export const WALLS: readonly Segment[] = atBothEnds(YARD_WALLS);
@@ -215,14 +223,16 @@ export const isStanding = (walls: Standing, index: number) =>
 export const randomWalls = (random: () => number): Standing =>
   WALLS.reduce((walls, _, i) => random() < 0.5 ? walls | 1 << i : walls, 0);
 
-/** The nearest point of the road surface. */
+/** The nearest point of the road surface, and what it's made of. */
 export function nearestRoad(x: number, z: number) {
-  let best = { x, z, distance: Infinity };
-  for (const { x1, z1, x2, z2 } of ROAD) {
+  let best = { x, z, distance: Infinity, material: ROAD[0].material };
+  for (const { x1, z1, x2, z2, material } of ROAD) {
     const nx = Math.max(Math.min(x1, x2), Math.min(Math.max(x1, x2), x));
     const nz = Math.max(Math.min(z1, z2), Math.min(Math.max(z1, z2), z));
     const distance = Math.hypot(x - nx, z - nz);
-    if (distance < best.distance) best = { x: nx, z: nz, distance };
+    if (distance < best.distance) {
+      best = { x: nx, z: nz, distance, material };
+    }
   }
   return best;
 }
@@ -243,7 +253,7 @@ export function isDrivable(x: number, z: number) {
 }
 
 type Direction = [x: number, y: number, z: number];
-const LEVEL = { y: 0, normal: [0, 1, 0] as Direction };
+const UP: Direction = [0, 1, 0];
 const RAMP_SLOPE = Math.hypot(RAMP_LENGTH, RAMP_HEIGHT);
 /** Straight out of the ramp on each side of the track. */
 const [LEFT_RAMP, RIGHT_RAMP] = [1, -1].map((way): Direction => [
@@ -269,12 +279,13 @@ function rampHeight(x: number, z: number) {
 export function surfaceAt(x: number, z: number) {
   if (!isDrivable(x, z)) return null;
   const y = rampHeight(x, z);
-  if (y === 0) return LEVEL;
+  const { material } = nearestRoad(x, z);
+  if (y === 0) return { y, normal: UP, material };
   const side = {
     depth: Math.abs(x) - OUTER,
     normal: [-Math.sign(x), 0, 0] as Direction,
   };
-  return { y, normal: x < 0 ? LEFT_RAMP : RIGHT_RAMP, side };
+  return { y, normal: x < 0 ? LEFT_RAMP : RIGHT_RAMP, material, side };
 }
 
 /** The nearest point of a box or a wall. */

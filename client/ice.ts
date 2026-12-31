@@ -18,9 +18,11 @@ const RESOLUTION = 0.5;
 /** Just above the paint, the trails and the oil. */
 const HEIGHT = 0.035;
 
-/** The whole road as one flat shape. */
+/** All of the road that's icy, as one flat shape. */
 function roadShape() {
-  const shapes = ROAD.map(({ x1, z1, x2, z2 }) =>
+  const shapes = ROAD.filter((r) => r.material === "ice").map((
+    { x1, z1, x2, z2 },
+  ) =>
     // Reflectors face along z, so it's drawn upright and then laid down.
     new THREE.Shape([
       new THREE.Vector2(x1, -z1),

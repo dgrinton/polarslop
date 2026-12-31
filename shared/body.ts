@@ -8,6 +8,8 @@
  * the level axes to the left of and along the heading. A car weighs 1.
  */
 
+import { type Material, type MaterialName, MATERIALS } from "./materials.ts";
+
 export type Vec = [x: number, y: number, z: number];
 
 export interface Orientation {
@@ -33,6 +35,7 @@ export interface Body extends Orientation {
 export interface Surface {
   y: number;
   normal: Vec;
+  material: MaterialName;
   /** If it's raised, the way out through its side, and how far that is. */
   side?: { depth: number; normal: Vec };
 }
@@ -44,13 +47,16 @@ export const GRAVITY = 25;
 export const CENTRE_HEIGHT = 0.6;
 
 /** How hard it is to spin the car about its left, up and forward axes. */
-const INERTIA: Vec = [1.1, 1.2, 0.45];
+export const INERTIA: Vec = [1.1, 1.2, 0.45];
 
-const WHEELS: Vec[] = [[-0.85, 0, -1.1], [0.85, 0, -1.1], [-0.85, 0, 1.1], [
-  0.85,
-  0,
-  1.1,
-]];
+/** How far in front of and behind the centre the axles are. */
+export const AXLE = 1.1;
+const WHEELS: Vec[] = [
+  [-0.85, 0, -AXLE],
+  [0.85, 0, -AXLE],
+  [-0.85, 0, AXLE],
+  [0.85, 0, AXLE],
+];
 /** How far the springs give under the weight of the car. */
 const SAG = 0.1;
 const SPRING = GRAVITY / WHEELS.length / SAG;
@@ -212,38 +218,58 @@ const fromCentre = ([left, up, front]: Vec[], [x, y, z]: Vec) =>
 function touching(ground: Ground, [x, y, z]: Vec) {
   const surface = ground(x, z);
   if (!surface) return null;
-  const { normal, side } = surface;
+  const { normal, side, material } = surface;
   const depth = (surface.y - y) * normal[1];
   if (side && side.depth < depth) {
-    return side.depth < MAX_DEPTH ? { ...side, isSide: true } : null;
+    return side.depth < MAX_DEPTH ? { ...side, material, isSide: true } : null;
   }
   return depth > 0 && depth < MAX_DEPTH
-    ? { depth, normal, isSide: false }
+    ? { depth, normal, material, isSide: false }
     : null;
 }
 
 /**
- * What fraction of the front, rear and all wheels are on the ground, and which
- * way is up from it.
+ * What fraction of the front, rear and all wheels are on the ground, which way is
+ * up from it, and what it's like under each axle.
  */
 export function footing(body: Body, ground: Ground) {
   const axes = axesOf(body);
   const centre: Vec = [body.x, body.y + CENTRE_HEIGHT, body.z];
   let normal: Vec = [0, 0, 0];
-  let front = 0;
-  let rear = 0;
+  const front: Material[] = [];
+  const rear: Material[] = [];
   if (axes[1][1] > WHEELS_UP) {
     for (const wheel of WHEELS) {
       const at = plus(centre, wheelBottom(axes, wheel));
       const touch = touching(ground, at);
       if (!touch || touch.isSide) continue;
-      if (wheel[2] > 0) front += 2 / WHEELS.length;
-      else rear += 2 / WHEELS.length;
+      (wheel[2] > 0 ? front : rear).push(MATERIALS[touch.material]);
       normal = plus(normal, touch.normal);
     }
   }
-  const traction = (front + rear) / 2;
-  return { front, rear, traction, normal: normalized(normal) };
+  return {
+    front: 2 * front.length / WHEELS.length,
+    rear: 2 * rear.length / WHEELS.length,
+    traction: (front.length + rear.length) / WHEELS.length,
+    normal: normalized(normal),
+    frontOn: blend(front),
+    rearOn: blend(rear),
+  };
+}
+
+/** For wheels on different materials. */
+function blend(materials: Material[]): Material {
+  const mean = (key: keyof Material) =>
+    materials.reduce((sum, m) => sum + m[key], 0) / materials.length;
+  // Off the ground, it makes no difference.
+  if (materials.length === 0) return MATERIALS.concrete;
+  return {
+    grip: mean("grip"),
+    peakSlip: mean("peakSlip"),
+    slidingGrip: mean("slidingGrip"),
+    rearGrip: mean("rearGrip"),
+    weightTransfer: mean("weightTransfer"),
+  };
 }
 
 /** Where bodywork touches the ground, or is no further than this above it. */

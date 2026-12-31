@@ -1,5 +1,6 @@
 import { pointsFor } from "../shared/scoring.ts";
 import { COUNTDOWN_TICKS, isAlive, MAX_IN_VIEW } from "../shared/world.ts";
+import { DRIFT_STEER } from "./bot.ts";
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Prediction } from "../client/prediction.ts";
 import {
@@ -220,6 +221,8 @@ Deno.test("both clients agree on where everyone ends up after a crash", () => {
   for (let i = 0; i < 120 && isMoving(); i++) run(game, [a, b], 60);
   assert(!isMoving() && b.player.car.z > a.player.car.z);
   for (const c of [a, b]) {
+    // Corrections fade out on the screen.
+    for (let i = 0; i < 60; i++) c.prediction.smooth(1 / 60);
     for (const p of game.players) {
       const pose = c.prediction.pose(p.id, 1);
       assertAlmostEquals(pose.x, p.car.x, 0.05);
@@ -308,16 +311,12 @@ Deno.test("a bot goes flat out on the straights", () => {
   assert(fastest > TOP_SPEED * 0.85, `${fastest} of ${TOP_SPEED} m/s`);
 });
 
-Deno.test("a bot drifts round the hairpin, without touching the walls", () => {
+Deno.test("a bot gets round the hairpin without touching the walls", () => {
   for (const walls of [ALL_WALLS, 0]) {
     const game = sandbox();
     game.world.walls = walls;
     const { car } = game.addBot()!;
-    let sideways = 0;
     const driven = distanceDriven(game, { car }, 60 * 60, () => {
-      const slide = car.vx * Math.cos(car.heading) -
-        car.vz * Math.sin(car.heading);
-      sideways = Math.max(sideways, Math.abs(slide));
       const hit = WALL_BOXES.some((box, i) => {
         const { x, z } = nearestOn(box, car.x, car.z);
         return isStanding(walls, i) &&
@@ -326,28 +325,32 @@ Deno.test("a bot drifts round the hairpin, without touching the walls", () => {
       assert(!hit, `hit a wall at ${car.x}, ${car.z}`);
     });
     assert(driven > 2 * LAP_LENGTH, `${driven} m`);
-    assert(sideways > 10, `only slid at ${sideways} m/s`);
   }
 });
 
 Deno.test("a bot strays from its line while it's off the screen", () => {
   /** Metres from the middle on average, well away from the hairpins. */
   const strayed = (fromLeader: number) => {
-    const game = sandbox();
-    const leader = game.join()!;
-    const bot = game.addBot()!;
-    const { car } = bot;
     let total = 0, ticks = 0;
-    for (let i = 0; i < 60 * 120; i++) {
-      // Out over the sea, to keep out of the way.
-      leader.car = { ...spawnCar(), x: car.x + fromLeader, z: car.z };
-      leader.distance = bot.distance + 1;
-      game.tick();
-      const progress = progressAt(car.x, car.z);
-      const room = distanceToHairpin(progress);
-      if (room < STRAIGHT_HALF || room > 1.5 * STRAIGHT_HALF) continue;
-      total += Math.abs(car.x - centreline(progress).x);
-      ticks++;
+    // Always the same luck, and enough of it to even out.
+    for (let seed = 1; seed <= 4; seed++) {
+      let last = seed;
+      const random = () => (last = last * 48271 % 2147483647) / 2147483647;
+      const game = new Game({ minPlayers: Infinity, pickups: false, random });
+      const leader = game.join()!;
+      const bot = game.addBot()!;
+      const { car } = bot;
+      for (let i = 0; i < 60 * 60; i++) {
+        // Out over the sea, to keep out of the way.
+        leader.car = { ...spawnCar(), x: car.x + fromLeader, z: car.z };
+        leader.distance = bot.distance + 1;
+        game.tick();
+        const progress = progressAt(car.x, car.z);
+        const room = distanceToHairpin(progress);
+        if (room < STRAIGHT_HALF || room > 1.5 * STRAIGHT_HALF) continue;
+        total += Math.abs(car.x - centreline(progress).x);
+        ticks++;
+      }
     }
     assert(ticks > 0);
     return total / ticks;
@@ -356,20 +359,24 @@ Deno.test("a bot strays from its line while it's off the screen", () => {
   assert(unseen > seen + 0.3, `${unseen} m, or ${seen} m on the screen`);
 });
 
-Deno.test("a bot that was drifting sets off straight in the next round", () => {
-  const game = sandbox();
-  const bot = game.addBot()!;
-  const isDrifting = () =>
-    bot.input.handbrake && bot.input.steer === 1 &&
-    Math.hypot(bot.car.vx, bot.car.vz) > 20;
-  for (let i = 0; i < 60 * 60 && !isDrifting(); i++) game.tick();
-  assert(isDrifting());
-  bot.car = spawnCar();
-  bot.distance = progressAt(bot.car.x, bot.car.z);
-  game.world.locked = COUNTDOWN_TICKS;
-  while (game.world.locked > 0) game.tick();
-  assert(distanceDriven(game, bot, 60 * 30) > LAP_LENGTH / 2);
-});
+// Bots don't drift for now: see MIN_DRIFT_SPEED.
+Deno.test.ignore(
+  "a bot that was drifting sets off straight in the next round",
+  () => {
+    const game = sandbox();
+    const bot = game.addBot()!;
+    const isDrifting = () =>
+      bot.input.handbrake && bot.input.steer === DRIFT_STEER &&
+      Math.hypot(bot.car.vx, bot.car.vz) > 20;
+    for (let i = 0; i < 60 * 60 && !isDrifting(); i++) game.tick();
+    assert(isDrifting());
+    bot.car = spawnCar();
+    bot.distance = progressAt(bot.car.x, bot.car.z);
+    game.world.locked = COUNTDOWN_TICKS;
+    while (game.world.locked > 0) game.tick();
+    assert(distanceDriven(game, bot, 60 * 30) > LAP_LENGTH / 2);
+  },
+);
 
 Deno.test("armed bots pick up and use every weapon", () => {
   let seed = 1;

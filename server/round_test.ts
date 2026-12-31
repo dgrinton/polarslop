@@ -1,4 +1,5 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import { GOOD_START_CHANCE } from "./bot.ts";
 import { Prediction } from "../client/prediction.ts";
 import { encode } from "../shared/protocol.ts";
 import { pointsFor } from "../shared/scoring.ts";
@@ -30,6 +31,8 @@ import {
   WEAPONS,
 } from "../shared/weapons.ts";
 import {
+  BOOST_THRUST,
+  BOOST_TICKS,
   BOOST_WINDOW_TICKS,
   COUNTDOWN_TICKS,
   fromLeader,
@@ -1322,6 +1325,27 @@ Deno.test("accelerating close to GO gives a boost, for a while", () => {
   assert(!start(8, 3).boosted, "let go before the start");
 });
 
+Deno.test("the boost pushes a car just as hard on oil, and sideways", () => {
+  // Not many, as cars that are sideways turn meanwhile.
+  const ticks = 3;
+  /** Speed gained by it. */
+  const gained = (change: { oiled?: number }, vx = 0) => {
+    const [boosted, plain] = [BOOST_TICKS, 0].map((boost) => {
+      const game = new Game({ minPlayers: Infinity, pickups: false });
+      const p = game.join()!;
+      Object.assign(p, change, { boost });
+      p.car.vx = vx;
+      for (let i = 0; i < ticks; i++) game.tick();
+      return p.car.vz;
+    });
+    return boosted - plain;
+  };
+  const expected = BOOST_THRUST * ticks / 60;
+  assertAlmostEquals(gained({}), expected, expected * 0.1);
+  assertAlmostEquals(gained({ oiled: 99 }), expected, expected * 0.1);
+  assertAlmostEquals(gained({}, 5), expected, expected * 0.1);
+});
+
 Deno.test("knocked-out bots don't aim at their own team", () => {
   const { game, players: [person, ...bots] } = startedRound(1, 3);
   const [ghost, friend, enemy] = bots;
@@ -1426,7 +1450,7 @@ Deno.test("bots lose track of where they are off the screen", () => {
   assert(steering(MAX_IN_VIEW + 5) > steering(MAX_IN_VIEW - 5) + 0.1);
 });
 
-Deno.test("bots get a boost in about 80% of starts", () => {
+Deno.test("bots get a boost in some of their starts, but not all", () => {
   const { game, players } = startedRound(1, 7);
   let good = 0;
   const rounds = 60;
@@ -1438,7 +1462,7 @@ Deno.test("bots get a boost in about 80% of starts", () => {
     game.tick();
   }
   const rate = good / rounds / 7;
-  assert(rate > 0.7 && rate < 0.9, `${rate}`);
+  assertAlmostEquals(rate, GOOD_START_CHANCE, 0.1);
 });
 
 Deno.test("oil lands spot by spot along the road, but never beyond it", () => {

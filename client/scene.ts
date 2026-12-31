@@ -1,5 +1,6 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
+import type { MaterialName } from "../shared/materials.ts";
 // @ts-types="@types/three/addons/utils/BufferGeometryUtils.js"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Weapon } from "../shared/weapons.ts";
@@ -304,6 +305,13 @@ const STRIPS = [[-LANE_HALF_LENGTH, LANE_HALF_LENGTH], [
   LANDING.z2,
 ]];
 
+/** Only the ice reflects things: see ice.ts. */
+const ROAD_COLORS: Record<MaterialName, number> = {
+  ice: 0xc4e2ee,
+  snow: 0xf4f8fa,
+  concrete: 0x98a3a9,
+};
+
 function buildTrack() {
   const sea = mesh(new THREE.PlaneGeometry(1200, 1200), 0x1d4e6b);
   sea.rotation.x = -Math.PI / 2;
@@ -314,10 +322,10 @@ function buildTrack() {
 
   const parts: ReturnType<typeof mesh>[] = [];
 
-  for (const { x1, z1, x2, z2 } of ROAD) {
+  for (const { x1, z1, x2, z2, material } of ROAD) {
     parts.push(box(
       [Math.abs(x2 - x1), SLAB_THICKNESS, Math.abs(z2 - z1)],
-      0xc4e2ee,
+      ROAD_COLORS[material],
       (x1 + x2) / 2,
       -SLAB_THICKNESS / 2,
       (z1 + z2) / 2,
