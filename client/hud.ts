@@ -10,10 +10,8 @@ import {
 } from "../shared/weapons.ts";
 import {
   COUNT_TICKS,
-  fromLeader,
   isAlive,
   MAX_HEALTH,
-  MAX_IN_VIEW,
   type Racer,
 } from "../shared/world.ts";
 import { offScreen } from "./camera.ts";
@@ -37,8 +35,6 @@ export const WEAPON_LABELS: Record<Weapon, string> = {
   blink: "Blink (teleports you forwards)",
 };
 const GO_SECONDS = 1;
-const LEFT_BEHIND = "Too far from the leader!";
-const MISSILE = "Missile incoming!";
 const STRANDED =
   "Upside down! Hope that something hits you, or outlast the others";
 const STRANDED_MORTAR =
@@ -46,7 +42,6 @@ const STRANDED_MORTAR =
 /** The car revs by itself, so that needs some explaining. */
 const BOOST_HINT = "Hold Brake, and let go at GO for a boost";
 export const SUDDEN_DEATH = "Sudden death: nobody loses points";
-const WARNINGS = [LEFT_BEHIND, MISSILE];
 
 const el = (id: string) => document.getElementById(id)!;
 const speedEl = el("speed");
@@ -89,13 +84,6 @@ function banner(game: Prediction, round: Round) {
     return String(Math.ceil(world.locked / COUNT_TICKS));
   }
   if (me && !isAlive(me)) return "";
-  const coming =
-    world.missiles.some((m) => m.target === game.id && m.blind === 0) ||
-    world.racers.some((r) => r.launching > 0 && r.target === game.id);
-  if (coming) return MISSILE;
-  if (me && fromLeader(world, me) > MAX_IN_VIEW) {
-    return LEFT_BEHIND;
-  }
   return performance.now() < goUntil ? "GO!" : "";
 }
 
@@ -145,7 +133,6 @@ export function updateHud(
   const driver = game && driverOf(game);
   const text = game && round ? banner(game, round) : "";
   if (bannerEl.textContent !== text) bannerEl.textContent = text;
-  bannerEl.classList.toggle("warning", WARNINGS.includes(text));
   barsEl.hidden = !me || !isAlive(me);
   speedEl.hidden = !driver || !isAlive(driver);
   if (driver) {
