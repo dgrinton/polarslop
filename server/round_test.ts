@@ -1872,22 +1872,56 @@ Deno.test("a wreck stops dropping oil", () => {
   assertEquals(game.world.slicks.length, 1);
 });
 
-Deno.test("bullets set off mines, but only at the end of their range", () => {
+Deno.test("bullets set off the first mine in their way", () => {
   // Nobody in the way, and a straight with room for it.
-  const shoot = (away: number, blocked = false) => {
+  const shoot = (away: number, { blocked = false, arming = 0, y = 0 } = {}) => {
     const { game, shooter, target } = duel("machinegun");
-    shooter.car.z = -45;
-    target.car.z = blocked ? -20 : -60;
-    const z = shooter.car.z + away;
-    game.world.mines = [{ id: 1, x: shooter.car.x, z, arming: 0 }];
+    Object.assign(shooter.car, { y, z: -45 });
+    target.car.z = blocked ? -35 : -60;
+    const mine = (id: number, away: number) => ({
+      id,
+      x: shooter.car.x,
+      z: shooter.car.z + away,
+      arming,
+    });
+    game.world.mines = [mine(1, away), mine(2, away + 12)];
     press(game, shooter, fire);
-    run(game, 30);
-    return game.world.mines.length === 0;
+    game.tick();
+    return game.world.mines.map((m) => m.id);
   };
-  assert(shoot(GUN_RANGE), "at the end");
-  assert(!shoot(GUN_RANGE / 2), "halfway");
-  assert(!shoot(GUN_RANGE + 6), "beyond it");
-  assert(!shoot(GUN_RANGE, true), "with a car in the way");
+  assertEquals(shoot(GUN_RANGE / 2), [2]);
+  assertEquals(shoot(GUN_RANGE - 5), [2]);
+  assertEquals(shoot(GUN_RANGE + 6), [1, 2], "out of range");
+  assertEquals(shoot(30, { blocked: true }), [1, 2], "behind a car");
+  assertEquals(shoot(30, { arming: 99 }), [1, 2], "not armed yet");
+  assertEquals(shoot(30, { y: 3 }), [1, 2], "from the air");
+});
+
+Deno.test("shotguns, flames and missiles set off mines too", () => {
+  const survives = (weapon: Weapon, ahead: number, arming = 0) => {
+    const { game, shooter, target } = duel(weapon);
+    target.car.z = shooter.car.z + 60;
+    const { x, z } = shooter.car;
+    game.world.mines = [{ id: 1, x, z: z + ahead, arming }];
+    press(game, shooter, fire);
+    game.tick();
+    return game.world.mines.length > 0;
+  };
+  assert(!survives("shotgun", 5));
+  assert(!survives("shotgun", -5));
+  assert(survives("shotgun", 12), "too far away");
+  assert(survives("shotgun", 5, 99), "not armed yet");
+  assert(!survives("flamethrower", -7));
+  assert(survives("flamethrower", 7), "in front");
+  assert(survives("flamethrower", -7, 99), "not armed yet");
+
+  const h = haunted();
+  launch(h);
+  const { x, z } = h.target.car;
+  // Beside the car, too far away for it to drive over.
+  h.game.world.mines = [{ id: 1, x: x + 3, z, arming: 0 }];
+  until(h.game, () => h.game.world.missiles.length === 0);
+  assertEquals(h.game.world.mines.length, 0);
 });
 
 Deno.test("mortar shells set off mines near where they land", () => {
@@ -2014,10 +2048,17 @@ Deno.test("machineguns aim at mines they can reach, but not through walls", () =
     game.world.mines = [{ id: 1, x, z, arming }];
     return (aimGun(game.world, shooter) - shooter.car.heading) * 180 / Math.PI;
   };
-  assertAlmostEquals(angleTo(GUN_RANGE), 3, 1e-6);
-  assertEquals(angleTo(GUN_RANGE / 2), 0);
-  assertEquals(angleTo(GUN_RANGE, 10), 0);
-  angleTo(GUN_RANGE);
+  assertAlmostEquals(angleTo(GUN_RANGE - 5), 3, 1e-6);
+  assertAlmostEquals(angleTo(GUN_RANGE / 2), 3, 1e-6);
+  assertEquals(angleTo(GUN_RANGE + 5), 0);
+  assertEquals(angleTo(GUN_RANGE / 2, 10), 0);
+  // Cars come first, even if a mine is nearer to straight ahead.
+  const turn = -3.5 * Math.PI / 180;
+  target.car.x = shooter.car.x + Math.sin(turn) * 50;
+  target.car.z = shooter.car.z + Math.cos(turn) * 50;
+  assertAlmostEquals(angleTo(GUN_RANGE / 2), -3.5, 1e-6);
+  target.car.z = -60;
+  angleTo(GUN_RANGE / 2);
   press(game, shooter, fire);
   run(game, 10);
   assertEquals(game.world.mines.length, 0);

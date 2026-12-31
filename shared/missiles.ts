@@ -10,7 +10,14 @@ import {
   wallAlong,
 } from "./track.ts";
 import { viewOf } from "./view.ts";
-import { explode, MUZZLE_HEIGHT, nextShotId, touchesCar } from "./weapons.ts";
+import {
+  explode,
+  MINE_BLAST_DISTANCE,
+  MUZZLE_HEIGHT,
+  nextShotId,
+  setOffMines,
+  touchesCar,
+} from "./weapons.ts";
 import {
   type Effect,
   fromLeader,
@@ -220,7 +227,10 @@ function targetOf({ target, x, z, heading }: Missile, world: World) {
 export function stepMissiles(world: World, effects: Effect[]) {
   const exploding = world.missiles.filter((m) => stepMissile(m, world));
   world.missiles = world.missiles.filter((m) => !exploding.includes(m));
-  for (const m of exploding) effects.push(explode(world, m));
+  for (const m of exploding) {
+    effects.push(explode(world, m));
+    setOffMines(world, m, MINE_BLAST_DISTANCE, effects);
+  }
 }
 
 /** Advance a missile by one tick. Returns whether it goes off. */

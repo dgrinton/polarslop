@@ -120,8 +120,10 @@ const OILED_TICKS = 120;
 
 export const MINE_RADIUS = 0.6;
 const MINE_TRIGGER_DISTANCE = 2;
-/** Mortar shells set off mines from further away. */
-const MINE_MORTAR_DISTANCE = 5;
+/** Mortar shells and missiles set off mines from further away. */
+export const MINE_BLAST_DISTANCE = 5;
+/** Bullets hit mines that they pass this close to, from the middle. */
+const MINE_WIDTH = 1;
 const MINE_ARMING_TICKS = 25;
 
 /** How far behind the car oil and mines are dropped. */
@@ -184,7 +186,7 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
     fireLaser(world, racer, effects);
   } else if (weapon === "mortar") fireMortar(world, racer, effects);
   else if (weapon === "machinegun") fireBullet(world, racer, effects);
-  else if (weapon === "flamethrower") burn(world, racer);
+  else if (weapon === "flamethrower") burn(world, racer, effects);
   else if (weapon === "oil") racer.spilling = SLICK_SPOTS * SLICK_DELAY;
   else if (weapon === "mine") dropMine(world, racer);
   else if (weapon === "shotgun") fireShotgun(world, racer, effects);
@@ -256,7 +258,10 @@ function reach(
     Math.min(1, wallAlong(walls, x, z, dx, dz, y + MUZZLE_HEIGHT));
 }
 
-/** Where a straight shot from a car ends up, and what it hits, if anything. */
+/**
+ * Where a straight shot from a car ends up, and what it hits, if anything. Shots
+ * from the road hit live mines too.
+ */
 export function castRay(
   world: World,
   shooter: Racer,
@@ -267,6 +272,7 @@ export function castRay(
   const dz = Math.cos(heading);
   let distance = reach(world, from, GUN_RANGE);
   let target: Racer | null = null;
+  let mine: Mine | null = null;
   for (const r of targets(world, shooter)) {
     const radius = BUMPER_RADIUS * r.car.size;
     for (const o of bumpersOf(r.car)) {
@@ -279,12 +285,18 @@ export function castRay(
       if (hit < distance) [distance, target] = [hit, r];
     }
   }
-  return { distance, target, x: x + dx * distance, z: z + dz * distance };
+  for (const m of from.y < MUZZLE_HEIGHT ? world.mines : []) {
+    const along = (m.x - x) * dx + (m.z - z) * dz;
+    const aside = (m.x - x) * dz - (m.z - z) * dx;
+    if (m.arming > 0 || along < 0 || Math.abs(aside) > MINE_WIDTH) continue;
+    if (along < distance) [distance, target, mine] = [along, null, m];
+  }
+  return { distance, target, mine, x: x + dx * distance, z: z + dz * distance };
 }
 
 /**
- * Which way a machinegun points: at the car or mine nearest to straight ahead,
- * out of those it could hit.
+ * Which way a machinegun points: at the car nearest to straight ahead, out of
+ * those it could hit, or else at a mine.
  */
 export function aimGun(
   world: World,
@@ -308,12 +320,8 @@ export function aimGun(
   for (const r of world.racers) {
     if (r !== shooter && isAlive(r)) consider(r.car, (h) => h.target === r);
   }
-  for (const m of world.mines) {
-    // Bullets only come down to the ground at the end of their range.
-    const gap = Math.hypot(m.x - from.x, m.z - from.z) - GUN_RANGE;
-    if (m.arming > 0 || Math.abs(gap) >= MINE_TRIGGER_DISTANCE) continue;
-    consider(m, (h) => h.distance === GUN_RANGE);
-  }
+  if (least < AUTO_AIM) return best;
+  for (const m of world.mines) consider(m, (h) => h.mine === m);
   return best;
 }
 
@@ -329,16 +337,13 @@ function fireBullet(world: World, racer: Racer, effects: Effect[]) {
     const push = BULLET_PUSH * knockbackOf(world);
     hit.target.car.vx += Math.sin(heading) * push;
     hit.target.car.vz += Math.cos(heading) * push;
-  } else if (hit.distance === GUN_RANGE) {
-    // Bullets fly over mines, until they come down at the end of their range.
-    setOffMines(world, { ...hit, y: 0 }, MINE_TRIGGER_DISTANCE, effects);
-  }
+  } else if (hit.mine) blowUp(world, [hit.mine], effects);
   effects.push({
     kind: "bullet",
     id,
     ...barrelsOf(car),
     toX: hit.x,
-    toY: car.y + MUZZLE_HEIGHT,
+    toY: hit.mine ? 0 : car.y + MUZZLE_HEIGHT,
     toZ: hit.z,
   });
 }
@@ -349,7 +354,7 @@ export function isFlaming(world: World, racer: Racer) {
     racer.reload === 0 && world.locked === 0 && isAlive(racer);
 }
 
-function burn(world: World, racer: Racer) {
+function burn(world: World, racer: Racer, effects: Effect[]) {
   const { car } = racer;
   thrust(car, FLAME_THRUST);
   for (const target of targets(world, racer)) {
@@ -365,6 +370,10 @@ function burn(world: World, racer: Racer) {
     s.burning = true;
     s.ticks = Math.min(s.ticks, SLICK_BURN_TICKS);
   }
+  const mines = world.mines.filter((m) =>
+    m.arming === 0 && isInFlame(world, car, { ...m, y: 0 }, MINE_RADIUS)
+  );
+  blowUp(world, mines, effects);
 }
 
 /** Half of what flames and shots have to hit. */
@@ -391,12 +400,27 @@ export function isInFlame(
  * Whether a shotgun, which fires to all four sides, reaches another car: which
  * way that shot goes, and how strong it still is.
  */
-export function shotgunHit(world: World, car: Car, to: Car) {
+export const shotgunHit = (world: World, car: Car, to: Car) =>
+  // It counts from bumper to bumper.
+  shotgunReach(
+    world,
+    car,
+    to,
+    widthOf(to),
+    SHOTGUN_RANGE +
+      (BUMPER_OFFSET + BUMPER_RADIUS) * (car.size + to.size - 2),
+  );
+
+/** The same for anything this wide, within some range. */
+function shotgunReach(
+  world: World,
+  car: Car,
+  to: Pick<Car, "x" | "y" | "z">,
+  radius: number,
+  range: number,
+) {
   const dx = to.x - car.x;
   const dz = to.z - car.z;
-  // It counts from bumper to bumper.
-  const range = SHOTGUN_RANGE +
-    (BUMPER_OFFSET + BUMPER_RADIUS) * (car.size + to.size - 2);
   for (let quarter = 0; quarter < 4; quarter++) {
     const angle = car.heading + quarter * Math.PI / 2;
     const ax = Math.sin(angle);
@@ -404,7 +428,7 @@ export function shotgunHit(world: World, car: Car, to: Car) {
     const along = dx * ax + dz * az;
     const aside = Math.abs(dx * az - dz * ax);
     if (along < 0 || along > range) continue;
-    if (aside > widthOf(to) + along * SHOTGUN_WIDENING) continue;
+    if (aside > radius + along * SHOTGUN_WIDENING) continue;
     if (isWallBetween(world, car, to)) return null;
     return { ax, az, strength: 1 - along / range / 2 };
   }
@@ -434,6 +458,12 @@ function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
     pitch,
     roll,
   });
+  if (isAirborne(car)) return;
+  const mines = world.mines.filter((m) =>
+    m.arming === 0 &&
+    shotgunReach(world, car, { ...m, y: 0 }, MINE_RADIUS, SHOTGUN_RANGE)
+  );
+  blowUp(world, mines, effects);
 }
 
 /** Where a laser fired from here would end. Cars don't stop it. */
@@ -598,7 +628,7 @@ function dropMine(world: World, racer: Racer) {
 }
 
 /** Set off live mines that are close to where a shot lands. */
-function setOffMines(
+export function setOffMines(
   world: World,
   { x, y, z }: { x: number; y: number; z: number },
   distance: number,
@@ -734,7 +764,7 @@ export function stepShells(world: World, effects: Effect[]) {
   world.shells = world.shells.filter((s) => !exploding.includes(s));
   for (const s of exploding) {
     effects.push(explode(world, s));
-    setOffMines(world, s, MINE_MORTAR_DISTANCE, effects);
+    setOffMines(world, s, MINE_BLAST_DISTANCE, effects);
   }
 }
 
