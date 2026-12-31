@@ -27,6 +27,7 @@ import {
 } from "../shared/track.ts";
 import { BLIND_FADE_TICKS } from "../shared/weapons.ts";
 import {
+  areFriends,
   BOOST_WINDOW_TICKS,
   COUNT_TICKS,
   fromLeader,
@@ -35,7 +36,7 @@ import {
   type Racer,
   type World,
 } from "../shared/world.ts";
-import { areFriends, judgeShot } from "./gunner.ts";
+import { judgeShot } from "./gunner.ts";
 import type { Pickup } from "./pickups.ts";
 
 const HAIRPIN_SPEED = 14;

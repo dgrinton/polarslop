@@ -24,6 +24,7 @@ import { updateDebris } from "./debris.ts";
 import { updateFaves } from "./fave.ts";
 import "./ice.ts";
 import { updateSnakes } from "./snake.ts";
+import { updateTeammates } from "./teammates.ts";
 import { updateSnow } from "./snow.ts";
 import { updateSpeedLines } from "./speed_lines.ts";
 import { emitPowder, showBanks } from "./banks.ts";
@@ -209,6 +210,7 @@ function updateViews(alpha: number, dt: number) {
   updatePickups(pickups);
   updateWeapons(game, alpha);
   updateMarker(game, alpha);
+  updateTeammates(game, alpha);
   const hasResults = round?.phase === "over" || round?.phase === "finished";
   updateReticles(hasResults ? null : game, alpha);
 }

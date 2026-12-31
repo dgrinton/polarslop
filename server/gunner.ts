@@ -12,7 +12,12 @@ import {
   shotgunHit,
   widthOf,
 } from "../shared/weapons.ts";
-import { isAlive, type Racer, type World } from "../shared/world.ts";
+import {
+  areFriends,
+  isAlive,
+  type Racer,
+  type World,
+} from "../shared/world.ts";
 
 /** Hold back if a team mate is this close to where a mortar would land. */
 const BLAST_ROOM = 7;
@@ -26,9 +31,6 @@ const FLASH_TURN = 120;
 const FLASH_NEAR = 60;
 /** Snakes are for whoever is next on the track, if they're this close. */
 const SNAKE_REACH = 60;
-
-export const areFriends = (a: Racer, b: Racer) =>
-  a.team !== null && a.team === b.team;
 
 /** Everyone still in who the weapon would reach, or who'd run into it. */
 function inLine(world: World, racer: Racer): Racer[] {

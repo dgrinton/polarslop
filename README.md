@@ -18,7 +18,9 @@ bots in the lobby, then start the game. A round needs at least two cars, so
 without bots or friends you'll just be practising.
 
 The host can also split the room into teams, and everyone picks theirs in the
-lobby. The last team with a car left wins, but you can still hurt your own.
+lobby. The last team with a car left wins, but you can still hurt your own. So
+your team mates have a coloured pad on the road under them, that only your team
+sees.
 
 The host can also change how much damage weapons do, and how hard they throw cars
 about, from 0 to 300% of the usual, and how big the cars are, from 50 to 200%.

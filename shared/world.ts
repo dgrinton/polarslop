@@ -223,6 +223,10 @@ export function isAlive({ car, health }: Racer) {
   return health > 0 && !isOut(car);
 }
 
+/** On the same team. Nobody is when there are no teams. */
+export const areFriends = (a: Racer, b: Racer) =>
+  a.team !== null && a.team === b.team;
+
 /** Whoever has driven furthest round, of those still in the round. */
 export function leaderOf<R extends Racer>({ racers }: World<R>): R | null {
   const alive = racers.filter(isAlive);
