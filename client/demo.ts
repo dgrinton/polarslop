@@ -25,6 +25,8 @@ export class Demo {
         botsOnly: true,
         goal: DEFAULT_GOAL,
         suddenDeath: DEFAULT_SUDDEN_DEATH,
+        // To show it off.
+        fave: true,
       });
     const bots = isSolo ? 1 : MAX_PLAYERS;
     for (let i = 0; i < bots; i++) this.#game.addBot();

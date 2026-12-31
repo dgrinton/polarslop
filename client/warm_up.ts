@@ -7,6 +7,7 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { createSamples } from "./effects.ts";
+import { createFaveModel } from "./fave.ts";
 import { TURN_RADIUS } from "../shared/track.ts";
 import { createLaserSample } from "./laser.ts";
 import { createSlick } from "./marks.ts";
@@ -28,6 +29,7 @@ export function warmUp(render: () => void) {
     createSlick(),
     createMissile(),
     createLaserSample(),
+    createFaveModel().root,
     ...createSamples(),
   );
   samples.scale.setScalar(TINY);

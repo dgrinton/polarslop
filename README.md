@@ -78,6 +78,10 @@ The version is at the bottom left: the number of commits, and the last one.
   battery lasts. That's 20 seconds at most, even if you never need it. Fire to
   jump two cars high, which uses up all that's left, but it still lands you on
   your wheels.
+- If the host lets Fave out, in the lobby, the giant stick man runs after
+  whoever is in the lead each round, and jumps on them. Being landed on hurts,
+  and throws you about like a mortar shell. Cars bounce off its legs, so don't
+  drive between them.
 - The side lanes have more boxes, but end in a jump. Take it at 90 km/h or more,
   or you won't reach the other side.
 - Accelerate just as the countdown reaches GO for a boost, but not too early.

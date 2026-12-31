@@ -19,6 +19,7 @@ import { type Effect, isAlive, type Mine } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
 import { carColor } from "./colors.ts";
 import { EXHAUSTS } from "./car_parts.ts";
+import { showStomp } from "./fave.ts";
 import { scorch } from "./marks.ts";
 import { onMirror } from "./mirror.ts";
 import { objectPerItem } from "./objects.ts";
@@ -517,6 +518,8 @@ function fireShotgun(effect: Extract<Effect, { kind: "shotgun" }>) {
 /** All but lasers, which are in laser.ts. */
 export function showEffect(effect: Effect) {
   if (effect.kind === "boom") explode(effect);
+  else if (effect.kind === "stomp") showStomp(effect);
+  else if (effect.kind === "roar") return;
   else if (effect.kind === "bullet") {
     shoot(effect, { x: effect.toX, y: effect.toY, z: effect.toZ });
   } else if (effect.kind === "shotgun") fireShotgun(effect);

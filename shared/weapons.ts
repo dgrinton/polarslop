@@ -205,14 +205,14 @@ export function nextShotId(racer: Racer) {
 export const shooterOf = ({ id }: { id: number }) => id % MAX_PLAYERS;
 
 /** Never knocks anyone out by itself. */
-function hurt({ rules }: World, racer: Racer, usual: number) {
+export function hurt({ rules }: World, racer: Racer, usual: number) {
   const damage = usual * rules.damage / 100;
   if (racer.health <= MIN_HEALTH) return;
   racer.health = Math.max(MIN_HEALTH, racer.health - damage);
 }
 
 /** How hard weapons throw cars about, compared to the usual. */
-const knockbackOf = ({ rules }: World) => rules.knockback / 100;
+export const knockbackOf = ({ rules }: World) => rules.knockback / 100;
 
 /** Throw a car upwards, unless it's in the air already. */
 function hop(car: Car, speed: number) {

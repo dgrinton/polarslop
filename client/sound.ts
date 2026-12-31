@@ -9,6 +9,7 @@ import {
 import { isLaunched, planFlight } from "../shared/quadcopter.ts";
 import { CHARGE_TICKS, isFlaming } from "../shared/weapons.ts";
 import { COUNT_TICKS, type Effect, isAlive } from "../shared/world.ts";
+import { footfalls } from "./fave.ts";
 import { heardFrom, heardInMenus } from "./camera.ts";
 import { Gearbox } from "./engine.ts";
 import type { Point } from "./framing.ts";
@@ -122,6 +123,8 @@ let last = 0;
 let game: Prediction | null = null;
 let count = 0;
 let blind = 0;
+/** How many steps Fave had taken, or null while it's not on the ground. */
+let steps: number | null = null;
 /** How strong it is, from 0 to 1. */
 let wind = 0;
 /** How far away the helicopter was last time, and how high it sounds. */
@@ -202,6 +205,8 @@ function playOneShots(
     if (!isNew(e.kind, e.id)) continue;
     const place = heardFrom(e);
     if (e.kind === "boom") synth?.explosion(place);
+    else if (e.kind === "stomp") synth?.stomp(place);
+    else if (e.kind === "roar") synth?.roar(place);
     else if (e.kind === "bullet") synth?.bullet(place);
     else if (e.kind === "laser") synth?.laser(place);
     else synth?.shotgun(place);
@@ -215,6 +220,14 @@ function playOneShots(
   for (const m of world.mines) {
     if (isNew("mine", m.id)) synth?.mine(heardFrom({ ...m, y: 0 }));
   }
+
+  // Each of Fave's feet, as it comes down. Not on first sight, though.
+  const { fave } = world;
+  const nowSteps = fave && !fave.isJumping ? footfalls(fave) : null;
+  if (fave && nowSteps !== null && steps !== null && nowSteps > steps) {
+    synth?.footstep(heardFrom(fave));
+  }
+  steps = nowSteps;
 
   // It counts down, unless there's a new flash.
   const nowBlind = me?.blind ?? 0;

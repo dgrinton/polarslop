@@ -297,6 +297,61 @@ export class Synth {
     gain.setTargetAtTime(1, now + 0.2, DUCK_SECONDS);
   }
 
+  /** Something very heavy landing on the road. */
+  stomp(place: Place) {
+    // The thud, the crunch of ice, and the rumble through the road.
+    this.#tone(place, 2, 0.4, "sine", [75 * vary(0.1), 24]);
+    this.#hiss(place, 2.4, 0.5, "lowpass", [700 * vary(0.2), 90]);
+    this.#hiss(place, 9, 1.3, "lowpass", [110 * vary(0.1), 40], {
+      attack: 0.03,
+      q: 0.6,
+    });
+    // Bits of ice coming down.
+    for (let i = 0; i < 6; i++) {
+      const pitch = 1200 + Math.random() * 2500;
+      this.#hiss(place, 0.35 * Math.random(), 0.05, "bandpass", [
+        pitch,
+        pitch * 0.7,
+      ], { delay: 0.25 + Math.random() * 0.8, q: 4 });
+    }
+  }
+
+  /** Fave jumping: a bellow from something very big and not at all friendly. */
+  roar(place: Place) {
+    const pitch = 62 * vary(0.12);
+    // Rough notes that don't sit well together, rising, then breaking away.
+    [1, 1.49, 2.03, 2.97, 4.02].forEach((ratio, i) => {
+      const note = pitch * ratio;
+      const level = 1 / (1 + i * 0.6);
+      this.#tone(place, level, 0.8, "sawtooth", [note * 0.75, note * 1.3], {
+        attack: 0.07,
+      });
+      this.#tone(
+        place,
+        level * 0.8,
+        1.2,
+        "sawtooth",
+        [note * 1.3, note * 0.55],
+        {
+          delay: 0.55,
+          attack: 0.12,
+        },
+      );
+    });
+    // The breath behind it, and the chest it comes from.
+    this.#hiss(place, 2.2, 1.5, "bandpass", [700 * vary(0.2), 160], {
+      attack: 0.1,
+      q: 1.3,
+    });
+    this.#hiss(place, 6, 1.6, "lowpass", [160, 60], { attack: 0.15, q: 0.6 });
+  }
+
+  /** One of Fave's feet coming down. */
+  footstep(place: Place) {
+    this.#tone(place, 0.8, 0.16, "sine", [90 * vary(0.12), 36]);
+    this.#hiss(place, 0.6, 0.12, "lowpass", [600 * vary(0.3), 150]);
+  }
+
   bullet(place: Place) {
     const pitch = vary(0.1);
     this.#hiss(place, 0.75, 0.03, "highpass", [2600, 1500]);

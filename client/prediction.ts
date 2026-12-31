@@ -67,6 +67,7 @@ export class Prediction {
     slicks: [],
     mines: [],
     missiles: [],
+    fave: null,
     walls: ALL_WALLS,
     rules: USUAL_RULES,
     locked: 0,
@@ -78,7 +79,7 @@ export class Prediction {
 
   #seq = 0;
   #previous = new Map<number, Car>();
-  /** Shells and missiles, a tick ago. */
+  /** Shells, missiles and Fave, a tick ago. */
   #previousShots = new Map<number, Shot>();
   /** Effects already handed out, and those still to be. */
   #seenEffects = new Map<number, Effect>();
@@ -119,8 +120,10 @@ export class Prediction {
     this.#previousShots = new Map(this.#shots.map((s) => [s.id, { ...s }]));
   }
 
+  /** Fave moves like one too, as far as drawing it goes. */
   get #shots(): Shot[] {
-    return [...this.world.shells, ...this.world.missiles];
+    const { shells, missiles, fave } = this.world;
+    return [...shells, ...missiles, ...fave ? [fave] : []];
   }
 
   /**

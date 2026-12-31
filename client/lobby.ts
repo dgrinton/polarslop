@@ -41,6 +41,7 @@ const damageEl = el("damage") as HTMLInputElement;
 const knockbackEl = el("knockback") as HTMLInputElement;
 const sizeEl = el("size") as HTMLInputElement;
 const mirrorEl = el("mirror") as HTMLInputElement;
+const faveEl = el("fave") as HTMLInputElement;
 const colorblindEl = el("colorblind") as HTMLInputElement;
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
@@ -138,6 +139,11 @@ mirrorEl.addEventListener("change", () => {
   shown = ""; // put it back if that's not allowed
 });
 
+faveEl.addEventListener("change", () => {
+  change({ type: "fave", on: faveEl.checked });
+  shown = "";
+});
+
 colorblindEl.checked = isColorblind();
 colorblindEl.addEventListener("change", () => {
   // Only for us, so the server needn't know.
@@ -178,7 +184,12 @@ export function enableLobby(sendMessage: typeof send) {
   onPress("Escape", () => !isLobby && !isFinished && toggle());
 }
 
-const settingsText = (goal: number, suddenDeath: number, rules: Rules) =>
+const settingsText = (
+  goal: number,
+  suddenDeath: number,
+  rules: Rules,
+  hasFave: boolean,
+) =>
   (goal > 0 ? `First to ${goal} points.` : "No end.") +
   (suddenDeath > 0 ? ` Sudden death after ${suddenDeath} rounds.` : "") +
   (rules.damage !== USUAL_RULES.damage ? ` Damage ${rules.damage}%.` : "") +
@@ -186,7 +197,8 @@ const settingsText = (goal: number, suddenDeath: number, rules: Rules) =>
     ? ` Knockback ${rules.knockback}%.`
     : "") +
   (rules.size !== USUAL_RULES.size ? ` Car size ${rules.size}%.` : "") +
-  (isMirrored() ? " Mirror mode." : "");
+  (isMirrored() ? " Mirror mode." : "") +
+  (hasFave ? " Fave is about." : "");
 
 interface Score {
   name: string;
@@ -276,6 +288,7 @@ export function updateLobby(
   teams: number[],
   goal: number,
   rounds: Rounds,
+  hasFave: boolean,
 ) {
   const teamCount = teams.length;
   const wasLobby = isLobby;
@@ -312,6 +325,7 @@ export function updateLobby(
     goal,
     rounds,
     isMirrored(),
+    hasFave,
     rules,
     round,
   ]);
@@ -324,6 +338,7 @@ export function updateLobby(
       goal,
       suddenDeath: rounds.suddenDeath,
       mirror: isMirrored(),
+      fave: hasFave,
       rules,
     });
   }
@@ -397,6 +412,8 @@ export function updateLobby(
   el("teams-row").hidden = !isHost || !isLobby;
   el("mirror-row").hidden = !isHost || !isLobby;
   mirrorEl.checked = isMirrored();
+  el("fave-row").hidden = !isHost || !isLobby;
+  faveEl.checked = hasFave;
   el("colorblind-row").hidden = hasResults;
   countButtons.forEach((button, i) => {
     button.ariaPressed = String(TEAM_COUNTS[i] === teamCount);
@@ -419,7 +436,7 @@ export function updateLobby(
       : ""
     : !isHost
     ? `${
-      settingsText(goal, rounds.suddenDeath, rules)
+      settingsText(goal, rounds.suddenDeath, rules, hasFave)
     } Waiting for ${hostName} to start the game.`
     : players.length < 2
     ? "On your own, you can only practise."

@@ -21,6 +21,7 @@ import {
 import { updateColors } from "./colors.ts";
 import { Demo } from "./demo.ts";
 import { updateDebris } from "./debris.ts";
+import { updateFave } from "./fave.ts";
 import "./ice.ts";
 import { updateSnow } from "./snow.ts";
 import { updateSpeedLines } from "./speed_lines.ts";
@@ -71,6 +72,7 @@ let host = -1;
 let teams: number[] = [];
 let goal = 0;
 let rounds: Rounds = { number: 0, suddenDeath: 0 };
+let hasFave = false;
 /** We only just joined. */
 let isNew = false;
 let debug = false;
@@ -113,7 +115,7 @@ function setUpRoom({ round, host, world }: Snapshot) {
 
 /** Everything in a snapshot besides the cars and what they fire. */
 function show(snapshot: Snapshot) {
-  ({ round, pickups, host, teams, goal, rounds } = snapshot);
+  ({ round, pickups, host, teams, goal, rounds, hasFave } = snapshot);
   setMirrored(snapshot.mirror);
   placeStartLine(snapshot.start);
   showWalls(snapshot.world.walls);
@@ -195,6 +197,7 @@ function updateViews(alpha: number, dt: number) {
   updateSlicks(game?.world.slicks ?? []);
   updateMines(game?.world.mines ?? []);
   updateMissiles(game?.inFlight(game.world.missiles, alpha) ?? []);
+  updateFave(game, alpha, dt);
   updatePickups(pickups);
   updateWeapons(game, alpha);
   updateMarker(game, alpha);
@@ -246,7 +249,7 @@ function frame(now: number) {
   emitSplashes(game, alpha);
   updateTrails(game, alpha, dt);
   updateParticles(dt);
-  updateLobby(game, round, room, host, teams, goal, rounds);
+  updateLobby(game, round, room, host, teams, goal, rounds, hasFave);
   const isInMenus = !started || round?.phase === "lobby";
   updateWrecks(isInMenus, dt);
   const helicopter = updateHelicopter(isInMenus, now / 1000);
