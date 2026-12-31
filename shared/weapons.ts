@@ -120,8 +120,9 @@ const MINE_ARMING_TICKS = 25;
 const DROP_OFFSET = 2.5;
 
 /**
- * Everyone sees white for a second, which then fades. Missiles lose track of
- * their target for all of it.
+ * How long everyone is blinded, and the last part of that, when the white fades.
+ * Missiles lose track of their target for all of it, and bots let go of the
+ * controls until it has faded halfway.
  */
 export const BLIND_TICKS = 100;
 export const BLIND_FADE_TICKS = 100;

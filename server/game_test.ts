@@ -31,7 +31,7 @@ import {
   STRAIGHT_HALF,
   WALL_BOXES,
 } from "../shared/track.ts";
-import { explode, WEAPON_NAMES } from "../shared/weapons.ts";
+import { BLIND_TICKS, explode, WEAPON_NAMES } from "../shared/weapons.ts";
 import { DRAW_TICKS, Game } from "./game.ts";
 
 /** A game without rounds or weapons. */
@@ -357,6 +357,21 @@ Deno.test("a bot strays from its line while it's off the screen", () => {
   };
   const seen = strayed(MAX_IN_VIEW - 5), unseen = strayed(MAX_IN_VIEW + 5);
   assert(unseen > seen + 0.3, `${unseen} m, or ${seen} m on the screen`);
+});
+
+Deno.test("a flash makes bots let go, but not until all of it has faded", () => {
+  const game = sandbox();
+  const bot = game.addBot()!;
+  for (let i = 0; i < 120; i++) game.tick();
+  assert(bot.input.throttle > 0);
+  bot.blind = BLIND_TICKS;
+  let blinded = 0;
+  while (bot.blind > 0) {
+    game.tick();
+    if (bot.input.throttle === 0) blinded++;
+  }
+  assert(blinded > BLIND_TICKS / 4 && blinded < BLIND_TICKS, `${blinded}`);
+  assert(bot.input.throttle > 0);
 });
 
 // Bots don't drift for now: see MIN_DRIFT_SPEED.

@@ -88,6 +88,8 @@ const FIRE_ON_TICKS = 10;
 /** With nobody to use it on for this long, get rid of a weapon. */
 const PATIENCE_TICKS = 12 * 60;
 
+/** Bots can't see while the screen is at least this white, from 0 to 1. */
+const BLINDING = 0.5;
 /** Only fire flashbangs with this much straight road left. */
 const FLASH_ROOM = 250;
 
@@ -186,7 +188,7 @@ export class Bot {
       return this.#start(world.locked);
     }
     this.#startAt = null;
-    if (racer.blind > BLIND_FADE_TICKS) return { ...IDLE };
+    if (racer.blind > BLIND_FADE_TICKS * BLINDING) return { ...IDLE };
     const isSeen = fromLeader(world, racer) <= MAX_IN_VIEW;
     if (!isSeen) racer = this.#guess(racer);
     else this.#lost = { x: 0, z: 0, nextX: 0, nextZ: 0, ticks: 0 };
