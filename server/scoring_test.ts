@@ -261,6 +261,21 @@ Deno.test("only the host walls in the ends and bans weapons, in the lobby", () =
   ) assertEquals(parseClientMessage(JSON.stringify(message)), null);
 });
 
+Deno.test("only the host turns off death missiles, in the lobby", () => {
+  const game = new Game({ lobby: true });
+  const [host, other] = [game.join()!, game.join()!];
+  const change = (player: typeof host, on: boolean) => {
+    game.receive(player, { type: "deathMissiles", on });
+    return game.snapshots()[0][1].world.deathMissiles;
+  };
+  assertEquals(change(other, false), true);
+  assertEquals(change(host, false), false);
+  game.receive(host, { type: "start" });
+  assertEquals(change(host, true), false);
+  const message = JSON.stringify({ type: "deathMissiles", on: 1 });
+  assertEquals(parseClientMessage(message), null);
+});
+
 Deno.test("only the host sets the goal, in the lobby", () => {
   const game = new Game({ lobby: true });
   const [host, other] = [game.join()!, game.join()!];

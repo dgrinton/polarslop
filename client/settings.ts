@@ -19,6 +19,7 @@ export interface Settings {
   suddenDeath: number;
   mirror: boolean;
   endWalls: boolean;
+  deathMissiles: boolean;
   /** Not those that are allowed, so that new weapons will be. */
   banned: Weapon[];
   rules: Rules;
@@ -46,6 +47,7 @@ export function parseSettings(text: string | null): Settings | null {
       suddenDeath = DEFAULT_SUDDEN_DEATH,
       rules: { damage, knockback, size = USUAL_RULES.size } = USUAL_RULES,
       endWalls = false,
+      deathMissiles = true,
       banned = [],
     } = JSON.parse(text ?? "");
     const isValid = isUpTo(bots, MAX_PLAYERS - 1) && isUpTo(goal, MAX_GOAL) &&
@@ -53,11 +55,22 @@ export function parseSettings(text: string | null): Settings | null {
       isAllowed("damage", damage) && isAllowed("knockback", knockback) &&
       isAllowed("size", size) &&
       TEAM_COUNTS.includes(teams) && typeof mirror === "boolean" &&
-      typeof endWalls === "boolean" && Array.isArray(banned) &&
+      typeof endWalls === "boolean" &&
+      typeof deathMissiles === "boolean" && Array.isArray(banned) &&
       banned.every((w) => WEAPON_NAMES.includes(w));
     const rules = { damage, knockback, size };
     return isValid
-      ? { bots, teams, goal, suddenDeath, mirror, endWalls, banned, rules }
+      ? {
+        bots,
+        teams,
+        goal,
+        suddenDeath,
+        mirror,
+        endWalls,
+        deathMissiles,
+        banned,
+        rules,
+      }
       : null;
   } catch {
     return null;
@@ -83,7 +96,17 @@ export function rememberSettings(settings: Settings) {
 
 /** What the host has to send to set up a room, given the bots already in it. */
 export function setUp(
-  { bots, teams, goal, suddenDeath, mirror, endWalls, banned, rules }: Settings,
+  {
+    bots,
+    teams,
+    goal,
+    suddenDeath,
+    mirror,
+    endWalls,
+    deathMissiles,
+    banned,
+    rules,
+  }: Settings,
   botIds: number[],
 ): ClientMessage[] {
   return [
@@ -98,6 +121,7 @@ export function setUp(
     { type: "suddenDeath", rounds: suddenDeath },
     { type: "mirror", on: mirror },
     { type: "endWalls", on: endWalls },
+    { type: "deathMissiles", on: deathMissiles },
     ...WEAPON_NAMES.map((weapon) => ({
       type: "allow" as const,
       weapon,

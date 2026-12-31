@@ -177,7 +177,8 @@ interface Place {
 function placeOf(game: Prediction, r: Racer, alpha: number) {
   const fired = r.launching > 0 || r.cooldown > 0 ||
     hasMissile(game.world, r);
-  if (isAlive(r) || game.world.locked > 0 || fired) return null;
+  const { locked, deathMissiles } = game.world;
+  if (isAlive(r) || locked > 0 || fired || !deathMissiles) return null;
   if (game.locals.includes(r)) return placeOfOurs(r.id);
   const { aim } = r.input;
   const target = game.racers.find((c) => c.id === aim?.car && isAlive(c));

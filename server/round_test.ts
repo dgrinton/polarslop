@@ -1605,6 +1605,17 @@ Deno.test("nobody can lock on again until a while after their missile hits", () 
   assert(Math.abs(wait - COOLDOWN) <= 1, `${wait} ticks`);
 });
 
+Deno.test("without death missiles, nobody who's out can lock on", () => {
+  const { game, ghost, aim } = haunted();
+  game.world.deathMissiles = false;
+  for (let i = 0; i < FIRST_COOLDOWN + 3 * LOCK_TICKS; i++) {
+    aim(0, fire);
+    game.tick();
+    assertEquals([ghost.lock, ghost.launching], [0, 0]);
+  }
+  assertEquals(game.world.missiles, []);
+});
+
 Deno.test("knocked-out bots fire missiles at whoever is left", () => {
   const { game, players: [person, ...bots] } = startedRound(1, 2);
   const seen = new Set<number>();

@@ -54,6 +54,7 @@ const sizeEl = el("size") as HTMLInputElement;
 const mirrorEl = el("mirror") as HTMLInputElement;
 const endWallsEl = el("end-walls") as HTMLInputElement;
 const allWeaponsEl = el("all-weapons");
+const deathMissilesEl = el("death-missiles") as HTMLInputElement;
 const advancedEl = el("advanced");
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
@@ -158,6 +159,11 @@ for (const [rule, input] of RULE_INPUTS) {
 mirrorEl.addEventListener("change", () => {
   change({ type: "mirror", on: mirrorEl.checked });
   shown = ""; // put it back if that's not allowed
+});
+
+deathMissilesEl.addEventListener("change", () => {
+  change({ type: "deathMissiles", on: deathMissilesEl.checked });
+  shown = "";
 });
 
 endWallsEl.addEventListener("change", () => {
@@ -358,7 +364,7 @@ export function updateLobby(
   lobbyEl.hidden = !game || !(isLobby || hasResults || isOpen);
   if (!game || lobbyEl.hidden) return;
 
-  const { rules } = game.world;
+  const { rules, deathMissiles } = game.world;
   const { endWalls, banned } = options;
   const isHost = !!game.me && host === game.id;
   const { locals } = game;
@@ -387,6 +393,7 @@ export function updateLobby(
     isMirrored(),
     rules,
     endWalls,
+    deathMissiles,
     banned,
     round,
   ]);
@@ -400,6 +407,7 @@ export function updateLobby(
       suddenDeath: rounds.suddenDeath,
       mirror: isMirrored(),
       endWalls,
+      deathMissiles,
       banned,
       rules,
     });
@@ -485,11 +493,12 @@ export function updateLobby(
   }
   mirrorEl.checked = isMirrored();
   endWallsEl.checked = endWalls;
+  deathMissilesEl.checked = deathMissiles;
   // So that nothing hidden comes as a surprise.
   const isUsual = rounds.suddenDeath === DEFAULT_SUDDEN_DEATH &&
     Object.entries(USUAL_RULES).every(([rule, percent]) =>
       rules[rule as keyof Rules] === percent
-    ) && !isMirrored() && !endWalls && banned.length === 0;
+    ) && !isMirrored() && !endWalls && deathMissiles && banned.length === 0;
   advancedEl.textContent = isAdvanced
     ? "Hide advanced options"
     : `Advanced options${isUsual ? "" : " (changed)"}…`;
@@ -523,7 +532,8 @@ export function updateLobby(
       : ""
     : !isHost
     ? `${
-      settingsText(goal, rounds.suddenDeath, rules, options)
+      settingsText(goal, rounds.suddenDeath, rules, options) +
+      (deathMissiles ? "" : " No death missiles.")
     } Waiting for ${hostName} to start the game.`
     : players.length < 2
     ? "On your own, you can only practise."

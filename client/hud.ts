@@ -114,6 +114,7 @@ function banner(game: Prediction, round: Round) {
 function aimingHint({ world }: Prediction, me: Racer) {
   if (hasMissile(world, me)) return "Missile away!";
   if (me.launching > 0) return `Launching in ${Math.ceil(me.launching / 60)}…`;
+  if (!world.deathMissiles) return "You're out until the next round";
   if (me.cooldown > 0) {
     return `You're out. Missile ready in ${Math.ceil(me.cooldown / 60)}…`;
   }

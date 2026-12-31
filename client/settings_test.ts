@@ -19,6 +19,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
         suddenDeath: 4,
         mirror: true,
         endWalls: true,
+        deathMissiles: false,
         banned: ["mortar", "mine"],
         rules: { damage: 50, knockback: 200, size: 150 },
       };
@@ -31,6 +32,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
       assertEquals(game.rounds.suddenDeath, 4);
       assertEquals(game.world.rules, settings.rules);
       assertEquals([game.endWalls, game.banned], [true, settings.banned]);
+      assertEquals(game.world.deathMissiles, false);
       const blue = game.players.filter((p) => p.team === 0).length;
       assertEquals(blue, Math.ceil((bots + 1) / 2));
     }
@@ -45,6 +47,7 @@ Deno.test("only sensible settings are remembered", () => {
     suddenDeath: 5,
     mirror: false,
     endWalls: true,
+    deathMissiles: false,
     banned: ["laser"],
     rules: { damage: 0, knockback: RULE_LIMITS.knockback[1], size: 100 },
   };
@@ -57,6 +60,7 @@ Deno.test("only sensible settings are remembered", () => {
     { ...good, suddenDeath: 1.5 },
     { ...good, mirror: undefined },
     { ...good, endWalls: 1 },
+    { ...good, deathMissiles: 1 },
     { ...good, banned: ["trebuchet"] },
     { ...good, banned: "laser" },
     { ...good, rules: { damage: 50 } },
@@ -70,12 +74,20 @@ Deno.test("only sensible settings are remembered", () => {
   ];
   for (const b of bad) assertEquals(parseSettings(JSON.stringify(b)), null);
   // From before there was sudden death, or rules, walls or weapons to change.
-  const { suddenDeath: _, rules: __, endWalls: _e, banned: _b, ...old } = good;
+  const {
+    suddenDeath: _,
+    rules: __,
+    endWalls: _e,
+    deathMissiles: _d,
+    banned: _b,
+    ...old
+  } = good;
   assertEquals(parseSettings(JSON.stringify(old)), {
     ...old,
     suddenDeath: DEFAULT_SUDDEN_DEATH,
     rules: USUAL_RULES,
     endWalls: false,
+    deathMissiles: true,
     banned: [],
   });
   // And from before cars came in sizes.

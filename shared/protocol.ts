@@ -44,6 +44,8 @@ export type ClientMessage =
   | { type: "mirror"; on: boolean }
   /** From the host, in the lobby: always wall in the ends, or leave it to chance. */
   | { type: "endWalls"; on: boolean }
+  /** From the host, in the lobby: whether those who are out can fire missiles. */
+  | { type: "deathMissiles"; on: boolean }
   /** From the host, in the lobby: whether a weapon can be in the boxes. */
   | { type: "allow"; weapon: Weapon; on: boolean }
   /** From the host, in the lobby: play in this many teams, or 0 for none. */
@@ -212,6 +214,11 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   }
   if (m?.type === "endWalls") {
     return typeof m.on === "boolean" ? { type: "endWalls", on: m.on } : null;
+  }
+  if (m?.type === "deathMissiles") {
+    return typeof m.on === "boolean"
+      ? { type: "deathMissiles", on: m.on }
+      : null;
   }
   if (m?.type === "allow") {
     return WEAPON_NAMES.includes(m.weapon) && typeof m.on === "boolean"

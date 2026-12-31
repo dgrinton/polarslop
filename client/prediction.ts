@@ -75,6 +75,7 @@ export class Prediction {
     snakes: [],
     walls: ALL_WALLS,
     rules: USUAL_RULES,
+    deathMissiles: true,
     locked: 0,
   };
   /** Our inputs that the server hasn't acknowledged. */

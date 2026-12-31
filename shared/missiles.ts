@@ -115,7 +115,8 @@ function aim(world: World, r: Racer) {
   else if (hasMissile(world, r)) r.cooldown = COOLDOWN;
   else if (r.cooldown > 0) r.cooldown--;
   const { aim, fire } = r.input;
-  const target = !isAlive(r) && world.locked === 0 && aim &&
+  const target = world.deathMissiles && !isAlive(r) &&
+      world.locked === 0 && aim &&
       r.cooldown === 0 &&
       Math.hypot(aim.right, aim.up) < LOCK_RADIUS
     ? world.racers.find((t) => t.id === aim.car && isInReach(world, t))

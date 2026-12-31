@@ -129,6 +129,7 @@ export class Game {
     snakes: [],
     walls: ALL_WALLS,
     rules: USUAL_RULES,
+    deathMissiles: true,
     locked: 0,
   };
   round: Round;
@@ -352,6 +353,10 @@ export class Game {
     } else if (message.type === "endWalls") {
       if (player === this.host && this.round.phase === "lobby") {
         this.endWalls = message.on;
+      }
+    } else if (message.type === "deathMissiles") {
+      if (player === this.host && this.round.phase === "lobby") {
+        this.world.deathMissiles = message.on;
       }
     } else if (message.type === "allow") {
       if (player === this.host && this.round.phase === "lobby") {

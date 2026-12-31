@@ -216,6 +216,8 @@ export interface World<R extends Racer = Racer> {
   /** Which walls are standing. Changes every round. */
   walls: Standing;
   rules: Rules;
+  /** Those who are out can fire missiles. */
+  deathMissiles: boolean;
   /** Ticks left of the countdown, during which nobody can drive or shoot. */
   locked: number;
 }
