@@ -126,7 +126,7 @@ const DROP_OFFSET = 2.5;
  * Missiles lose track of their target for all of it, and bots let go of the
  * controls until it has faded halfway.
  */
-export const BLIND_TICKS = 100;
+export const BLIND_TICKS = 120;
 export const BLIND_FADE_TICKS = 100;
 
 export const SHOTGUN_RANGE = 7;
