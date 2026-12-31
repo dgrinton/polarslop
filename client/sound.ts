@@ -248,8 +248,11 @@ function playEngines(
     const { gearbox, voice } = machine;
     const ahead = car.vx * Math.sin(car.heading) +
       car.vz * Math.cos(car.heading);
+    const sideways = car.vx * Math.cos(car.heading) -
+      car.vz * Math.sin(car.heading);
     gearbox.update({
       speed: ahead / TOP_SPEED,
+      sideways: sideways / TOP_SPEED,
       throttle: input.throttle,
       isFree: game.world.locked > 0 || isAirborne(car) || isFlipped(car) ||
         hasFallen(car),

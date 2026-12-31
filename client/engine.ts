@@ -175,6 +175,12 @@ const GEARS = [0.2, 0.36, 0.55, 0.78, 1.12];
 /** Change up at these revs, and down when the lower gear would be at those. */
 const CHANGE_UP = 0.96;
 const CHANGE_DOWN = 0.66;
+/** The same with the throttle down, so that it pulls instead of bogging down. */
+const KICK_DOWN = 0.85;
+/** Sideways, as a fraction of the top speed: from here on it's a slide. */
+const SLIDING = 0.05;
+/** Don't change up in a slide, or for this many seconds after catching it. */
+const HOLD_SECONDS = 0.4;
 /** Seconds without power while changing gear. */
 const CHANGE_SECONDS = 0.11;
 /** The limiter cuts the power for this long. */
@@ -189,6 +195,11 @@ const FREE_DOWN = 1.3;
 export interface Driving {
   /** As a fraction of the top speed. Negative when reversing. */
   speed: number;
+  /**
+   * How fast it slides sideways, either way, as a fraction of the same. That
+   * doesn't turn the wheels, so it's only for telling when to change gear.
+   */
+  sideways: number;
   /** From -1, which brakes or reverses, to 1. */
   throttle: number;
   /** Whether the wheels aren't driving the car: in the air, or on the grid. */
@@ -203,12 +214,16 @@ export class Gearbox {
   /** How hard the engine works, from 0 to 1. */
   load = 0;
   #cut = 0;
+  #hold = 0;
 
-  update({ speed, throttle, isFree }: Driving, dt: number) {
+  update({ speed, sideways, throttle, isFree }: Driving, dt: number) {
     const isReversing = speed < 0.02 && throttle < 0;
     const wantsPower = throttle > 0 || isReversing;
     const going = Math.abs(speed);
     this.#cut = Math.max(0, this.#cut - dt);
+    this.#hold = wantsPower && Math.abs(sideways) > SLIDING
+      ? HOLD_SECONDS
+      : Math.max(0, this.#hold - dt);
 
     if (isFree) {
       this.gear = 0;
@@ -220,12 +235,14 @@ export class Gearbox {
       }
     } else {
       if (
-        going > GEARS[this.gear] * CHANGE_UP && this.gear < GEARS.length - 1
+        going > GEARS[this.gear] * CHANGE_UP &&
+        this.gear < GEARS.length - 1 && this.#hold === 0
       ) {
         this.gear++;
         if (wantsPower) this.#cut = CHANGE_SECONDS;
       } else if (
-        this.gear > 0 && going < GEARS[this.gear - 1] * CHANGE_DOWN
+        this.gear > 0 &&
+        going < GEARS[this.gear - 1] * (wantsPower ? KICK_DOWN : CHANGE_DOWN)
       ) this.gear--;
       let wanted = going / GEARS[this.gear];
       if (wantsPower && this.gear === 0) {
