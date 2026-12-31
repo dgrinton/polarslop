@@ -5,6 +5,7 @@
  * it's knocked out, it fires missiles at opponents.
  */
 import { BLINK_DISTANCE, blinkTo } from "../shared/blink.ts";
+import { isStandingStill } from "../shared/fave.ts";
 import { LOCK_TICKS } from "../shared/missiles.ts";
 import {
   brakingDistance,
@@ -86,6 +87,10 @@ const ROOM_TO_TURN = 3.5;
 const PICKUP_SIGHT = 30;
 /** How far ahead to look for someone to pass a bomb on to, or beside it. */
 const VICTIM_SIGHT = 45;
+/** How far ahead to look for things standing in the way... */
+const OBSTACLE_SIGHT = 90;
+/** ...and how far aside of the middle of them to pass. */
+const OBSTACLE_ROOM = 3;
 /** Chance per tick of noticing that there's someone to fire at. */
 const NOTICE_CHANCE = 1 / 12;
 /** Keep firing for this long after they're gone. */
@@ -232,9 +237,10 @@ export class Bot {
       racer.weapon === "flamethrower";
     const fire = canFire && this.#trigger(racer, world, isSeen) &&
       !(racer.weapon === "flashbang" && isTurnNear);
-    const target = (isSeen && (this.#victim(racer, world, progress) ||
+    const wanted = (isSeen && (this.#victim(racer, world, progress) ||
       this.#wantedPickup(racer, pickups, progress))) ||
       this.#lineAt(progress + 4 + speed * 0.4, speed);
+    const target = isSeen ? this.#around(car, wanted, world, progress) : wanted;
     const error = wrap(
       Math.atan2(target.x - car.x, target.z - car.z) - car.heading,
     );
@@ -479,6 +485,37 @@ export class Bot {
         room > brakingDistance(speed, HAIRPIN_SPEED)
       ? "good"
       : null;
+  }
+
+  /** Where to go instead, if there's a Fave standing on the way there. */
+  #around(car: Spot, to: Spot, { faves }: World, progress: number) {
+    // Along the road, as going by where it's headed would have it dither.
+    const [here, next] = [centreline(progress), centreline(progress + 1)];
+    const length = Math.hypot(next.x - here.x, next.z - here.z);
+    const dx = (next.x - here.x) / length;
+    const dz = (next.z - here.z) / length;
+    let best = to, nearest = OBSTACLE_SIGHT;
+    for (const { x, z } of faves.filter(isStandingStill)) {
+      const along = (x - car.x) * dx + (z - car.z) * dz;
+      if (along <= 0 || along >= nearest) continue;
+      const asideOf = (p: Spot) => (p.x - x) * dz - (p.z - z) * dx;
+      const [from, until] = [asideOf(car), asideOf(to)];
+      // Those further off than this are round a bend.
+      if (Math.abs(from) > 2 * TRACK_HALF_WIDTH) continue;
+      const isClear = from * until > 0 &&
+        Math.min(Math.abs(from), Math.abs(until)) >= OBSTACLE_ROOM;
+      if (isClear) continue;
+      // Past the side it's on already, if there's road there.
+      const side = from < 0 ? -1 : 1;
+      const room = [side, -side].map((s) => s * OBSTACLE_ROOM)
+        .find((r) => isOverRoad(x + dz * r, z - dx * r));
+      if (room === undefined) continue;
+      // Move over well before it gets there.
+      const over = room - until;
+      best = { x: to.x + dz * over, z: to.z - dx * over };
+      nearest = along;
+    }
+    return best;
   }
 
   /** While it's a bomb: the closest car ahead that it could pass that on to. */

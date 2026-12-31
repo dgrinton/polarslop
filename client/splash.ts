@@ -1,4 +1,4 @@
-/** Splashes where cars and iron balls fall into the sea, to see and hear. */
+/** Splashes where cars, iron balls and Faves fall into the sea, to see and hear. */
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { SEA_LEVEL } from "../shared/track.ts";
@@ -69,20 +69,23 @@ function splash({ x, z, vx, vz }: Moving) {
   });
 }
 
-/** Heights of the cars and balls that are yet to splash, a frame ago. */
+/** Heights of the cars and other things that are yet to splash, a frame ago. */
 let falling = new Map<number, number>();
 
 export function emitSplashes(game: Prediction | null, alpha: number) {
   const before = falling;
   falling = new Map();
-  const balls = game?.inFlight(game.world.balls, alpha) ?? [];
+  const others = game?.inFlight(
+    [...game.world.balls, ...game.world.faves],
+    alpha,
+  ) ?? [];
   const things = [
     ...(game?.racers ?? []).map(({ id, car }) => ({
       ...{ id, vx: car.vx, vz: car.vz },
       at: game!.pose(id, alpha),
     })),
     // Below zero, so as not to be mixed up with cars.
-    ...balls.map((b) => ({ id: -1 - b.id, vx: b.vx, vz: b.vz, at: b })),
+    ...others.map((b) => ({ id: -1 - b.id, vx: b.vx, vz: b.vz, at: b })),
   ];
   for (const { id, vx, vz, at: { x, y, z } } of things) {
     const last = before.get(id);

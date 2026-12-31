@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { spotOn } from "../shared/body.ts";
 import { FAVE_HEIGHT, landingOf, SEAT, STOMP_RADIUS } from "../shared/fave.ts";
 import { type Effect, isAlive } from "../shared/world.ts";
+import { play } from "./effects.ts";
 import { powder, smoke, spread } from "./particles.ts";
 import type { Pose as CarPose, Prediction } from "./prediction.ts";
 import { NOT_REFLECTED, scene } from "./scene.ts";
@@ -313,6 +314,8 @@ export function updateFaves(
         continue;
       }
       model.strike(fave.vy > 0 ? RISING : FALLING, part, false);
+      // It missed the road, and is on its way into the sea.
+      if (fave.y < 0) continue;
       // Where it's going to come down, for whoever is there.
       const landing = landingOf(fave);
       const mark = nextMark();
@@ -331,21 +334,21 @@ const GREY = new THREE.Color(0x8f959b);
 
 /** Snow and grit thrown out from under its feet as it lands. */
 export function showStomp({ x, y, z }: Extract<Effect, { kind: "stomp" }>) {
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 25; i++) {
     const angle = Math.random() * 2 * Math.PI;
-    const out = 5 + Math.random() * 9;
+    const out = 3 + Math.random() * 5;
     powder.add({
       x: x + Math.sin(angle) * 0.8,
       y: y + 0.2,
       z: z + Math.cos(angle) * 0.8,
       vx: Math.sin(angle) * out + spread(2),
-      vy: 3 + Math.random() * 5,
+      vy: 2 + Math.random() * 3,
       vz: Math.cos(angle) * out + spread(2),
       size: 0.7 + Math.random() * 1,
       color: DUST.clone().lerp(SHADED, Math.random()),
     });
   }
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 6; i++) {
     const angle = Math.random() * 2 * Math.PI;
     const out = 2 + Math.random() * 4;
     smoke.add({
@@ -357,6 +360,55 @@ export function showStomp({ x, y, z }: Extract<Effect, { kind: "stomp" }>) {
       vz: Math.cos(angle) * out,
       size: 1 + Math.random() * 0.8,
       color: GREY,
+    });
+  }
+}
+
+/** How long its bones fly about, in seconds. */
+const BREAK_SECONDS = 1.1;
+const BONE_FALL = 16;
+const bone = new THREE.CapsuleGeometry(LIMB, THIGH, 4, 10);
+const skull = new THREE.SphereGeometry(HEAD, 16, 12);
+
+/** It goes to pieces, all thrown about. */
+export function showBreak(
+  { id, x, y, z }: Extract<Effect, { kind: "break" }>,
+) {
+  const faded = material.clone();
+  faded.transparent = true;
+  const pieces = new THREE.Group();
+  pieces.position.set(x, y, z);
+  const flights = Array.from({ length: 10 }, (_, i) => {
+    const piece = new THREE.Mesh(i === 0 ? skull : bone, faded);
+    piece.castShadow = true;
+    const from = i === 0 ? FAVE_HEIGHT : FAVE_HEIGHT * i / 10;
+    const angle = i * 2.4 + id;
+    const out = 2 + Math.random() * 5;
+    const up = 3 + Math.random() * 5;
+    const spin = new THREE.Vector3().randomDirection();
+    const turns = 6 + Math.random() * 10;
+    pieces.add(piece);
+    return (seconds: number) => {
+      const height = from + up * seconds - BONE_FALL * seconds ** 2 / 2;
+      piece.position.set(
+        Math.sin(angle) * out * seconds,
+        Math.max(LIMB, height),
+        Math.cos(angle) * out * seconds,
+      );
+      piece.quaternion.setFromAxisAngle(spin, turns * seconds);
+    };
+  });
+  play(pieces, faded, BREAK_SECONDS, (t) => {
+    for (const fly of flights) fly(t * BREAK_SECONDS);
+    faded.opacity = Math.min(1, 3 * (1 - t));
+  });
+  for (let i = 0; i < 18; i++) {
+    powder.add({
+      ...{ x: x + spread(0.8), y: y + Math.random() * FAVE_HEIGHT },
+      ...{ z: z + spread(0.8), vx: spread(6), vy: 1 + Math.random() * 3 },
+      vz: spread(6),
+      size: 0.4 + Math.random() * 0.5,
+      color: DUST,
     });
   }
 }

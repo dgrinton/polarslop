@@ -20,7 +20,7 @@ import type { Pose, Prediction } from "./prediction.ts";
 import { carColor } from "./colors.ts";
 import { showBlink } from "./blink.ts";
 import { EXHAUSTS } from "./car_parts.ts";
-import { showStomp } from "./fave.ts";
+import { showBreak, showStomp } from "./fave.ts";
 import { scorch } from "./marks.ts";
 import { onMirror } from "./mirror.ts";
 import { objectPerItem } from "./objects.ts";
@@ -532,6 +532,7 @@ export function showEffect(effect: Effect) {
   if (effect.kind === "boom") explode(effect);
   else if (effect.kind === "stomp") showStomp(effect);
   else if (effect.kind === "bite") showBite(effect);
+  else if (effect.kind === "break") showBreak(effect);
   else if (effect.kind === "roar" || effect.kind === "hiss") return;
   else if (effect.kind === "bullet") {
     shoot(effect, { x: effect.toX, y: effect.toY, z: effect.toZ });

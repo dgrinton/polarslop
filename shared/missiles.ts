@@ -1,4 +1,5 @@
 /** Revenge for knocked-out players: lock on to a car, then launch a missile. */
+import { touchesFragile } from "./fragile.ts";
 import { type Car, DT, hasFallen, TOP_SPEED } from "./sim.ts";
 import {
   centreline,
@@ -15,6 +16,7 @@ import {
   MINE_BLAST_DISTANCE,
   MUZZLE_HEIGHT,
   nextShotId,
+  PROJECTILE_RADIUS,
   setOffMines,
   touchesCar,
 } from "./weapons.ts";
@@ -258,6 +260,7 @@ function stepMissile(missile: Missile, world: World) {
   return wall <= 1 || --missile.fuse <= 0 ||
     // They can fly over the sea, but only after someone.
     (!car && !isDrivable(missile.x, missile.z)) ||
+    touchesFragile(world, missile, PROJECTILE_RADIUS) ||
     world.racers.some(({ car }) => !hasFallen(car) && touchesCar(missile, car));
 }
 

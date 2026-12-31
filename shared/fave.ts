@@ -4,18 +4,22 @@
  * the leader, coming down on them. The same rules as in sim.ts apply: no clocks
  * and no randomness.
  */
+import { blastFragile } from "./fragile.ts";
 import { spotOn } from "./body.ts";
 import {
   applyExplosion,
+  bumpersOf,
   type Car,
   CAR_HEIGHT,
   CAR_RADIUS,
   DT,
   GRAVITY,
   hasFallen,
+  type Mover,
   TOP_SPEED,
 } from "./sim.ts";
-import { hurt, knockbackOf, nextShotId } from "./weapons.ts";
+import { SEA_LEVEL, surfaceAt } from "./track.ts";
+import { hurt, knockbackOf, nextShotId, widthOf } from "./weapons.ts";
 import { type Effect, isAlive, type Racer, type World } from "./world.ts";
 
 /** About three cars tall. */
@@ -24,8 +28,13 @@ export const FAVE_HEIGHT = 3 * CAR_HEIGHT;
 export const SEAT = { y: 1.3, z: -0.45 };
 /** Once fired, it crouches on the roof for this long before it jumps. */
 export const CROUCH_TICKS = 30;
-/** It stands where it came down for this long, and then it's gone. */
-export const REST_TICKS = 60;
+/**
+ * It stands where it came down for this long, also into the next round, unless
+ * something takes it down.
+ */
+export const STANDING_TICKS = 60 * 60;
+/** With more than this many about, the oldest one goes. */
+export const MAX_FAVES = 8;
 /** How high it jumps, in metres. */
 export const JUMP_HEIGHT = 10;
 /**
@@ -43,8 +52,10 @@ const AHEAD = 20;
 export const STOMP_RADIUS = 3.5;
 /** Right underneath, it does this much damage. Less further out. */
 const STOMP_DAMAGE = 55;
-/** Cars bounce off its legs, this far around where it stands. */
-export const LEG_REACH = 1.2;
+/** How hard it throws them, compared to an explosion. */
+const STOMP_KNOCKBACK = 0.5;
+/** Cars bounce off its legs. It's only as wide as its feet: half of that. */
+export const LEG_REACH = 0.45;
 const LEG_BOUNCE = 0.3;
 
 export interface Fave {
@@ -60,13 +71,17 @@ export interface Fave {
   rider: number | null;
   /** Ticks left of crouching before the jump. */
   crouch: number;
-  /** Ticks left of standing after it. */
-  rest: number;
+  /** Or falling into the sea, if it missed the road. */
   isJumping: boolean;
   /** Who it's jumping on, while it is. */
   target: number | null;
   /** For the effect when it comes down. */
   stompId: number;
+  /** The same for when it goes to pieces, which happens once it's hit. */
+  breakId: number;
+  isHit: boolean;
+  /** Ticks left of standing, once it has come down. */
+  ticks: number;
 }
 
 /** Seconds in the air, from the ground to the top and back. */
@@ -101,12 +116,15 @@ export function launchFave(world: World, racer: Racer, effects: Effect[]) {
     heading: car.heading,
     rider: racer.id,
     crouch: CROUCH_TICKS,
-    rest: 0,
     isJumping: false,
     target: null,
     stompId: nextShotId(racer),
+    breakId: nextShotId(racer),
+    isHit: false,
+    ticks: STANDING_TICKS,
   };
   world.faves.push(fave);
+  if (world.faves.length > MAX_FAVES) world.faves.shift();
   effects.push({ kind: "roar", id: fave.id, x, y, z });
 }
 
@@ -197,19 +215,21 @@ function ride(world: World, fave: Fave) {
 
 /** Throw and hurt every car under it, as it comes down. */
 function stomp(world: World, fave: Fave, effects: Effect[]) {
-  const { x, z } = fave;
+  const { x, y, z } = fave;
+  // There's only room for one. It isn't standing itself, until just after.
+  blastFragile(world, fave, STOMP_RADIUS);
   for (const r of world.racers) {
     const strength = applyExplosion(
       r.car,
       x,
-      0,
+      y,
       z,
-      knockbackOf(world),
+      knockbackOf(world) * STOMP_KNOCKBACK,
       STOMP_RADIUS,
     );
     hurt(world, r, strength * STOMP_DAMAGE);
   }
-  effects.push({ kind: "stomp", id: fave.stompId, x, y: 0, z });
+  effects.push({ kind: "stomp", id: fave.stompId, x, y, z });
 }
 
 function fly(world: World, fave: Fave, effects: Effect[]) {
@@ -219,50 +239,101 @@ function fly(world: World, fave: Fave, effects: Effect[]) {
   if (target && !hasFallen(target.car) && left > LAST_LOOK) {
     aimAt(fave, target.car, left, STEER * DT);
   }
+  const before = fave.y;
   fave.vy -= GRAVITY * DT;
   fave.x += fave.vx * DT;
   fave.y += fave.vy * DT;
   fave.z += fave.vz * DT;
-  if (fave.y > 0 || fave.vy >= 0) return;
-  fave.y = 0;
+  const top = surfaceAt(fave.x, fave.z)?.y;
+  if (fave.vy >= 0 || fave.y > (top ?? 0)) return;
+  // Past the edge there's nothing to stand on, and then it's too late.
+  if (top === undefined || before < 0) {
+    fave.target = null;
+    return;
+  }
+  fave.y = top;
   fave.vx = fave.vy = fave.vz = 0;
+  stomp(world, fave, effects);
   fave.isJumping = false;
   fave.target = null;
-  fave.rest = REST_TICKS;
-  stomp(world, fave, effects);
 }
 
-/** Push a car out from between its legs, and bounce it off them. */
-function bounceOffLegs(fave: Fave, car: Car) {
-  if (hasFallen(car) || car.y > FAVE_HEIGHT) return;
-  const dx = car.x - fave.x;
-  const dz = car.z - fave.z;
+/**
+ * Push something round out from between its legs, and bounce it off. Cars are
+ * two of those, this far ahead of their middle.
+ */
+function bounceOffLegs(
+  fave: Fave,
+  mover: Mover,
+  radius: number,
+  ahead = { x: 0, z: 0 },
+) {
+  if (hasFallen(mover) || mover.y > fave.y + FAVE_HEIGHT) return;
+  const dx = mover.x + ahead.x - fave.x;
+  const dz = mover.z + ahead.z - fave.z;
   const distance = Math.hypot(dx, dz);
-  const reach = CAR_RADIUS * car.size + LEG_REACH;
+  const reach = radius + LEG_REACH;
   if (distance >= reach) return;
   // Right on top of it, any way out will do.
   const [nx, nz] = distance > 1e-6
     ? [dx / distance, dz / distance]
     : [Math.sin(fave.heading), Math.cos(fave.heading)];
-  car.x += nx * (reach - distance);
-  car.z += nz * (reach - distance);
-  const into = -(car.vx * nx + car.vz * nz);
+  mover.x += nx * (reach - distance);
+  mover.z += nz * (reach - distance);
+  const into = -(mover.vx * nx + mover.vz * nz);
   if (into <= 0) return;
-  car.vx += nx * into * (1 + LEG_BOUNCE);
-  car.vz += nz * into * (1 + LEG_BOUNCE);
+  mover.vx += nx * into * (1 + LEG_BOUNCE);
+  mover.vz += nz * into * (1 + LEG_BOUNCE);
 }
 
-/** Advance every Fave that's about by a tick. Those that have rested go. */
+function bounceCar(fave: Fave, car: Car) {
+  const [sin, cos] = [Math.sin(car.heading), Math.cos(car.heading)];
+  for (const o of bumpersOf(car)) {
+    bounceOffLegs(fave, car, widthOf(car), { x: sin * o, z: cos * o });
+  }
+}
+
+/** Whether it came down on the road, and now stands there. */
+export const isStandingStill = ({ rider, isJumping }: Fave) =>
+  rider === null && !isJumping;
+
+/** Those a shot can hit at some height: any one of those takes it down. */
+export const standingAt = ({ faves }: World, height: number) =>
+  faves.filter((f) =>
+    isStandingStill(f) && height >= f.y && height <= f.y + FAVE_HEIGHT
+  );
+
+/** Take down those that a blast reaches. */
+export function blastFaves(
+  { faves }: World,
+  { x, y, z }: { x: number; y: number; z: number },
+  distance: number,
+) {
+  for (const f of faves.filter(isStandingStill)) {
+    const above = Math.max(f.y - y, 0, y - f.y - FAVE_HEIGHT);
+    if (Math.hypot(f.x - x, above, f.z - z) < distance) f.isHit = true;
+  }
+}
+
+/**
+ * Advance every Fave that's about by a tick. Those that sank or were hit are
+ * gone.
+ */
 export function stepFaves(world: World, effects: Effect[]) {
   for (const fave of world.faves) {
     if (fave.rider !== null) ride(world, fave);
     else if (fave.isJumping) fly(world, fave, effects);
     else {
-      for (const r of world.racers) bounceOffLegs(fave, r.car);
-      fave.rest--;
+      // Like oil, it waits for the countdown.
+      if (world.locked === 0) fave.ticks--;
+      for (const r of world.racers) bounceCar(fave, r.car);
+      for (const b of world.balls) bounceOffLegs(fave, b, CAR_RADIUS * b.size);
     }
   }
+  for (const { isHit, breakId, x, y, z } of world.faves) {
+    if (isHit) effects.push({ kind: "break", id: breakId, x, y, z });
+  }
   world.faves = world.faves.filter((f) =>
-    f.rider !== null || f.isJumping || f.rest > 0
+    !f.isHit && f.ticks > 0 && f.y > SEA_LEVEL - FAVE_HEIGHT
   );
 }

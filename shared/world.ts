@@ -171,6 +171,8 @@ export type Effect =
     /** Fave jumping, and coming down. */
     | { kind: "roar" }
     | { kind: "stomp" }
+    /** And going to pieces. */
+    | { kind: "break" }
     /** The snake leaving, and its head running into a car. */
     | { kind: "hiss" }
     | { kind: "bite" }

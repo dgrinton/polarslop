@@ -1,4 +1,5 @@
 /** The authoritative game. Knows nothing about sockets or clocks. */
+import { isStandingStill } from "../shared/fave.ts";
 import {
   type ClientMessage,
   type GuestInput,
@@ -459,6 +460,7 @@ export class Game {
     this.#wantsReset = false;
     this.world.slicks = [];
     this.world.mines = [];
+    this.world.faves = [];
     this.#front = STARTS[0];
   }
 
@@ -487,7 +489,8 @@ export class Game {
     Object.assign(this.world, {
       shells: [],
       missiles: [],
-      faves: [],
+      // Those that stand on the road stay, like oil and mines.
+      faves: this.world.faves.filter(isStandingStill),
       snakes: [],
       balls: [],
       locked: 0,
@@ -654,6 +657,9 @@ export class Game {
     this.world.slicks = this.world.slicks.filter(clear);
     this.world.mines = this.world.mines.filter(clear);
     this.world.balls = this.world.balls.filter(clear);
+    this.world.faves = this.world.faves.filter((f) =>
+      !isStandingStill(f) || clear(f)
+    );
     p.health = MAX_HEALTH;
     p.weapon = null;
     p.ammo =

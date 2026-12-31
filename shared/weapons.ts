@@ -29,6 +29,12 @@ import { canDropBall, dropBall } from "./ball.ts";
 import { blink } from "./blink.ts";
 import { lightFuse } from "./bomb.ts";
 import { launchFave } from "./fave.ts";
+import {
+  blastFragile,
+  fragileAt,
+  type Part,
+  touchesFragile,
+} from "./fragile.ts";
 import { launchSnake } from "./snake.ts";
 import { isLaunched, launch } from "./quadcopter.ts";
 import {
@@ -64,7 +70,7 @@ export type Weapon = keyof typeof WEAPONS;
 export const WEAPON_NAMES = Object.keys(WEAPONS) as Weapon[];
 
 /** Of mortar shells and missiles. */
-const PROJECTILE_RADIUS = 0.3;
+export const PROJECTILE_RADIUS = 0.3;
 /** Height of guns above the ground. */
 export const MUZZLE_HEIGHT = 0.7;
 const MUZZLE_OFFSET = 2.2;
@@ -131,7 +137,7 @@ const OILED_TICKS = 120;
 
 export const MINE_RADIUS = 0.6;
 const MINE_TRIGGER_DISTANCE = 2;
-/** Mortar shells and missiles set off mines from further away. */
+/** Blasts set off mines, and take down Faves, from this far away. */
 export const MINE_BLAST_DISTANCE = 5;
 /** Bullets hit mines that they pass this close to, from the middle. */
 const MINE_WIDTH = 1;
@@ -280,7 +286,7 @@ function reach(
 
 /**
  * Where a straight shot from a car ends up, and what it hits, if anything. Shots
- * from the road hit live mines too.
+ * from the road hit live mines too, and any hit a Fave.
  */
 export function castRay(
   world: World,
@@ -293,6 +299,7 @@ export function castRay(
   let distance = reach(world, from, GUN_RANGE);
   let target: Racer | null = null;
   let mine: Mine | null = null;
+  let fragile: Part["of"] | null = null;
   for (const r of targets(world, shooter)) {
     const radius = BUMPER_RADIUS * r.car.size;
     for (const o of bumpersOf(r.car)) {
@@ -311,12 +318,24 @@ export function castRay(
     if (m.arming > 0 || along < 0 || Math.abs(aside) > MINE_WIDTH) continue;
     if (along < distance) [distance, target, mine] = [along, null, m];
   }
-  return { distance, target, mine, x: x + dx * distance, z: z + dz * distance };
+  for (const p of fragileAt(world, from.y + MUZZLE_HEIGHT)) {
+    const along = (p.x - x) * dx + (p.z - z) * dz;
+    const aside = (p.x - x) * dz - (p.z - z) * dx;
+    if (along < 0 || Math.abs(aside) > p.radius) continue;
+    if (along < distance) {
+      [distance, target, mine, fragile] = [along, null, null, p.of];
+    }
+  }
+  return {
+    ...{ distance, target, mine, fragile },
+    x: x + dx * distance,
+    z: z + dz * distance,
+  };
 }
 
 /**
  * Which way a machinegun points: at the car nearest to straight ahead, out of
- * those it could hit, or else at a mine.
+ * those it could hit, or else at a mine or a Fave.
  */
 export function aimGun(
   world: World,
@@ -342,6 +361,9 @@ export function aimGun(
   }
   if (least < AUTO_AIM) return best;
   for (const m of world.mines) consider(m, (h) => h.mine === m);
+  for (const p of fragileAt(world, from.y + MUZZLE_HEIGHT)) {
+    consider(p, (h) => h.fragile === p.of);
+  }
   return best;
 }
 
@@ -358,6 +380,7 @@ function fireBullet(world: World, racer: Racer, effects: Effect[]) {
     hit.target.car.vx += Math.sin(heading) * push;
     hit.target.car.vz += Math.cos(heading) * push;
   } else if (hit.mine) blowUp(world, [hit.mine], effects);
+  else if (hit.fragile) hit.fragile.isHit = true;
   effects.push({
     kind: "bullet",
     id,
@@ -381,6 +404,9 @@ function burn(world: World, racer: Racer, effects: Effect[]) {
     if (isInFlame(world, car, target.car, widthOf(target.car))) {
       hurt(world, target, FLAME_DAMAGE);
     }
+  }
+  for (const p of fragileAt(world, car.y + MUZZLE_HEIGHT)) {
+    if (isInFlame(world, car, { ...p, y: car.y }, p.radius)) p.of.isHit = true;
   }
   if (isAirborne(car)) return;
   for (const s of world.slicks) {
@@ -468,6 +494,12 @@ function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
     target.car.vz += az * push;
     hop(target.car, SHOTGUN_HOP * knockback);
     topple(target.car, ax, az, SHOTGUN_SPIN * strength * knockback);
+  }
+  for (const p of fragileAt(world, car.y + MUZZLE_HEIGHT)) {
+    const at = { ...p, y: car.y };
+    if (shotgunReach(world, car, at, p.radius, SHOTGUN_RANGE)) {
+      p.of.isHit = true;
+    }
   }
   const { heading, pitch, roll } = car;
   effects.push({
@@ -576,6 +608,9 @@ function fireLaser(world: World, racer: Racer, effects: Effect[]) {
     target.car.vz += az * LASER_PUSH * knockback;
     hop(target.car, LASER_HOP * knockback);
     topple(target.car, ax, az, LASER_SPIN * knockback);
+  }
+  for (const p of fragileAt(world, car.y + MUZZLE_HEIGHT)) {
+    if (isInBeam(car, end.distance, p, p.radius)) p.of.isHit = true;
   }
   effects.push({
     kind: "laser",
@@ -789,7 +824,8 @@ export function stepShells(world: World, effects: Effect[]) {
 }
 
 /** Advance a shell by one tick. Returns whether it goes off. */
-function stepShell(shell: Shell, { racers, walls }: World) {
+function stepShell(shell: Shell, world: World) {
+  const { racers, walls } = world;
   const wasAbove = shell.y > 0;
   shell.vy -= GRAVITY * DT;
   shell.y += shell.vy * DT;
@@ -805,9 +841,9 @@ function stepShell(shell: Shell, { racers, walls }: World) {
     shell.y = 0;
     return true;
   }
-  return racers.some(({ id, car }) =>
-    id !== shell.owner && !hasFallen(car) && touchesCar(shell, car)
-  );
+  return touchesFragile(world, shell, PROJECTILE_RADIUS) || racers.some((
+    { id, car },
+  ) => id !== shell.owner && !hasFallen(car) && touchesCar(shell, car));
 }
 
 export function touchesCar(
@@ -823,7 +859,7 @@ export function touchesCar(
   );
 }
 
-/** Throw and damage every car near a point. */
+/** Throw and damage every car near a point, and take down any Fave. */
 export function explode(
   world: World,
   { id, x, y, z }: { id: number; x: number; y: number; z: number },
@@ -832,5 +868,6 @@ export function explode(
     const strength = applyExplosion(r.car, x, y, z, knockbackOf(world));
     hurt(world, r, strength * BLAST_DAMAGE);
   }
+  blastFragile(world, { x, y, z }, MINE_BLAST_DISTANCE);
   return { kind: "boom", id, x, y, z };
 }

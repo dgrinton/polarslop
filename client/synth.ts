@@ -322,6 +322,19 @@ export class Synth {
     }
   }
 
+  /** Fave going to pieces: a crack, and then bones all over the road. */
+  bones(place: Place) {
+    this.#hiss(place, 2, 0.12, "bandpass", [2400, 700], { q: 1.5 });
+    this.#tone(place, 1, 0.18, "triangle", [320 * vary(0.1), 90]);
+    for (let i = 0; i < 9; i++) {
+      const pitch = 500 + Math.random() * 700;
+      this.#tone(place, 0.5 * Math.random(), 0.06, "triangle", [
+        pitch,
+        pitch * 0.8,
+      ], { delay: 0.15 + Math.random() * 0.8 });
+    }
+  }
+
   /** Fave jumping: a bellow from something very big and not at all friendly. */
   roar(place: Place) {
     const pitch = 62 * vary(0.12);

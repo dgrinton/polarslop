@@ -4,14 +4,26 @@ import { Pickups } from "../server/pickups.ts";
 import {
   CROUCH_TICKS,
   FAVE_HEIGHT,
+  isStandingStill,
   LAST_LOOK,
   LEG_REACH,
-  REST_TICKS,
+  MAX_FAVES,
+  STANDING_TICKS,
   STOMP_RADIUS,
   timeToLand,
 } from "./fave.ts";
-import { CAR_HEIGHT, CAR_RADIUS, IDLE, type Input, TOP_SPEED } from "./sim.ts";
-import { TURN_RADIUS } from "./track.ts";
+import { CAR_WIDTH } from "./body.ts";
+import {
+  BUMPER_OFFSET,
+  BUMPER_RADIUS,
+  CAR_HEIGHT,
+  CAR_RADIUS,
+  IDLE,
+  type Input,
+  spawnCar,
+  TOP_SPEED,
+} from "./sim.ts";
+import { STRAIGHT_HALF, TURN_RADIUS } from "./track.ts";
 import { giveWeapon, type Weapon, WEAPON_NAMES } from "./weapons.ts";
 import { MAX_HEALTH, stepWorld, type World } from "./world.ts";
 
@@ -90,9 +102,10 @@ Deno.test("fired, Fave crouches on the roof, roars, then jumps on the leader", (
   const { effects } = game.snapshots()[0][1];
   assertEquals(effects.map((e) => e.kind), ["stomp"]);
   // It stands there for a while, and then it's gone.
-  assertEquals(fave.rest, REST_TICKS);
-  run(game, REST_TICKS - 1);
+  const { x, y, z } = fave;
+  run(game, STANDING_TICKS - 1);
   assertEquals(game.world.faves, [fave]);
+  assertEquals([fave.x, fave.y, fave.z], [x, y, z]);
   game.tick();
   assertEquals(game.world.faves, []);
 });
@@ -108,7 +121,7 @@ Deno.test("Fave lands on a leader who keeps their speed up, even flat out", () =
       press(game, target, { ...gas, throttle });
       game.tick();
     }
-    assert(fave.rest > 0, "landed");
+    assert(isStandingStill(fave), "landed");
     const missed = Math.hypot(fave.x - target.car.x, fave.z - target.car.z);
     assert(missed < 3, `missed by ${missed} m with throttle ${throttle}`);
     assert(target.health < MAX_HEALTH, `unhurt with throttle ${throttle}`);
@@ -128,7 +141,7 @@ Deno.test("a leader who brakes and swerves at the last moment gets away", () => 
     press(game, target, isLate ? dodge : { ...gas, throttle: 0.6 });
     game.tick();
   }
-  assert(fave.rest > 0, "landed");
+  assert(isStandingStill(fave), "landed");
   const missed = Math.hypot(fave.x - target.car.x, fave.z - target.car.z);
   assert(missed > STOMP_RADIUS, `missed by only ${missed} m`);
   assertEquals(target.health, MAX_HEALTH);
@@ -174,7 +187,157 @@ Deno.test("cars bounce off Fave's legs while it stands there", () => {
   });
   run(game, 30);
   assert(target.car.vz < 0, `${target.car.vz}`);
-  assert(fave.z - target.car.z >= CAR_RADIUS + LEG_REACH - 1e-6);
+  assert(
+    fave.z - target.car.z >= BUMPER_OFFSET + BUMPER_RADIUS + LEG_REACH - 1e-6,
+  );
+});
+
+Deno.test("Fave is only as wide as its feet, so cars can pass close by", () => {
+  const passes = (gap: number) => {
+    const { game, shooter, target } = pair();
+    const { fave } = throwFave(game, shooter);
+    const aside = CAR_WIDTH / 2 + LEG_REACH + gap;
+    Object.assign(target.car, spawnCar(), {
+      ...{ x: fave.x + aside, y: 0, z: fave.z - 8, vz: 20 },
+    });
+    run(game, 40);
+    return target.car.z > fave.z && Math.abs(target.car.vx) < 0.5;
+  };
+  assert(passes(0.05));
+  assert(!passes(-0.6));
+});
+
+Deno.test("a standing Fave is still there in the next round", () => {
+  const game = new Game({ pickups: false, debug: true });
+  const [a, b] = [game.join()!, game.join()!];
+  game.tick();
+  while (game.world.locked > 0) game.tick();
+  giveWeapon(a, "fave");
+  a.reload = 0;
+  const { fave } = throwFave(game, a);
+  assert(isStandingStill(fave));
+  // Away from any start, as those get cleared.
+  Object.assign(fave, { x: TURN_RADIUS, y: 0, z: STRAIGHT_HALF / 2 });
+  const { number } = game.rounds;
+  b.health = 0;
+  for (let i = 0; i < 60 * 20 && game.rounds.number === number; i++) {
+    game.tick();
+  }
+  assert(game.rounds.number > number, "next round");
+  assertEquals(game.world.faves, [fave]);
+  // It waits for the countdown.
+  const { ticks } = fave;
+  assert(game.world.locked > 1);
+  game.tick();
+  assertEquals(fave.ticks, ticks);
+  // Starting all over clears the road.
+  game.receive(a, { type: "reset" });
+  game.tick();
+  assertEquals(game.world.faves, []);
+});
+
+Deno.test("there are never too many Faves", () => {
+  const { game: practice, shooter } = pair();
+  for (let i = 0; i < MAX_FAVES + 2; i++) {
+    giveWeapon(shooter, "fave");
+    shooter.reload = 0;
+    shooter.input = { ...fire };
+    stepWorld(practice.world);
+  }
+  assertEquals(practice.world.faves.length, MAX_FAVES);
+});
+
+Deno.test("Fave falls into the sea if it misses the road", () => {
+  const { game, shooter, target } = pair();
+  press(game, shooter, fire);
+  game.tick();
+  const [fave] = game.world.faves;
+  while (!fave.isJumping) game.tick();
+  fave.target = null;
+  Object.assign(fave, { x: 0, y: 5, z: 0, vx: 0, vz: 0, vy: 0 });
+  let stomps = 0;
+  for (let i = 0; i < 180; i++) {
+    stomps += stepWorld(game.world).filter((e) => e.kind === "stomp").length;
+  }
+  assertEquals([game.world.faves, stomps], [[], 0]);
+  assertEquals(target.health, MAX_HEALTH);
+});
+
+Deno.test("any weapon or explosion takes down a Fave that stands there", () => {
+  /** Whether it breaks, this far ahead of a car that fires this. */
+  const breaks = (weapon: Weapon, ahead: number, aside = 0) => {
+    const { game, shooter, target } = pair();
+    const { fave } = throwFave(game, shooter);
+    // Out of the way.
+    Object.assign(target.car, spawnCar(), { x: TURN_RADIUS, y: 0, z: 0 });
+    Object.assign(shooter.car, spawnCar(), {
+      ...{ x: fave.x + aside, y: 0, z: fave.z - ahead, heading: 0 },
+    });
+    giveWeapon(shooter, weapon);
+    shooter.reload = 0;
+    shooter.input = { ...fire };
+    for (let i = 0; i < 200; i++) {
+      const effects = stepWorld(game.world);
+      if (effects.some((e) => e.kind === "break")) {
+        assertEquals(game.world.faves.includes(fave), false);
+        return true;
+      }
+    }
+    return false;
+  };
+  for (
+    const [weapon, ahead] of [
+      ["machinegun", 40],
+      ["flamethrower", -8],
+      ["shotgun", 6],
+      ["laser", 60],
+      ["mortar", 34],
+    ] as const
+  ) assert(breaks(weapon, ahead), weapon);
+  assert(!breaks("machinegun", 40, 8));
+  assert(!breaks("flamethrower", 8));
+});
+
+Deno.test("Fave comes down on another one that stands there", () => {
+  const { game, shooter } = pair();
+  const { fave } = throwFave(game, shooter);
+  const above = {
+    ...{ ...fave, id: -1, breakId: -2, stompId: -3 },
+    ...{ y: 1, vy: -10, isJumping: true },
+  };
+  game.world.faves.push(above);
+  for (let i = 0; i < 10; i++) stepWorld(game.world);
+  assertEquals(game.world.faves, [above]);
+  assert(isStandingStill(above));
+});
+
+Deno.test("iron balls bounce off Fave too", () => {
+  const { game, shooter } = pair();
+  const { fave } = throwFave(game, shooter);
+  const { x, z } = fave;
+  game.world.balls = [
+    { id: -1, x, y: 0, z: z - 8, vx: 0, vy: 0, vz: 15, size: 1.2 },
+  ];
+  for (let i = 0; i < 60; i++) stepWorld(game.world);
+  assert(game.world.balls[0].vz < 0);
+});
+
+Deno.test("bots drive round a Fave that stands in their way", () => {
+  for (const aside of [-3, -1, 0, 1, 3]) {
+    const { game, shooter } = pair();
+    const { fave } = throwFave(game, shooter);
+    for (const p of [...game.players]) game.leave(p);
+    const bot = game.addBot()!;
+    Object.assign(bot.car, { x: -TURN_RADIUS, z: -60, vz: 20 });
+    Object.assign(fave, { x: -TURN_RADIUS + aside, y: 0, z: 20 });
+    game.world.faves = [fave];
+    let ticks = 0;
+    while (bot.car.z < 40 && ticks < 60 * 8) {
+      game.tick();
+      ticks++;
+    }
+    assert(ticks < 60 * 6, `${ticks} ticks, ${aside} m aside`);
+  }
 });
 
 Deno.test("Fave survives being sent as JSON", () => {

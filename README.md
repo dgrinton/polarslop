@@ -98,8 +98,8 @@ The version is at the bottom left: the number of commits, and the last one.
   your roof until you fire. Then it roars, crouches, and jumps at the leader,
   or at the car behind you if that's you, and comes down on them. It only hurts
   whoever is right under it, and stops following them for the last moment, so
-  swerve when you hear it. It stands where it landed for a second, and cars
-  bounce off its legs.
+  swerve when you hear it. It stands where it landed for a minute, and
+  cars bounce off its legs. Any weapon that hits it takes it down.
 - Blink teleports you a short way forwards, through whatever is in between, but
   not into a wall. Land right on top of a car to blow it up into the air. Cars
   that you only just touch are pushed aside. Nothing shows you where you'll end
