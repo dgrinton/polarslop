@@ -3,6 +3,8 @@ import { Game, type Player } from "./game.ts";
 
 /** Every room takes some work each tick, played in or not. */
 export const MAX_ROOMS = 20;
+/** How many of them one address can open, so that nobody takes them all. */
+export const MAX_ROOMS_EACH = 4;
 
 const FIRST_WORDS = [
   "chilly",
@@ -28,6 +30,8 @@ const SECOND_WORDS = [
 export interface Room {
   name: string;
   game: Game;
+  /** The address of whoever opened it. */
+  openedFrom: string;
 }
 
 export class Rooms {
@@ -49,11 +53,19 @@ export class Rooms {
   join(
     name: string,
     playerName: string,
+    from = "",
   ): { room: Room; player: Player } | "room" | "server" {
     let room = this.#rooms.get(name);
     if (!room) {
-      if (this.#rooms.size >= MAX_ROOMS) return "server";
-      room = { name: name || this.#unusedName(), game: this.createGame() };
+      const theirs = this.all.filter((r) => from && r.openedFrom === from);
+      if (this.#rooms.size >= MAX_ROOMS || theirs.length >= MAX_ROOMS_EACH) {
+        return "server";
+      }
+      room = {
+        name: name || this.#unusedName(),
+        game: this.createGame(),
+        openedFrom: from,
+      };
     }
     const player = room.game.join(playerName);
     if (!player) return "room";

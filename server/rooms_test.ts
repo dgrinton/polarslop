@@ -2,7 +2,7 @@ import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { parseClientMessage } from "../shared/protocol.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
 import { Game } from "./game.ts";
-import { MAX_ROOMS, Rooms } from "./rooms.ts";
+import { MAX_ROOMS, MAX_ROOMS_EACH, Rooms } from "./rooms.ts";
 
 function joined(rooms: Rooms, name: string) {
   const result = rooms.join(name, "");
@@ -63,4 +63,14 @@ Deno.test("room names are the same however they're typed", () => {
     );
     assertEquals(m, { type: "join", name: "", room: "daves-room" });
   }
+});
+
+Deno.test("one address can't open every room, but can still join others", () => {
+  const rooms = new Rooms(() => new Game());
+  for (let i = 0; i < MAX_ROOMS_EACH; i++) {
+    assert(typeof rooms.join(`room-${i}`, "", "1.2.3.4") === "object");
+  }
+  assertEquals(rooms.join("another", "", "1.2.3.4"), "server");
+  assert(typeof rooms.join("another", "", "5.6.7.8") === "object");
+  assert(typeof rooms.join("another", "", "1.2.3.4") === "object");
 });
