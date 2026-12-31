@@ -33,6 +33,7 @@ const WEAPON_LABELS: Record<Weapon, string> = {
   mine: "Mine (dropped behind)",
   laser: "Laser cannon (hold fire to charge)",
   quadcopter: "Quadcopter (fire to jump)",
+  fave: "Fave (fire to send it at the leader)",
 };
 const GO_SECONDS = 1;
 const LEFT_BEHIND = "Too far from the leader!";

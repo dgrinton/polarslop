@@ -3,6 +3,7 @@
  * to predict what the server will say, so the same rules apply as in sim.ts:
  * no clocks and no randomness.
  */
+import { type Fave, stepFaves } from "./fave.ts";
 import { stepQuadcopter } from "./quadcopter.ts";
 import {
   type Car,
@@ -153,6 +154,9 @@ export type Effect =
   & { id: number; x: number; y: number; z: number }
   & (
     | { kind: "boom" }
+    /** Fave jumping, and coming down. */
+    | { kind: "roar" }
+    | { kind: "stomp" }
     | { kind: "bullet" | "laser"; toX: number; toY: number; toZ: number }
     | { kind: "shotgun"; heading: number; pitch: number; roll: number }
   );
@@ -181,6 +185,8 @@ export interface World<R extends Racer = Racer> {
   slicks: Slick[];
   mines: Mine[];
   missiles: Missile[];
+  /** Any Faves that have been fired, until they've come down and gone. */
+  faves: Fave[];
   /** Which walls are standing. Changes every round. */
   walls: Standing;
   rules: Rules;
@@ -289,6 +295,7 @@ export function stepWorld(world: World): Effect[] {
       collide(racers[i].car, racers[j].car);
     }
   }
+  stepFaves(world, effects);
   for (const r of racers) if (isAlive(r)) trackDistance(r);
   forgiveLaps(world);
   stepSlicks(world);

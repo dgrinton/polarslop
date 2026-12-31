@@ -7,7 +7,7 @@ import { createWeaponModel, MOUNT, ROTOR_RADIUS } from "./weapon_models.ts";
 
 /** The space a weapon takes up on a car that's standing at the origin. */
 function boundsOf(weapon: Weapon) {
-  const model = createWeaponModel(weapon);
+  const model = createWeaponModel(weapon)!;
   model.position.set(0, MOUNT.y, MOUNT.z);
   model.updateMatrixWorld(true);
   return new THREE.Box3().setFromObject(model, true);

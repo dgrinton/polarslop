@@ -202,6 +202,8 @@ function playOneShots(
     if (!isNew(e.kind, e.id)) continue;
     const place = heardFrom(e);
     if (e.kind === "boom") synth?.explosion(place);
+    else if (e.kind === "stomp") synth?.stomp(place);
+    else if (e.kind === "roar") synth?.roar(place);
     else if (e.kind === "bullet") synth?.bullet(place);
     else if (e.kind === "laser") synth?.laser(place);
     else synth?.shotgun(place);

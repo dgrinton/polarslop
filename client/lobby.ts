@@ -178,7 +178,11 @@ export function enableLobby(sendMessage: typeof send) {
   onPress("Escape", () => !isLobby && !isFinished && toggle());
 }
 
-const settingsText = (goal: number, suddenDeath: number, rules: Rules) =>
+const settingsText = (
+  goal: number,
+  suddenDeath: number,
+  rules: Rules,
+) =>
   (goal > 0 ? `First to ${goal} points.` : "No end.") +
   (suddenDeath > 0 ? ` Sudden death after ${suddenDeath} rounds.` : "") +
   (rules.damage !== USUAL_RULES.damage ? ` Damage ${rules.damage}%.` : "") +
