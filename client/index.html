@@ -462,7 +462,11 @@
     #start :is(#watch, #watch-solo) {
       background: #0d3566cc;
     }
-    #start :is(input, button):focus-visible {
+    #start a {
+      justify-self: center;
+      color: inherit;
+    }
+    #start :is(input, button, a):focus-visible {
       outline: 3px solid #fff;
       outline-offset: 2px;
     }
@@ -618,7 +622,7 @@
         width: min(584px, 100% - 40px);
       }
       #start h1 {
-        grid-row: 1 / span 4;
+        grid-row: 1 / span 6;
         align-self: center;
         margin: 0;
       }
@@ -825,6 +829,7 @@
       <button>Join</button>
       <button id="watch" type="button">Watch the bots</button>
       <button id="watch-solo" type="button">Watch one bot drive alone</button>
+      <a id="back" href="../" hidden>Back to the bucket</a>
     </form>
     <div id="turn-phone">Turn your phone sideways</div>
     <div id="badges"></div>
@@ -916,6 +921,6 @@
     <div id="speed" class="hud"></div>
     <!-- The server fills this in. -->
     <div id="version" class="hud">{version}</div>
-    <script type="module" src="/main.js"></script>
+    <script type="module" src="main.js"></script>
   </body>
 </html>

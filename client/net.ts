@@ -43,8 +43,10 @@ export function connect(
   }
 
   function open() {
-    const scheme = location.protocol === "https:" ? "wss" : "ws";
-    const current = new WebSocket(`${scheme}://${location.host}/ws`);
+    // Beside the page, which might not be at the top of its site.
+    const url = new URL("ws", location.origin + location.pathname);
+    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    const current = new WebSocket(url);
     const incoming = delayLine();
     current.onopen = () => sendTo(current, hello());
     current.onmessage = (e) =>
