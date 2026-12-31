@@ -28,7 +28,7 @@ const TURN_WITH = 0.65;
 const LOOK_SPAN = 24;
 /**
  * Cars further than this from any road are as good as gone, so they're ignored,
- * even in the air. Jumping from a side lane takes them up to 6 m away.
+ * even in the air, as long as there are others to follow. Jumping from a side lane takes them up to 6 m away.
  */
 export const MAX_OFF_TRACK = 10;
 
@@ -104,11 +104,17 @@ export function frame(
   };
 }
 
-/** Those still in the round, other than any that are flying off for good. */
-export const followed = <R extends Racer>({ racers }: World<R>) =>
-  racers.filter((r) =>
-    isAlive(r) && nearestRoad(r.car.x, r.car.z).distance <= MAX_OFF_TRACK
+/**
+ * Those still in the round, other than any that are flying off for good. If
+ * they all are, it's worth watching how far they get.
+ */
+export function followed<R extends Racer>({ racers }: World<R>) {
+  const alive = racers.filter(isAlive);
+  const near = alive.filter(({ car }) =>
+    nearestRoad(car.x, car.z).distance <= MAX_OFF_TRACK
   );
+  return near.length > 0 ? near : alive;
+}
 
 /** The nearest place to a car that's within view of the leader. */
 function keepUp({ x, y, z }: Point, first: Point) {
@@ -156,9 +162,7 @@ const USUAL_ASPECT = 16 / 9;
 
 /** Where the camera is and which way it faces, or null with nobody to follow. */
 export function viewOf(world: World) {
-  const near = followed(world);
-  // Missiles still need somewhere to come from if everyone has flown off.
-  const racers = near.length > 0 ? near : world.racers.filter(isAlive);
+  const racers = followed(world);
   const leader = leaderOf({ ...world, racers });
   if (!leader) return null;
   const heading = viewHeading(racers);

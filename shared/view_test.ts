@@ -1,9 +1,15 @@
-import { assert, assertEquals, assertNotEquals } from "@std/assert";
+import {
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertNotEquals,
+} from "@std/assert";
 import { Game } from "../server/game.ts";
 import {
   LANDING,
   LANE_HALF_LENGTH,
   nearestRoad,
+  SEA_LEVEL,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
 } from "./track.ts";
@@ -46,9 +52,19 @@ Deno.test("the camera still follows cars that jump from a side lane", () => {
   }
 });
 
-Deno.test("there's a view for missiles even if everyone has flown off", () => {
+Deno.test("the camera follows cars off the track if they all are", () => {
   const { world, a, b } = pair();
-  a.car.x = b.car.x = -EDGE - MAX_OFF_TRACK - 20;
-  assertEquals(followed(world), []);
-  assert(viewOf(world));
+  b.car.x = -EDGE - MAX_OFF_TRACK - 20;
+  assertEquals(followed(world), [a]);
+  a.car.x = b.car.x + 5;
+  assertEquals(followed(world), [a, b]);
+  // It keeps up with them.
+  const before = viewOf(world)!;
+  for (const { car } of [a, b]) car.x -= 50;
+  assertAlmostEquals(viewOf(world)!.x, before.x - 50, 1e-6);
+  // Until they're in the sea.
+  b.car.y = SEA_LEVEL - 1;
+  assertEquals(followed(world), [a]);
+  a.car.y = SEA_LEVEL - 1;
+  assertEquals(viewOf(world), null);
 });

@@ -1,7 +1,7 @@
 /**
  * The camera everyone shares: behind the group, turning with the track, and
  * just far enough back to fit the cars. It doesn't wait for stragglers, though,
- * or follow anyone who flies off the track.
+ * or follow anyone who flies off the track, unless they all do.
  */
 // @ts-types="@types/three"
 import * as THREE from "three";
