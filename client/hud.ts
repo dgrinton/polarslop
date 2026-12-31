@@ -99,14 +99,13 @@ function banner(game: Prediction, round: Round) {
   const { locals, world } = game;
   // The results say who won.
   if (["lobby", "over", "finished"].includes(round.phase)) return "";
-  if (round.phase === "waiting") {
-    return locals.length > 0 && !locals.some(isAlive) ? "Respawning" : "";
-  }
   if (world.locked > 0) {
     goUntil = performance.now() + GO_SECONDS * 1000;
     return String(Math.ceil(world.locked / COUNT_TICKS));
   }
-  if (locals.length > 0 && !locals.some(isAlive)) return "";
+  if (locals.length > 0 && !locals.some(isAlive)) {
+    return round.phase === "waiting" ? "Respawning" : "";
+  }
   return performance.now() < goUntil ? "GO!" : "";
 }
 
@@ -172,9 +171,13 @@ export function updateHud(
     "empty",
     !!me && isAlive(me) && !me.weapon,
   );
-  const counting = game && round?.phase === "playing" && game.world.locked > 0;
+  const counting = game && game.world.locked > 0;
+  const isPractice = round?.phase === "waiting";
   const hint = counting
-    ? [isSuddenDeath(rounds) && SUDDEN_DEATH, matchPoint(game, teams, goal)]
+    ? [
+      isSuddenDeath(rounds) && SUDDEN_DEATH,
+      !isPractice && matchPoint(game, teams, goal),
+    ]
       .filter(Boolean).join(" · ") || (isTouch() && me ? BOOST_HINT : "")
     : isRacing
     ? lines(game, locals, (r) => hintFor(game, r, round))

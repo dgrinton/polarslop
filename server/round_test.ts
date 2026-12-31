@@ -1605,6 +1605,33 @@ Deno.test("nobody can lock on again until a while after their missile hits", () 
   assert(Math.abs(wait - COOLDOWN) <= 1, `${wait} ticks`);
 });
 
+Deno.test("practice starts with a countdown too", () => {
+  const game = new Game({ lobby: true, pickups: false });
+  const player = game.join()!;
+  game.play();
+  assertEquals(game.round.phase, "waiting");
+  assertEquals(game.world.locked, COUNTDOWN_TICKS);
+  const { z } = player.car;
+  let seq = 0;
+  const drive = (ticks: number) => {
+    for (let i = 0; i < ticks; i++) {
+      const input = { ...IDLE, throttle: 1 };
+      game.receive(player, { type: "input", seq: ++seq, input });
+      game.tick();
+    }
+  };
+  drive(COUNTDOWN_TICKS - 1);
+  assert(Math.abs(player.car.z - z) < 0.1);
+  drive(60);
+  assert(Math.abs(player.car.z - z) > 2);
+  // But not again for coming back after a fall.
+  player.health = 0;
+  const { spawned } = player;
+  for (let i = 0; i < 300 && player.spawned === spawned; i++) game.tick();
+  assert(player.spawned > spawned);
+  assertEquals(game.world.locked, 0);
+});
+
 Deno.test("without death missiles, nobody who's out can lock on", () => {
   const { game, ghost, aim } = haunted();
   game.world.deathMissiles = false;

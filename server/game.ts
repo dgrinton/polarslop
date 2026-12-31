@@ -449,10 +449,14 @@ export class Game {
     for (const p of this.players) p.points = p.gained = 0;
     this.teams.fill(0);
     if (this.#canStart()) this.#startRound();
-    else {
-      this.round = { phase: "waiting", winner: null };
-      this.#lineUp();
-    }
+    else this.#startPractice();
+  }
+
+  /** Without enough players for a round. It starts like one, though. */
+  #startPractice() {
+    this.round = { phase: "waiting", winner: null };
+    this.#lineUp();
+    this.world.locked = COUNTDOWN_TICKS;
   }
 
   /**
@@ -513,10 +517,7 @@ export class Game {
     } else if (--this.#overTicks <= 0) {
       if (this.round.isFinal) this.round = { ...this.round, phase: "finished" };
       else if (this.#canStart()) this.#startRound();
-      else {
-        this.round = { phase: "waiting", winner: null };
-        this.#lineUp();
-      }
+      else this.#startPractice();
     }
   }
 
