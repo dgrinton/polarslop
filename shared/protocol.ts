@@ -112,7 +112,7 @@ function cleanName(name: string) {
 }
 
 /** Lower case with dashes, so that it's easy to share and looks good in links. */
-function cleanRoom(room: string) {
+export function cleanRoom(room: string) {
   const plain = room.normalize("NFC").toLowerCase().trim()
     .replace(/\s+/g, "-").replace(/[^\p{L}\p{N}-]/gu, "");
   return [...plain].slice(0, MAX_ROOM_LENGTH).join("");
