@@ -1,4 +1,5 @@
 /** Messages between client and server, as JSON over a WebSocket. */
+import { type Weapon, WEAPON_NAMES } from "./weapons.ts";
 import { MAX_GOAL, MAX_SUDDEN_DEATH, type Rounds } from "./scoring.ts";
 import type { Aim, Input } from "./sim.ts";
 import type { Effect, World } from "./world.ts";
@@ -35,6 +36,8 @@ export type ClientMessage =
   | { type: "kill" }
   /** For testing: launch a missile at the sender. */
   | { type: "missile" }
+  /** For testing: arm the sender. */
+  | { type: "weapon"; weapon: Weapon }
   /** Test explosion beside the sender's car. Only while waiting. */
   | { type: "boom" };
 
@@ -156,6 +159,11 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   if (m?.type === "team") {
     return Number.isInteger(m.id) && Number.isInteger(m.team)
       ? { type: "team", id: m.id, team: m.team }
+      : null;
+  }
+  if (m?.type === "weapon") {
+    return WEAPON_NAMES.includes(m.weapon)
+      ? { type: "weapon", weapon: m.weapon }
       : null;
   }
   if (m?.type === "removeBot") {

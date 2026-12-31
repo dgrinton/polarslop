@@ -1341,6 +1341,8 @@ Deno.test("debug controls do nothing unless they're turned on", () => {
     game.receive(a, { type });
     run(game, 5);
   }
+  game.receive(a, { type: "weapon", weapon: "laser" });
+  assertEquals(a.weapon, null);
   assertEquals([a.points, a.health, b.health], [2, MAX_HEALTH, MAX_HEALTH]);
   assertEquals([a.launching, game.world.missiles.length], [0, 0]);
   assertEquals(game.world.locked, 0);
@@ -1348,6 +1350,24 @@ Deno.test("debug controls do nothing unless they're turned on", () => {
   press(game, a, { ...IDLE, throttle: 1 });
   game.tick();
   assertEquals(a.input.throttle, 1);
+});
+
+Deno.test("for testing, you can have any weapon, instead of your own", () => {
+  const { game, shooter } = duel("shotgun");
+  shooter.ammo = 1;
+  shooter.reload = 9;
+  for (const weapon of WEAPON_NAMES) {
+    game.receive(shooter, { type: "weapon", weapon });
+    const { ammo } = WEAPONS[weapon];
+    assertEquals(
+      [shooter.weapon, shooter.ammo, shooter.reload],
+      [weapon, ammo, 0],
+    );
+  }
+  shooter.weapon = null;
+  shooter.health = 0;
+  game.receive(shooter, { type: "weapon", weapon: "laser" });
+  assertEquals(shooter.weapon, null);
 });
 
 /**

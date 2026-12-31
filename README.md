@@ -92,4 +92,4 @@ Caddy or Tailscale Funnel. In that case, leave out `--host`.
 
 There are no passwords or limits, so anyone with the address can join. Don't
 share a server started with `deno task dev`: it has `--debug` on, which lets any
-player reset the game.
+player reset the game, or take any weapon with the number keys.

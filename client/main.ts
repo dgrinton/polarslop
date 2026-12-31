@@ -5,6 +5,7 @@ import type {
   Snapshot,
 } from "../shared/protocol.ts";
 import type { Rounds } from "../shared/scoring.ts";
+import { WEAPON_NAMES } from "../shared/weapons.ts";
 import { DT, IDLE, type Input } from "../shared/sim.ts";
 import { isAlive } from "../shared/world.ts";
 import {
@@ -153,6 +154,9 @@ function debugAction(
 debugAction("KeyR", "reset", "reset");
 debugAction("KeyK", "kill", "kill");
 debugAction("KeyM", "missile", "missile");
+WEAPON_NAMES.forEach((weapon, i) =>
+  onPress(`Digit${i + 1}`, () => debug && send({ type: "weapon", weapon }))
+);
 onPress("KeyE", () => debug && send({ type: "boom" }));
 
 function currentInput(game: Prediction): Input {

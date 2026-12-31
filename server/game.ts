@@ -22,7 +22,7 @@ import {
   randomWalls,
   STARTS,
 } from "../shared/track.ts";
-import { explode, nextShotId } from "../shared/weapons.ts";
+import { explode, giveWeapon, nextShotId } from "../shared/weapons.ts";
 import {
   COUNTDOWN_TICKS,
   type Effect,
@@ -320,6 +320,10 @@ export class Game {
         player.target = player.id;
         player.launching = 1;
       }
+    } else if (message.type === "weapon") {
+      if (!isAlive(player)) return;
+      giveWeapon(player, message.weapon);
+      player.reload = 0;
     } else player.wantsBoom = true;
   }
 
