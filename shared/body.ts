@@ -236,7 +236,7 @@ const fromCentre = ([left, up, front]: Vec[], [x, y, z]: Vec, size: number) =>
  * How far a point is into the ground, and which way is out, if it is. That's
  * through the side of a ramp, if it's nearer than the top.
  */
-function touching(ground: Ground, [x, y, z]: Vec) {
+export function touching(ground: Ground, [x, y, z]: Vec) {
   const surface = ground(x, z);
   if (!surface) return null;
   const { normal, side, material } = surface;

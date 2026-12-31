@@ -22,6 +22,7 @@ import { updateColors } from "./colors.ts";
 import { Demo } from "./demo.ts";
 import { Devices } from "./devices.ts";
 import { updateDebris } from "./debris.ts";
+import { updateBalls } from "./ball.ts";
 import { emitFuses } from "./fuse_sparks.ts";
 import { updateFaves } from "./fave.ts";
 import "./ice.ts";
@@ -189,6 +190,7 @@ const WEAPON_KEYS = [
   "Minus",
   "Equal",
   "BracketLeft",
+  "BracketRight",
 ];
 WEAPON_NAMES.forEach((weapon, i) =>
   onPress(WEAPON_KEYS[i], () => debug && send({ type: "weapon", weapon }))
@@ -227,6 +229,7 @@ function updateViews(alpha: number, dt: number) {
   updateMissiles(game?.inFlight(game.world.missiles, alpha) ?? []);
   updateFaves(game, alpha, dt);
   updateSnakes(game, alpha);
+  updateBalls(game?.inFlight(game.world.balls, alpha) ?? []);
   emitFuses(game, alpha, dt);
   updatePickups(pickups);
   updateWeapons(game, alpha);

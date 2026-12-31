@@ -337,6 +337,33 @@ export function overlapOf(a: Car, b: Car) {
 }
 
 /**
+ * Spin a car round, or tip it over, after a hit on one of its bumpers that
+ * changed its speed by this much. (nx, nz) points at what it hit.
+ */
+export function joltCar(
+  car: Car,
+  bumper: number,
+  nx: number,
+  nz: number,
+  change: number,
+) {
+  const jolt = Math.max(0, change - SOFT_HIT);
+  const sin = Math.sin(car.heading);
+  const cos = Math.cos(car.heading);
+  const radius = BUMPER_RADIUS * car.size;
+  const fromSide = (nx * cos - nz * sin) ** 2;
+  twist(
+    car,
+    [
+      sin * bumper + nx * radius,
+      HIT_HEIGHT * car.size * fromSide,
+      cos * bumper + nz * radius,
+    ],
+    [-nx * jolt, 0, -nz * jolt],
+  );
+}
+
+/**
  * Push two overlapping cars apart and bounce them off each other. Returns
  * whether they touched.
  */
@@ -356,24 +383,8 @@ export function collide(a: Car, b: Car) {
   a.vz -= nz * impulse;
   b.vx += nx * impulse;
   b.vz += nz * impulse;
-  const jolt = Math.max(0, impulse - SOFT_HIT);
-  const spin = (car: Car, bumper: number, way: number) => {
-    const sin = Math.sin(car.heading);
-    const cos = Math.cos(car.heading);
-    const radius = BUMPER_RADIUS * car.size;
-    const fromSide = (nx * cos - nz * sin) ** 2;
-    twist(
-      car,
-      [
-        sin * bumper + nx * way * radius,
-        HIT_HEIGHT * car.size * fromSide,
-        cos * bumper + nz * way * radius,
-      ],
-      [-nx * way * jolt, 0, -nz * way * jolt],
-    );
-  };
-  spin(a, onA, 1);
-  spin(b, onB, -1);
+  joltCar(a, onA, nx, nz, impulse);
+  joltCar(b, onB, -nx, -nz, impulse);
   return true;
 }
 
@@ -618,8 +629,11 @@ const solidsInWay = (
   ...solidsNear(x, y, z, reach),
 ];
 
+/** As much of a car as walls care about. */
+export type Mover = Pick<Car, "x" | "y" | "z" | "vx" | "vz" | "size">;
+
 /** Cars bounce off walls and other solid things, but can fly over them. */
-function hitWalls(car: Car, walls: Standing) {
+export function hitWalls(car: Mover, walls: Standing) {
   if (hasFallen(car)) return;
   for (const box of wallsInWay(car, walls)) {
     bounceOff(car, nearestOn(box, car.x, car.z));
@@ -642,7 +656,7 @@ export function touchedWalls(
 }
 
 /** Given the nearest point of something solid. */
-function bounceOff(car: Car, near: { x: number; z: number }) {
+function bounceOff(car: Mover, near: { x: number; z: number }) {
   const distance = Math.hypot(near.x - car.x, near.z - car.z);
   const radius = CAR_RADIUS * car.size;
   if (distance >= radius || distance === 0) return;

@@ -16,6 +16,7 @@ export const MOUNT = { y: 1.3, z: -0.3 };
 const BLACK = 0x14161a;
 const GUNMETAL = 0x343a43;
 const STEEL = 0x9aa3ae;
+const IRON = 0x23262b;
 const BRASS = 0xc99a3c;
 const RED = 0xc42f1e;
 const YELLOW = 0xf2b61e;
@@ -614,6 +615,25 @@ function blink(): Shapes {
   };
 }
 
+/** A plain iron ball, round the origin. */
+export const ironBall = (radius: number) =>
+  part(new THREE.SphereGeometry(radius, 48, 32), IRON);
+
+function heavyBall(): Shapes {
+  const [radius, middle] = [0.46, 0.56];
+  return {
+    solid: [
+      ...rack(),
+      can(0.26, 0.32, 0.12, GUNMETAL, [0, 0.12, 0], 8),
+      ironBall(radius).translate(0, middle, 0),
+      // Held at the back by an arm that lets go of it.
+      ...SIDES.map((x) =>
+        strut([x * 0.33, 0.08, 0.3], [x * 0.47, middle, 0], 0.04, RED)
+      ),
+    ],
+  };
+}
+
 /** Those with files of their own, or that nobody can hold. */
 type NotHere = "fave" | "snake" | "bomb";
 const BUILD: Record<Exclude<Weapon, NotHere>, () => Shapes> = {
@@ -627,9 +647,10 @@ const BUILD: Record<Exclude<Weapon, NotHere>, () => Shapes> = {
   laser,
   quadcopter,
   blink,
+  ball: heavyBall,
 };
 
-const solidMaterial = new THREE.MeshStandardMaterial({
+export const solidMaterial = new THREE.MeshStandardMaterial({
   vertexColors: true,
   roughness: 0.42,
   metalness: 0.45,

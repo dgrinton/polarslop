@@ -34,6 +34,7 @@ export const WEAPON_LABELS: Record<Weapon, string> = {
   snake: "Giant snake (goes after whoever is ahead)",
   blink: "Blink (teleports you forwards)",
   bomb: "Bomb (touch another car to pass it on)",
+  ball: "Iron ball (rolls along behind you)",
 };
 const GO_SECONDS = 1;
 const STRANDED =

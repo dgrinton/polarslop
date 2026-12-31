@@ -106,6 +106,9 @@ The version is at the bottom left: the number of commits, and the last one.
 - One box is a trap: it turns you into a bomb, all black with a burning fuse.
   After 10 seconds you blow up, along with anyone close by. Touch another car
   before then, and it's their problem instead, with whatever is left of the fuse.
+- The iron ball drops out behind you, and rolls on as fast as you were going. It
+  does no damage, but it weighs as much as four cars, so it blocks the road and
+  knocks cars aside until it goes over the edge. Mind it when you brake.
 - The side lanes have more boxes, but end in a jump. Take it at 90 km/h or more,
   or you won't reach the other side.
 - Accelerate just as the countdown reaches GO for a boost, but not too early.
@@ -144,5 +147,5 @@ your name and room.
 
 There are no passwords, so anyone with the address can join. Don't
 share a server started with `deno task dev`: it has `--debug` on, which lets any
-player reset the game, or take any weapon with the number keys (and -, =
-and [ for the last three).
+player reset the game, or take any weapon with the number keys (and -, =, [
+and ] for the last four).

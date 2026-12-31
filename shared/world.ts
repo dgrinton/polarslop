@@ -3,6 +3,7 @@
  * to predict what the server will say, so the same rules apply as in sim.ts:
  * no clocks and no randomness.
  */
+import { type Ball, stepBalls } from "./ball.ts";
 import { BLINK_DISTANCE, BLINKING_TICKS, makeRoom } from "./blink.ts";
 import { passBomb, stepBombs } from "./bomb.ts";
 import { type Fave, stepFaves } from "./fave.ts";
@@ -218,6 +219,8 @@ export interface World<R extends Racer = Racer> {
   faves: Fave[];
   /** Any snakes on the loose. */
   snakes: Snake[];
+  /** Iron balls rolling about. */
+  balls: Ball[];
   /** Which walls are standing. Changes every round. */
   walls: Standing;
   rules: Rules;
@@ -341,6 +344,7 @@ export function stepWorld(world: World): Effect[] {
       else makeRoom(b.car, a.car);
     }
   }
+  stepBalls(world);
   stepBombs(world, effects);
   stepFaves(world, effects);
   stepSnakes(world, effects);

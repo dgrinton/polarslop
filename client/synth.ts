@@ -455,6 +455,14 @@ export class Synth {
     }
   }
 
+  /** A big iron ball hitting something, with a force from 0 to 1. */
+  knock({ pan, volume }: Place, force: number) {
+    const place = { pan, volume: volume * (0.2 + 0.8 * force) };
+    this.#tone(place, 1.6, 0.35, "sine", [95 * vary(0.1), 34]);
+    this.#clang(place, 0.35, 0.9, 165 * vary(0.08));
+    this.#hiss(place, 1, 0.08, "lowpass", [1800, 300]);
+  }
+
   /** A car hitting something, with a force from 0 to 1. */
   crash({ pan, volume }: Place, against: Rubbed, force: number) {
     const place = { pan, volume: volume * (0.25 + 0.75 * force) };
@@ -910,6 +918,18 @@ export class Synth {
     fizz.connect(filter).connect(mix);
     const crackle = this.#flutter(mix.gain, 3, 9);
     return this.#voice([fizz, crackle], mix);
+  }
+
+  /** An iron ball rolling on ice: a deep rumble. */
+  roll(): Voice {
+    const rumble = this.#noiseSource(true);
+    rumble.playbackRate.value = 0.6;
+    const filter = this.#filter("lowpass", 170, 1.5);
+    const mix = this.#ctx.createGain();
+    mix.gain.value = 3;
+    rumble.connect(filter).connect(mix);
+    const lumps = this.#flutter(mix.gain, 0.8, 14);
+    return this.#voice([rumble, lumps], mix);
   }
 
   /** Wheels that slide sideways on ice: a crisp hiss, over a low rumble. */

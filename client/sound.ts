@@ -30,6 +30,12 @@ const CRASH_VOLUME = 0.8;
 const GRIND_VOLUME = 0.7;
 const SKID_VOLUME = 0.45;
 const FUSE_VOLUME = 0.5;
+const ROLL_VOLUME = 0.9;
+/** Iron balls are at their loudest at this speed. */
+const ROLL_FULL = 30;
+/** Changes in a ball's speed: just heard, and loudest. */
+const KNOCK_FROM = 1.5;
+const KNOCK_FULL = 12;
 const HELICOPTER_VOLUME = 0.8;
 /** In metres per second. */
 const SPEED_OF_SOUND = 340;
@@ -129,6 +135,8 @@ let wind = 0;
 let wasAway: number | null = null;
 let pitch = 1;
 let rubs = new Rubs();
+/** How fast each iron ball went, a frame ago. */
+let rolling = new Map<number, { vx: number; vy: number; vz: number }>();
 
 export function updateSound(
   current: Prediction | null,
@@ -223,6 +231,9 @@ function playOneShots(
   for (const m of world.mines) {
     if (isNew("mine", m.id)) synth?.mine(heardFrom({ ...m, y: 0 }));
   }
+  for (const b of world.balls) {
+    if (isNew("ball", b.id)) synth?.knock(heardFrom(b), 1);
+  }
 
   // It counts down, unless there's a new flash.
   if (nowBlind > blind + 30) synth?.flashbang();
@@ -289,6 +300,34 @@ function sustain(
   voices.get(key)!.update(place, effort);
 }
 
+type Play = (
+  key: string,
+  create: () => Voice,
+  place: Place,
+  loudness: number,
+  effort?: number,
+) => void;
+
+/** Rolling along, and hitting things. */
+function playBalls(game: Prediction, synth: Synth, alpha: number, play: Play) {
+  const before = rolling;
+  rolling = new Map();
+  for (const ball of game.inFlight(game.world.balls, alpha)) {
+    const { id, vx, vy, vz } = ball;
+    rolling.set(id, { vx, vy, vz });
+    const place = heardFrom(ball);
+    const speed = Math.min(1, Math.hypot(vx, vz) / ROLL_FULL);
+    // Not once it's over the edge.
+    const loudness = hasFallen(ball) ? 0 : speed * ROLL_VOLUME;
+    play(`ball${id}`, () => synth.roll(), place, loudness);
+    const last = before.get(id);
+    if (!last) continue;
+    const knock = Math.hypot(vx - last.vx, vy - last.vy, vz - last.vz);
+    if (knock < KNOCK_FROM) continue;
+    synth.knock(place, Math.min(1, knock / KNOCK_FULL));
+  }
+}
+
 function playVoices(
   game: Prediction,
   synth: Synth,
@@ -296,13 +335,7 @@ function playVoices(
   alpha: number,
   dt: number,
 ) {
-  const play = (
-    key: string,
-    create: () => Voice,
-    { pan, volume }: Place,
-    loudness: number,
-    effort?: number,
-  ) => {
+  const play: Play = (key, create, { pan, volume }, loudness, effort) => {
     const heard = { pan, volume: volume * loudness };
     sustain(active, key, create, heard, effort);
   };
@@ -335,6 +368,7 @@ function playVoices(
     const place = heardFrom(game.pose(id, alpha));
     play(`skid${id}`, () => synth.skid(), place, skid * SKID_VOLUME);
   }
+  playBalls(game, synth, alpha, play);
   const { crashes, grinds } = rubs.update(game.racers, game.world.walls, dt);
   for (const { kind, at, force } of crashes) {
     const { pan, volume } = heardFrom(at);

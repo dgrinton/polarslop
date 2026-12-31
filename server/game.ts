@@ -129,6 +129,7 @@ export class Game {
     missiles: [],
     faves: [],
     snakes: [],
+    balls: [],
     walls: ALL_WALLS,
     rules: USUAL_RULES,
     deathMissiles: true,
@@ -488,6 +489,7 @@ export class Game {
       missiles: [],
       faves: [],
       snakes: [],
+      balls: [],
       locked: 0,
     });
     this.#pickups?.reset();
@@ -651,6 +653,7 @@ export class Game {
       Math.hypot(hazard.x - x, hazard.z - z) > CLEAR_AROUND_START;
     this.world.slicks = this.world.slicks.filter(clear);
     this.world.mines = this.world.mines.filter(clear);
+    this.world.balls = this.world.balls.filter(clear);
     p.health = MAX_HEALTH;
     p.weapon = null;
     p.ammo =

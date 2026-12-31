@@ -1,4 +1,4 @@
-/** Splashes where cars fall into the sea, to see and hear. */
+/** Splashes where cars and iron balls fall into the sea, to see and hear. */
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { SEA_LEVEL } from "../shared/track.ts";
@@ -69,20 +69,28 @@ function splash({ x, z, vx, vz }: Moving) {
   });
 }
 
-/** Heights of the cars that are yet to splash, a frame ago. */
+/** Heights of the cars and balls that are yet to splash, a frame ago. */
 let falling = new Map<number, number>();
 
 export function emitSplashes(game: Prediction | null, alpha: number) {
   const before = falling;
   falling = new Map();
-  for (const { id, car } of game?.racers ?? []) {
-    const { x, y, z } = game!.pose(id, alpha);
+  const balls = game?.inFlight(game.world.balls, alpha) ?? [];
+  const things = [
+    ...(game?.racers ?? []).map(({ id, car }) => ({
+      ...{ id, vx: car.vx, vz: car.vz },
+      at: game!.pose(id, alpha),
+    })),
+    // Below zero, so as not to be mixed up with cars.
+    ...balls.map((b) => ({ id: -1 - b.id, vx: b.vx, vz: b.vz, at: b })),
+  ];
+  for (const { id, vx, vz, at: { x, y, z } } of things) {
     const last = before.get(id);
     // Corrections can lift a car back out, which mustn't make it splash twice.
     if (y > SEA_LEVEL && (last !== undefined || y > SEA_LEVEL + CLEAR)) {
       falling.set(id, y);
     } else if (last !== undefined && last - y < JUMP) {
-      splash({ x, z, vx: car.vx, vz: car.vz });
+      splash({ x, z, vx, vz });
       playSplash({ x, y: SEA_LEVEL, z });
     }
   }

@@ -25,6 +25,7 @@ import {
   surfaceAt,
   wallAlong,
 } from "./track.ts";
+import { canDropBall, dropBall } from "./ball.ts";
 import { blink } from "./blink.ts";
 import { lightFuse } from "./bomb.ts";
 import { launchFave } from "./fave.ts";
@@ -57,6 +58,7 @@ export const WEAPONS = {
   snake: { ammo: 1, reload: 0 },
   // Nobody ever holds this one: it turns their car into a bomb instead.
   bomb: { ammo: 0, reload: 0 },
+  ball: { ammo: 1, reload: 0 },
 } as const;
 export type Weapon = keyof typeof WEAPONS;
 export const WEAPON_NAMES = Object.keys(WEAPONS) as Weapon[];
@@ -193,6 +195,7 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
   }
   // These need ground to lie on.
   if ((weapon === "oil" || weapon === "mine") && !canDrop(world, car)) return;
+  if (weapon === "ball" && !canDropBall(world, car)) return;
   if (weapon === "laser") {
     if (++racer.charge < CHARGE_TICKS) return;
     racer.charge = 0;
@@ -206,6 +209,7 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
   else if (weapon === "fave") launchFave(world, racer, effects);
   else if (weapon === "blink") blink(world, racer, effects);
   else if (weapon === "snake") launchSnake(world, racer, effects);
+  else if (weapon === "ball") dropBall(world, racer);
   else {for (const r of [...world.racers, ...world.missiles]) {
       r.blind = BLIND_TICKS;
     }}
