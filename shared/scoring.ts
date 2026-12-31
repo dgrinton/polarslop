@@ -29,7 +29,7 @@ export const mostPoints = (members: number, players: number) =>
   pointsFor(players).slice(0, members).reduce((a, b) => a + b, 0);
 
 /** After this many rounds, nobody loses points any more. 0 is for never. */
-export const DEFAULT_SUDDEN_DEATH = 10;
+export const DEFAULT_SUDDEN_DEATH = 2 * DEFAULT_GOAL;
 export const MAX_SUDDEN_DEATH = 100;
 
 export interface Rounds {

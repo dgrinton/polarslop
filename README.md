@@ -47,7 +47,7 @@ the second last and 2 from the last. Teams add up their players' points. To win
 the game, win a round and have 10 points after it, or however many the host
 chose. Nobody goes further below 0 than that.
 
-After 10 rounds it's sudden death: nobody loses points any more, so the game
+After 20 rounds it's sudden death: nobody loses points any more, so the game
 can't go on for ever. The host can change when that starts.
 
 To see how it's done, press "Watch the bots", or open
