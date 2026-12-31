@@ -7,7 +7,7 @@ import {
   type Surface,
 } from "./body.ts";
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
-import type { MaterialName } from "./materials.ts";
+import { type MaterialName, MATERIALS } from "./materials.ts";
 import {
   applyExplosion,
   brakingDistance,
@@ -26,6 +26,7 @@ import {
 } from "./sim.ts";
 import {
   ARCHES,
+  BEND_RADIUS,
   CONTAINER_HEIGHT,
   isDrivable,
   isOverRoad,
@@ -38,6 +39,7 @@ import {
   RAMP_LENGTH,
   ROAD,
   STRAIGHT_HALF,
+  surfaceAt,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
   WALL_THINGS,
@@ -734,4 +736,25 @@ Deno.test("distant blasts do nothing", () => {
   const car = spawnCar();
   assertEquals(applyExplosion(car, car.x + 50, 0, car.z), 0);
   assert(!isAirborne(car));
+});
+
+Deno.test("bends are like the straights, with more grip outside them", () => {
+  const gripAt = (x: number, z: number) =>
+    MATERIALS[surfaceAt(x, z)!.material].grip;
+  for (const end of [1, -1]) {
+    const straight = gripAt(-TURN_RADIUS * end, 0);
+    const at = (angle: number, away: number): [number, number] => [
+      -Math.cos(angle) * away * end,
+      (STRAIGHT_HALF + Math.sin(angle) * away) * end,
+    ];
+    let outside = 0;
+    for (let angle = 0.05; angle < Math.PI; angle += 0.05) {
+      assertEquals(gripAt(...at(angle, TURN_RADIUS)), straight);
+      const wide = at(angle, BEND_RADIUS + 0.5);
+      if (!isOverRoad(...wide)) continue;
+      assert(gripAt(...wide) > straight);
+      outside++;
+    }
+    assert(outside > 0);
+  }
 });

@@ -11,6 +11,7 @@ import {
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
+  YARD_DEPTH,
 } from "../shared/track.ts";
 import { contactsOf } from "./contacts.ts";
 
@@ -40,7 +41,11 @@ Deno.test("cars side by side only rub when they're close", () => {
 
 Deno.test("cars rub against walls that are standing", () => {
   // The wall across the end of the yard.
-  const c = car(0, { x: 0, z: STRAIGHT_HALF + 25 - CAR_RADIUS, vx: 10 });
+  const c = car(0, {
+    x: 0,
+    z: STRAIGHT_HALF + YARD_DEPTH - CAR_RADIUS,
+    vx: 10,
+  });
   assertEquals(kinds([c]), ["wall"]);
   assertEquals(kinds([c], 0), []);
 });

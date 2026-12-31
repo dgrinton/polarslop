@@ -17,6 +17,7 @@ import {
   spinWeapon,
 } from "./weapon_models.ts";
 import {
+  BENDS,
   centreline,
   isOverRoad,
   LANDING,
@@ -336,6 +337,19 @@ function buildTrack() {
       (z1 + z2) / 2,
       0.6,
     ));
+  }
+
+  for (const outline of BENDS) {
+    const shape = new THREE.Shape(
+      outline.map(([x, z]) => new THREE.Vector2(x, -z)),
+    );
+    const bend = mesh(
+      new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2),
+      ROAD_COLORS.ice,
+      0.6,
+    );
+    bend.position.y = 0.01;
+    parts.push(bend);
   }
 
   const w = TRACK_HALF_WIDTH;

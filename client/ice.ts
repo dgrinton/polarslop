@@ -3,7 +3,7 @@
 import * as THREE from "three";
 // @ts-types="@types/three/addons/objects/Reflector.js"
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { ROAD } from "../shared/track.ts";
+import { BENDS, ROAD } from "../shared/track.ts";
 import { camera, scene } from "./scene.ts";
 
 /** How much the ice reflects when seen from right above, and at a glance. */
@@ -31,7 +31,10 @@ function roadShape() {
       new THREE.Vector2(x1, -z2),
     ])
   );
-  return new THREE.ShapeGeometry(shapes);
+  const bends = BENDS.map((outline) =>
+    new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)))
+  );
+  return new THREE.ShapeGeometry([...shapes, ...bends]);
 }
 
 const ice = new Reflector(roadShape(), {

@@ -243,11 +243,15 @@ function buildWallThing(solid: Solid, index: number) {
     stackContainers(kit, solid);
   } else if (kind === "end-on") {
     floor();
-    kit.clad([wide - 0.06, height - 0.04, long - 0.06], pick(CONTAINERS), [
-      x,
-      height / 2,
-      z,
-    ], { ends: "doors" });
+    const inRow = Math.max(1, Math.round(wide / CONTAINER_WIDTH));
+    for (let i = 0; i < inRow; i++) {
+      kit.clad(
+        [wide / inRow - 0.06, height - 0.04, long - 0.06],
+        pick(CONTAINERS),
+        [x + ((i + 0.5) / inRow - 0.5) * wide, height / 2, z],
+        { ends: "doors" },
+      );
+    }
   } else if (kind === "warehouse") {
     floor();
     drawWarehouse(kit, solid, 0x8c4a3c, z > 0 ? -1 : 1);

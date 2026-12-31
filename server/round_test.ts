@@ -75,6 +75,7 @@ import {
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
+  YARD_DEPTH,
 } from "../shared/track.ts";
 import { DRAW_TICKS, Game, type Player, STALEMATE_TICKS } from "./game.ts";
 
@@ -247,7 +248,7 @@ Deno.test("a mortar hits moving cars at any distance it can aim", () => {
 
 Deno.test("shells hit walls when low, and clear them when high", () => {
   // At the end with the boat, which is a low wall.
-  const wall = -STRAIGHT_HALF - 25;
+  const wall = -STRAIGHT_HALF - YARD_DEPTH;
   for (const [away, overWall] of [[33, false], [14, true]] as const) {
     const { game, shooter, target } = duel();
     game.leave(target);
@@ -566,7 +567,8 @@ Deno.test("pickups are past the start line, by the turns and in side lanes", () 
   assertEquals(startRow.length, 4);
   for (const side of [-1, 1]) {
     const inLane = pickups.filter((p) =>
-      p.x * side > TURN_RADIUS + TRACK_HALF_WIDTH
+      p.x * side > TURN_RADIUS + TRACK_HALF_WIDTH &&
+      Math.abs(p.z) < STRAIGHT_HALF
     );
     assertEquals(inLane.length, 3);
   }
@@ -1932,7 +1934,7 @@ Deno.test("without a wall, cars go over the edge and bullets go on", () => {
     }
     return { distance, out };
   };
-  assertAlmostEquals(attempt(ALL_WALLS).distance, 15, 0.01);
+  assertAlmostEquals(attempt(ALL_WALLS).distance, YARD_DEPTH - 10, 0.01);
   assertEquals(attempt(ALL_WALLS).out, false);
   assertEquals(attempt(0), { distance: GUN_RANGE, out: true });
 });

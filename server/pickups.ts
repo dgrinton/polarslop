@@ -44,8 +44,8 @@ const LANE_BOXES = [
  * the end of the straights.
  */
 const YARD_BOXES = [
-  { x: -12.5, z: 21.5 },
-  { x: 19.5, z: 14.5 },
+  { x: -14.9, z: 23.9 },
+  { x: 21.9, z: 16.9 },
 ];
 const BOXES: Pickup[] = [
   ...ROWS.flatMap(({ x, z }) => OFFSETS.map((o) => ({ x: x + o, y: 0, z }))),

@@ -33,7 +33,7 @@ export interface Rect {
   x2: number;
   z2: number;
 }
-/** Part of the road, and what it's made of. */
+/** Part of the road, and what it's made of, except for the bends in the yards. */
 export interface RoadPart extends Rect {
   material: MaterialName;
 }
@@ -42,24 +42,34 @@ export type Segment = Rect;
 
 const INNER = TURN_RADIUS - TRACK_HALF_WIDTH;
 const OUTER = TURN_RADIUS + TRACK_HALF_WIDTH;
+/**
+ * In the yards, the ice goes on round the bend, as wide as the straights: up to
+ * this far from the middle of their ends. Outside it there's more grip, to help
+ * cars that ran wide to get going again.
+ */
+export const BEND_RADIUS = OUTER;
+const BEND_MATERIAL: MaterialName = "ice";
+const RUN_OFF_MATERIAL: MaterialName = "concrete";
 
 // The yard at the +z end, with z measured from the end of the straights.
 // Traffic arrives at x < 0, where the shallow corner juts into its lane.
+/** How far the yards reach past the straights. */
+export const YARD_DEPTH = 27.4;
 const YARD: Rect[] = [
-  { x1: -22.4, z1: 0, x2: -15.4, z2: 11 },
-  { x1: -15.4, z1: 0, x2: 5.5, z2: 25 },
-  { x1: 5.5, z1: 0, x2: 23, z2: 18 },
+  { x1: -24.8, z1: 0, x2: -17.8, z2: 13.4 },
+  { x1: -17.8, z1: 0, x2: 7.9, z2: YARD_DEPTH },
+  { x1: 7.9, z1: 0, x2: 25.4, z2: 20.4 },
 ];
 const YARD_OUTLINE: [x: number, z: number][] = [
   [-OUTER, 0],
-  [-22.4, 0],
-  [-22.4, 11],
-  [-15.4, 11],
-  [-15.4, 25],
-  [5.5, 25],
-  [5.5, 18],
-  [23, 18],
-  [23, 0],
+  [-24.8, 0],
+  [-24.8, 13.4],
+  [-17.8, 13.4],
+  [-17.8, YARD_DEPTH],
+  [7.9, YARD_DEPTH],
+  [7.9, 20.4],
+  [25.4, 20.4],
+  [25.4, 0],
   [OUTER, 0],
 ];
 const YARD_WALLS: Segment[] = [
@@ -69,6 +79,9 @@ const YARD_WALLS: Segment[] = [
   }),
   { x1: -INNER, z1: 0, x2: INNER, z2: 0 },
 ];
+
+/** How many straight lines to draw half a circle with. */
+const BEND_STEPS = 96;
 
 /** Place part of the yard at both ends; the second is rotated 180 degrees. */
 function atBothEnds(parts: Rect[]): Rect[] {
@@ -113,8 +126,37 @@ export const ROAD: readonly RoadPart[] = [
   })),
   { ...LANDING, material: "concrete" },
   { ...rotated(LANDING), material: "concrete" },
-  ...atBothEnds(YARD).map((part) => ({ ...part, material: "ice" as const })),
+  ...atBothEnds(YARD).map((part) => ({ ...part, material: RUN_OFF_MATERIAL })),
 ];
+
+/** Whether it's in a yard, and no further out than the bend. */
+const isInBend = (x: number, z: number) => {
+  const beyond = Math.abs(z) - STRAIGHT_HALF;
+  return beyond >= 0 && Math.hypot(x, beyond) <= BEND_RADIUS;
+};
+
+/** The outlines of the bends: one for each part of the yards. */
+export const BENDS: readonly [x: number, z: number][][] = [1, -1].flatMap(
+  (end) =>
+    YARD.map(({ x1, x2, z2 }) => {
+      const from = Math.max(x1, -BEND_RADIUS);
+      const to = Math.min(x2, BEND_RADIUS);
+      const steps = Array.from(
+        { length: BEND_STEPS + 1 },
+        (_, i) => -Math.cos(i / BEND_STEPS * Math.PI) * BEND_RADIUS,
+      );
+      const across = [from, ...steps.filter((x) => x > from && x < to), to];
+      const far = across.map((x): [number, number] => [
+        x,
+        Math.min(z2, Math.sqrt(Math.max(0, BEND_RADIUS ** 2 - x ** 2))),
+      ]);
+      const outline: [number, number][] = [[from, 0], ...far, [to, 0]];
+      return outline.map(([x, z]): [number, number] => [
+        x * end,
+        (z + STRAIGHT_HALF) * end,
+      ]);
+    }),
+);
 
 export const WALLS: readonly Segment[] = atBothEnds(YARD_WALLS);
 
@@ -234,6 +276,7 @@ export function nearestRoad(x: number, z: number) {
       best = { x: nx, z: nz, distance, material };
     }
   }
+  if (isInBend(best.x, best.z)) best.material = BEND_MATERIAL;
   return best;
 }
 

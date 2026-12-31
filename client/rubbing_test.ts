@@ -9,7 +9,12 @@ import {
   spawnCar,
   stepCar,
 } from "../shared/sim.ts";
-import { ALL_WALLS, STRAIGHT_HALF, TURN_RADIUS } from "../shared/track.ts";
+import {
+  ALL_WALLS,
+  STRAIGHT_HALF,
+  TURN_RADIUS,
+  YARD_DEPTH,
+} from "../shared/track.ts";
 import { type Crash, Rubs, skidOf } from "./rubbing.ts";
 
 const DT = 1 / 60;
@@ -54,7 +59,7 @@ Deno.test("driving, steering and braking don't sound like crashing", () => {
 Deno.test("hitting a wall is one crash, and louder when faster", () => {
   // The wall across the end of the yard.
   const hit = (vz: number) => {
-    const z = STRAIGHT_HALF + 25 - CAR_RADIUS - 3;
+    const z = STRAIGHT_HALF + YARD_DEPTH - CAR_RADIUS - 3;
     const { crashes } = listen([car({ x: 0, z, vz })], 60);
     assertEquals(crashes.map((c) => c.kind), ["wall"]);
     return crashes[0].force;
