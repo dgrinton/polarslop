@@ -1,11 +1,11 @@
-/** What lies on the road: oil, and scorch marks from explosions. */
+/** What lies on the road: oil, and scorch marks from explosions and lasers. */
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { isOverRoad, ROAD } from "../shared/track.ts";
-import { SLICK_RADIUS } from "../shared/weapons.ts";
+import { LASER_RADIUS, SLICK_RADIUS } from "../shared/weapons.ts";
 import type { Slick } from "../shared/world.ts";
 import { objectPerItem } from "./objects.ts";
-import { NOISE } from "./particles.ts";
+import { NOISE, Pacer, smoke, spread } from "./particles.ts";
 import { NOT_REFLECTED, scene, THROUGH_FOG } from "./scene.ts";
 
 /** For the shader: whether a place is on any of the road's rectangles. */
@@ -159,4 +159,166 @@ export function updateScorches(dt: number) {
     ages.setX(i, s.age);
   });
   scorchMesh.instanceMatrix.needsUpdate = ages.needsUpdate = true;
+}
+
+/** Lasers burn a line into the road. */
+const MOST_BURNS = 16;
+/** Half as wide as it's drawn. The ragged edges are inside that. */
+const BURN_WIDTH = LASER_RADIUS * 1.35;
+/** It starts this far in front of the weapon. */
+const BURN_FROM = 1.5;
+/** The middle stays hot for about this long. */
+const HOT_SECONDS = 3;
+/** It smokes for this long, less and less: puffs per metre per second. */
+const SMOKING_SECONDS = 9;
+const SMOKE_RATE = 2;
+const SOOT = new THREE.Color(0x34363a);
+const STEAM = new THREE.Color(0xaab4ba);
+
+interface Burn {
+  x: number;
+  z: number;
+  /** The way it goes. */
+  wayX: number;
+  wayZ: number;
+  length: number;
+  /** In seconds. */
+  age: number;
+}
+let burns: Burn[] = [];
+/** Age and length of each. */
+const burnTimes = new THREE.InstancedBufferAttribute(
+  new Float32Array(MOST_BURNS * 2),
+  2,
+);
+const burnMesh = new THREE.InstancedMesh(
+  // From 0 to 1 along z, and -1 to 1 across.
+  new THREE.PlaneGeometry(2, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5)
+    .setAttribute("burn", burnTimes),
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { hot: { value: new THREE.Color(0x18f0a0) } },
+    vertexShader: `
+      attribute vec2 burn;
+      varying float vAge;
+      varying float vLength;
+      /** In metres along it, and from -1 to 1 across. */
+      varying vec2 vAt;
+      varying vec2 vRoad;
+      varying float vClear;
+      ${THROUGH_FOG}
+      void main() {
+        vAge = burn.x;
+        vLength = burn.y;
+        vAt = vec2(position.x, position.z * burn.y);
+        vec4 world = instanceMatrix * vec4(position, 1.0);
+        vRoad = world.xz;
+        vec4 seen = viewMatrix * world;
+        vClear = throughFog(-seen.z);
+        gl_Position = projectionMatrix * seen;
+      }`,
+    fragmentShader: `
+      uniform vec3 hot;
+      varying float vAge;
+      varying float vLength;
+      varying vec2 vAt;
+      varying vec2 vRoad;
+      varying float vClear;
+      ${NOISE}
+      void main() {
+        if (!(${ON_ROAD})) discard;
+        float rough = clouds(vRoad * 1.6);
+        float ends = smoothstep(0.0, 2.5, vAt.y) *
+          smoothstep(0.0, 0.8, vLength - vAt.y);
+        // Thinner where it starts and stops.
+        float away = abs(vAt.x) / mix(0.3, 1.0, ends);
+        float burnt = ends *
+          (1.0 - smoothstep(0.3, 0.95, away + 0.9 * (rough - 0.5)));
+        float old = vAge / float(${SCORCH_SECONDS});
+        // The heat draws back into cracks along the middle.
+        float heat = exp(-vAge / float(${HOT_SECONDS}) * 1.6);
+        float cracks = 1.0 - smoothstep(0.0, 0.12 + 0.5 * heat,
+          away + 1.3 * abs(noise(vRoad * 2.6) - 0.5));
+        float glowing = ends * cracks * min(1.0, heat * 1.6);
+        vec3 color = mix(vec3(0.02, 0.022, 0.03),
+          mix(hot, vec3(1.0), 0.6 * heat), glowing);
+        gl_FragColor = vec4(color,
+          max(0.92 * burnt * (1.0 - old * old), glowing) * vClear);
+        #include <colorspace_fragment>
+      }`,
+  }),
+  MOST_BURNS,
+);
+burnMesh.frustumCulled = false;
+burnMesh.count = 0;
+burnMesh.renderOrder = scorchMesh.renderOrder;
+burnMesh.layers.set(NOT_REFLECTED);
+scene.add(burnMesh);
+
+interface Place {
+  x: number;
+  z: number;
+}
+
+/** Burn a line into the road, below a laser. */
+export function burnLine(from: Place, to: Place) {
+  const [dx, dz] = [to.x - from.x, to.z - from.z];
+  const whole = Math.hypot(dx, dz);
+  const length = whole - BURN_FROM;
+  if (length <= 0) return;
+  const [wayX, wayZ] = [dx / whole, dz / whole];
+  burns.push({
+    x: from.x + wayX * BURN_FROM,
+    z: from.z + wayZ * BURN_FROM,
+    wayX,
+    wayZ,
+    length,
+    age: 0,
+  });
+  burns = burns.slice(-MOST_BURNS);
+}
+
+const pacer = new Pacer();
+
+function smoulder({ x, z, wayX, wayZ, length, age }: Burn, dt: number) {
+  const left = 1 - age / SMOKING_SECONDS;
+  if (left <= 0) return;
+  const rate = SMOKE_RATE * length * left ** 2;
+  for (let due = pacer.due(0, rate * dt); due > 0; due--) {
+    const along = Math.random() * length;
+    const at = {
+      x: x + wayX * along + spread(LASER_RADIUS),
+      z: z + wayZ * along + spread(LASER_RADIUS),
+    };
+    // It goes on over the water, where there's nothing to burn.
+    if (!isOverRoad(at.x, at.z)) continue;
+    smoke.add({
+      ...at,
+      y: 0.15,
+      vx: spread(0.8),
+      vz: spread(0.8),
+      size: 0.5 + Math.random() * 0.6,
+      color: STEAM.clone().lerp(SOOT, left * Math.random()),
+    });
+  }
+}
+
+export function updateBurns(dt: number) {
+  for (const b of burns) {
+    b.age += dt;
+    smoulder(b, dt);
+  }
+  burns = burns.filter((b) => b.age < SCORCH_SECONDS);
+  burnMesh.count = burns.length;
+  burns.forEach(({ x, z, wayX, wayZ, length, age }, i) => {
+    // Just below the round ones.
+    mark.position.set(x, 0.024, z);
+    mark.rotation.y = Math.atan2(wayX, wayZ);
+    mark.scale.set(BURN_WIDTH, 1, length);
+    mark.updateMatrix();
+    burnMesh.setMatrixAt(i, mark.matrix);
+    burnTimes.setXY(i, age, length);
+  });
+  burnMesh.instanceMatrix.needsUpdate = burnTimes.needsUpdate = true;
 }

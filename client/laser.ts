@@ -13,6 +13,7 @@ import {
 } from "../shared/weapons.ts";
 import { type Effect, isAlive } from "../shared/world.ts";
 import { flash, glow, halo } from "./effects.ts";
+import { burnLine } from "./marks.ts";
 import { motes, NOISE, spread } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
 import { scene } from "./scene.ts";
@@ -32,6 +33,8 @@ const SHOT_SECONDS = 0.95;
 const FULL = 0.4;
 /** The glow is this much wider than the beam itself. */
 const GLOW_WIDTH = 1.9;
+/** It burns the road if its far end is no higher than this. */
+const BURNS_BELOW = 1.3;
 /** Rings that a shot sends along the beam. */
 const RINGS = 7;
 /** Bits of light that get sucked in while charging, from this far away. */
@@ -304,6 +307,10 @@ export function updateLaserCannons(
     if (effect.kind !== "laser" || !game) continue;
     shots.set(shooterOf(effect), { shot: effect, age: 0 });
     scatter(effect, game);
+    // From a car in the air, it goes over the road.
+    if (effect.toY < BURNS_BELOW) {
+      burnLine(effect, { x: effect.toX, z: effect.toZ });
+    }
   }
   const time = performance.now() / 1000 % 100;
   beams.forEach((beam, id) => {

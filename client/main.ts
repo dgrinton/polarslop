@@ -26,7 +26,7 @@ import { updateSpeedLines } from "./speed_lines.ts";
 import { emitPowder, showBanks } from "./banks.ts";
 import { emitBurning } from "./burning.ts";
 import { emitGrinding } from "./grinding.ts";
-import { updateScorches, updateSlicks } from "./marks.ts";
+import { updateBurns, updateScorches, updateSlicks } from "./marks.ts";
 import { updateParticles } from "./particles.ts";
 import { updateMissiles, updateShells } from "./projectiles.ts";
 import { updateLaserCannons } from "./laser.ts";
@@ -226,6 +226,7 @@ function frame(now: number) {
   updateLaserCannons(game, effects, alpha, dt);
   updateEffects(dt);
   updateScorches(dt);
+  updateBurns(dt);
   updateDebris(game, dt);
   if (game) {
     emitDamageSmoke(game, alpha, dt);
