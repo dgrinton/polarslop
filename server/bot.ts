@@ -4,7 +4,7 @@
  * other cars. Off the screen it has to guess where it is, as people do. Once
  * it's knocked out, it fires missiles at opponents.
  */
-import { hasMissile, LOCK_TICKS } from "../shared/missiles.ts";
+import { LOCK_TICKS } from "../shared/missiles.ts";
 import {
   brakingDistance,
   DT,
@@ -103,14 +103,19 @@ const GUESS_TICKS = 45;
 /** How fast its idea of where it is drifts to the next guess, per second. */
 const GUESS_SPEED = 2;
 
-/** Pause before aiming, after being knocked out and after each missile. */
-const MIN_REST_TICKS = 60;
-const MAX_REST_TICKS = 240;
-/** How far from a car its reticle starts, in half screen heights. */
-const AIM_FROM = 0.8;
-/** How fast it closes in, per second, and how much it shakes. */
-const AIM_SPEED = 2;
-const AIM_SHAKE = 0.05;
+/** Pause before aiming, once it has a missile ready. */
+const MIN_REST_TICKS = 0;
+const MAX_REST_TICKS = 120;
+/** How far from a car its reticle starts, in half screen heights: off screen. */
+export const AIM_FROM = 2.4;
+/** How fast it closes in, in half screen heights per second. */
+const AIM_SPEED = 0.6;
+/**
+ * It never holds still, but sways out this far and back, every so many seconds.
+ * That's too far to lock on, so it may have to start again.
+ */
+const AIM_SWAY = 0.42;
+const SWAY_SECONDS = 4;
 
 /** How often it times its start well enough for a boost. */
 export const GOOD_START_CHANCE = 0.8;
@@ -329,7 +334,7 @@ export class Bot {
   /** Aim at an opponent who's on the screen, and fire once locked on. */
   #haunt(racer: Racer, world: World): Input {
     this.#aim ??= this.#rest();
-    if (racer.launching > 0 || hasMissile(world, racer)) {
+    if (racer.launching > 0 || racer.cooldown > 0) {
       this.#aim = this.#rest();
       return { ...IDLE };
     }
@@ -348,10 +353,11 @@ export class Bot {
       aim.angle = this.random() * Math.PI * 2;
       aim.far = AIM_FROM;
     }
-    aim.far *= Math.exp(-AIM_SPEED * DT);
-    // Drift round while closing in, and never hold quite still.
+    aim.far = Math.max(0, aim.far - AIM_SPEED * DT);
+    // Drift round while closing in.
     aim.angle += DT;
-    const far = aim.far + AIM_SHAKE;
+    const sway = Math.sin(aim.angle * Math.PI / SWAY_SECONDS) ** 2;
+    const far = aim.far + AIM_SWAY * sway;
     return {
       ...IDLE,
       fire: racer.lock === LOCK_TICKS,

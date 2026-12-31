@@ -1,5 +1,5 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
-import { GOOD_START_CHANCE } from "./bot.ts";
+import { AIM_FROM, GOOD_START_CHANCE } from "./bot.ts";
 import { Prediction } from "../client/prediction.ts";
 import { encode } from "../shared/protocol.ts";
 import { pointsFor } from "../shared/scoring.ts";
@@ -1604,7 +1604,7 @@ Deno.test("knocked-out bots fire missiles at whoever is left", () => {
   const { game, players: [person, ...bots] } = startedRound(1, 2);
   const seen = new Set<number>();
   bots[0].health = 0;
-  for (let i = 0; i < 60 * 40; i++) {
+  for (let i = 0; i < 60 * 90; i++) {
     for (const p of [person, bots[1]]) {
       p.health = MAX_HEALTH;
       place(p, 60);
@@ -1615,8 +1615,9 @@ Deno.test("knocked-out bots fire missiles at whoever is left", () => {
       assertEquals(m.owner, bots[0].id);
     }
   }
-  // Several, but not one after another without a pause.
-  assert(seen.size >= 3 && seen.size <= 12, `${seen.size} missiles`);
+  // Several, but never sooner than they're allowed to.
+  const most = 60 * 90 / COOLDOWN;
+  assert(seen.size >= 2 && seen.size <= most, `${seen.size} missiles`);
 });
 
 Deno.test("debug controls do nothing unless they're turned on", () => {
@@ -1716,6 +1717,35 @@ Deno.test("the boost pushes a car just as hard on oil, and sideways", () => {
   assertAlmostEquals(gained({}, 5), expected, expected * 0.1);
 });
 
+Deno.test("knocked-out bots bring their reticle in slowly, from off screen", () => {
+  const { game, players: [person, ...bots] } = startedRound(1, 2);
+  const [ghost, other] = bots;
+  ghost.health = 0;
+  const step = () => {
+    for (const p of [person, other]) place(p, 90);
+    game.tick();
+  };
+  const off = () => {
+    const { right, up } = ghost.input.aim!;
+    return Math.hypot(right, up);
+  };
+  until(game, () => {
+    step();
+    return !!ghost.input.aim;
+  });
+  assertEquals(ghost.cooldown, 0);
+  assert(off() > AIM_FROM - 0.1, `${off()}`);
+  let last = off();
+  const ticks = until(game, () => {
+    step();
+    assert(Math.abs(off() - last) < 0.05, "no jumps");
+    last = off();
+    return ghost.lock > 0;
+  });
+  // It ticks twice each time.
+  assert(ticks * 2 > 60 * 2, `${ticks * 2} ticks`);
+});
+
 Deno.test("knocked-out bots don't aim at their own team", () => {
   const { game, players: [person, ...bots] } = startedRound(1, 3);
   const [ghost, friend, enemy] = bots;
@@ -1740,9 +1770,10 @@ Deno.test("knocked-out bots only aim at cars on the screen", () => {
   const { game, players: [person, ...bots] } = startedRound(1, 2);
   const [ghost, leader] = bots;
   ghost.health = 0;
-  const aimedAt = (gap: number) => {
+  /** Until it has aimed at this many, or for long enough to be sure. */
+  const aimedAt = (gap: number, enough = Infinity, seconds = 60) => {
     const targets = new Set<number>();
-    for (let i = 0; i < 60 * 60; i++) {
+    for (let i = 0; i < 60 * seconds && targets.size < enough; i++) {
       place(leader, 200);
       place(person, 200 - gap);
       person.health = leader.health = MAX_HEALTH;
@@ -1751,7 +1782,11 @@ Deno.test("knocked-out bots only aim at cars on the screen", () => {
     }
     return targets;
   };
-  assertEquals(aimedAt(MAX_IN_VIEW - 5), new Set([person.id, leader.id]));
+  // It picks at random, so give it time to pick them both.
+  assertEquals(
+    aimedAt(MAX_IN_VIEW - 5, 2, 60 * 10),
+    new Set([person.id, leader.id]),
+  );
   // Let go of whoever it had in its sights.
   for (let i = 0; i < 60 * 20; i++) {
     place(leader, 200);
