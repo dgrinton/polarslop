@@ -25,6 +25,7 @@ import {
   surfaceAt,
   wallAlong,
 } from "./track.ts";
+import { launchFave } from "./fave.ts";
 import { isLaunched, launch } from "./quadcopter.ts";
 import {
   type Effect,
@@ -48,6 +49,7 @@ export const WEAPONS = {
   mine: { ammo: 1, reload: 0 },
   laser: { ammo: 1, reload: 0 },
   quadcopter: { ammo: 200, reload: 0 },
+  fave: { ammo: 1, reload: 0 },
 } as const;
 export type Weapon = keyof typeof WEAPONS;
 export const WEAPON_NAMES = Object.keys(WEAPONS) as Weapon[];
@@ -190,6 +192,7 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
   else if (weapon === "oil") racer.spilling = SLICK_SPOTS * SLICK_DELAY;
   else if (weapon === "mine") dropMine(world, racer);
   else if (weapon === "shotgun") fireShotgun(world, racer, effects);
+  else if (weapon === "fave") launchFave(world, racer, effects);
   else {for (const r of [...world.racers, ...world.missiles]) {
       r.blind = BLIND_TICKS;
     }}
@@ -207,14 +210,14 @@ export function nextShotId(racer: Racer) {
 export const shooterOf = ({ id }: { id: number }) => id % MAX_PLAYERS;
 
 /** Never knocks anyone out by itself. */
-function hurt({ rules }: World, racer: Racer, usual: number) {
+export function hurt({ rules }: World, racer: Racer, usual: number) {
   const damage = usual * rules.damage / 100;
   if (racer.health <= MIN_HEALTH) return;
   racer.health = Math.max(MIN_HEALTH, racer.health - damage);
 }
 
 /** How hard weapons throw cars about, compared to the usual. */
-const knockbackOf = ({ rules }: World) => rules.knockback / 100;
+export const knockbackOf = ({ rules }: World) => rules.knockback / 100;
 
 /** Throw a car upwards, unless it's in the air already. */
 function hop(car: Car, speed: number) {

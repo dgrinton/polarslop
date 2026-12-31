@@ -21,6 +21,7 @@ import {
 import { updateColors } from "./colors.ts";
 import { Demo } from "./demo.ts";
 import { updateDebris } from "./debris.ts";
+import { updateFaves } from "./fave.ts";
 import "./ice.ts";
 import { updateSnow } from "./snow.ts";
 import { updateSpeedLines } from "./speed_lines.ts";
@@ -163,7 +164,10 @@ debugAction("KeyR", "reset", "reset");
 debugAction("KeyK", "kill", "kill");
 debugAction("KeyM", "missile", "missile");
 WEAPON_NAMES.forEach((weapon, i) =>
-  onPress(`Digit${i + 1}`, () => debug && send({ type: "weapon", weapon }))
+  onPress(
+    `Digit${(i + 1) % 10}`,
+    () => debug && send({ type: "weapon", weapon }),
+  )
 );
 onPress("KeyE", () => debug && send({ type: "boom" }));
 
@@ -197,6 +201,7 @@ function updateViews(alpha: number, dt: number) {
   updateSlicks(game?.world.slicks ?? []);
   updateMines(game?.world.mines ?? []);
   updateMissiles(game?.inFlight(game.world.missiles, alpha) ?? []);
+  updateFaves(game, alpha, dt);
   updatePickups(pickups);
   updateWeapons(game, alpha);
   updateMarker(game, alpha);

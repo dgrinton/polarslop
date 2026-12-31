@@ -7,6 +7,7 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { createSamples } from "./effects.ts";
+import { createFaveModel } from "./fave.ts";
 import { TURN_RADIUS } from "../shared/track.ts";
 import { createLaserSample } from "./laser.ts";
 import { createSlick } from "./marks.ts";
@@ -21,13 +22,14 @@ const TINY = 1e-6;
 export function warmUp(render: () => void) {
   const samples = new THREE.Group().add(
     // These have both of the materials that weapons are made of.
-    createWeaponModel("mine"),
-    createWeaponModel("flamethrower"),
+    createWeaponModel("mine")!,
+    createWeaponModel("flamethrower")!,
     // And this one has blurred rotors too.
-    createWeaponModel("quadcopter"),
+    createWeaponModel("quadcopter")!,
     createSlick(),
     createMissile(),
     createLaserSample(),
+    createFaveModel().root,
     ...createSamples(),
   );
   samples.scale.setScalar(TINY);

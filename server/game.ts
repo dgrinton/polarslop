@@ -119,6 +119,7 @@ export class Game {
     slicks: [],
     mines: [],
     missiles: [],
+    faves: [],
     walls: ALL_WALLS,
     rules: USUAL_RULES,
     locked: 0,
@@ -426,6 +427,7 @@ export class Game {
     Object.assign(this.world, {
       shells: [],
       missiles: [],
+      faves: [],
       locked: 0,
     });
     this.#pickups?.reset();
