@@ -151,6 +151,12 @@ const LASER_DAMAGE = 64;
 const LASER_PUSH = 14;
 const LASER_HOP = 6;
 const LASER_SPIN = 3; // radians per second
+/** It also throws aside cars that it misses by less than this, but unharmed. */
+export const LASER_WAVE = 6;
+/** How hard, for those it only just misses. It fades with distance. */
+const WAVE_PUSH = 7;
+const WAVE_HOP = 10;
+const WAVE_SPIN = 2.5; // radians per second
 
 export function giveWeapon(racer: Racer, weapon: Weapon) {
   racer.weapon = weapon;
@@ -473,12 +479,46 @@ export function laserHits(world: World, shooter: Racer) {
   );
 }
 
+/** Throw cars beside a laser's beam up and away from it. */
+function pushAside(world: World, shooter: Racer, length: number) {
+  const { car } = shooter;
+  const sin = Math.sin(car.heading);
+  const cos = Math.cos(car.heading);
+  const hits = laserHits(world, shooter);
+  for (const r of targets(world, shooter)) {
+    if (hits.includes(r)) continue;
+    const dx = r.car.x - car.x;
+    const dz = r.car.z - car.z;
+    const along = dx * sin + dz * cos;
+    if (along < 0 || along > length) continue;
+    const aside = dx * cos - dz * sin;
+    const miss = Math.abs(aside) - LASER_RADIUS - widthOf(r.car);
+    if (miss >= LASER_WAVE) continue;
+    const nearest = {
+      x: car.x + sin * along,
+      y: car.y,
+      z: car.z + cos * along,
+    };
+    if (isWallBetween(world, r.car, nearest)) continue;
+    const strength = knockbackOf(world) *
+      (1 - Math.max(0, miss) / LASER_WAVE);
+    const side = Math.sign(aside);
+    const [ax, az] = [cos * side, -sin * side];
+    r.car.vx += ax * WAVE_PUSH * strength;
+    r.car.vz += az * WAVE_PUSH * strength;
+    hop(r.car, WAVE_HOP * strength);
+    topple(r.car, ax, az, WAVE_SPIN * strength);
+  }
+}
+
 function fireLaser(world: World, racer: Racer, effects: Effect[]) {
   const { car } = racer;
   const id = nextShotId(racer);
   const end = laserEnd(world, car);
   const ax = Math.sin(car.heading);
   const az = Math.cos(car.heading);
+  // First, as being hit moves cars.
+  pushAside(world, racer, end.distance);
   for (const target of laserHits(world, racer)) {
     hurt(world, target, LASER_DAMAGE);
     const knockback = knockbackOf(world);

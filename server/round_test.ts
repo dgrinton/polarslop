@@ -31,6 +31,7 @@ import {
   GUN_RANGE,
   LASER_RADIUS,
   LASER_RANGE,
+  LASER_WAVE,
   laserEnd,
   laserHits,
   MORTAR_MAX_RANGE,
@@ -440,6 +441,38 @@ Deno.test("a laser needs to charge, then goes through every car ahead", () => {
     [true, true, false, false],
   );
   assert(target.car.vz > 5 && target.car.vy > 0, "thrown up and away");
+});
+
+Deno.test("a laser throws cars beside its beam up and away, unharmed", () => {
+  /** How a car fares at some distance to the left of being hit. */
+  const miss = (by: number, z = 20, heading = 0) => {
+    const { game, shooter, target } = duel("laser");
+    Object.assign(shooter.car, { x: -TURN_RADIUS, z: 0, heading });
+    const aside = Math.sign(by) * (LASER_RADIUS + BUMPER_RADIUS) + by;
+    Object.assign(target.car, {
+      x: shooter.car.x + Math.cos(heading) * aside + Math.sin(heading) * z,
+      z: -Math.sin(heading) * aside + Math.cos(heading) * z,
+      y: 0,
+    });
+    shooter.charge = CHARGE_TICKS - 1;
+    holdFire(game, shooter, 1);
+    assertEquals(shooter.weapon, null);
+    assertEquals(target.health, MAX_HEALTH);
+    return target.car;
+  };
+  const near = LASER_WAVE * 0.1;
+  const left = miss(near);
+  assert(left.vx > 1 && left.vy > 1);
+  // Rolling over that way, rather than under the beam.
+  assert(left.rollRate < -0.1);
+  assert(miss(-near).vx < -1);
+  const far = miss(LASER_WAVE * 0.5);
+  assert(far.vx > 0 && far.vx < left.vx);
+  // Facing back down the road, left is the other way.
+  assert(miss(near, 20, Math.PI).vx < -1);
+  for (const car of [miss(LASER_WAVE + 0.1), miss(near, -20)]) {
+    assert(Math.abs(car.vx) < 0.1 && car.vy < 1);
+  }
 });
 
 Deno.test("lasers stop at walls, and set off mines on the way", () => {

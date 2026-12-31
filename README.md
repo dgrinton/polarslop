@@ -71,7 +71,8 @@ The version is at the bottom left: the number of commits, and the last one.
   back round. The handbrake is for tight spins.
 - Drive through a purple box to get a random weapon.
 - Hold fire for 2 seconds to charge the laser cannon. It then goes off by itself,
-  through every car in front of you. Let go, and it has to start again.
+  through every car in front of you, and throws aside those it only just misses.
+  Let go, and it has to start again.
 - A quadcopter on your roof works by itself: it turns you the right way up, and
   pulls you back when you're about to go over the edge, for as long as the
   battery lasts. That's 20 seconds at most, even if you never need it. Fire to
