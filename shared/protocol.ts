@@ -28,8 +28,6 @@ export type ClientMessage =
   | { type: "rule"; rule: keyof Rules; percent: number }
   /** From the host, in the lobby: swap left and right on the track, or not. */
   | { type: "mirror"; on: boolean }
-  /** From the host, in the lobby: let Fave loose each round, or not. */
-  | { type: "fave"; on: boolean }
   /** From the host, in the lobby: play in this many teams, or 0 for none. */
   | { type: "teams"; count: number }
   /** In the lobby: join a team, or as the host, put a bot in one. */
@@ -75,8 +73,6 @@ export interface Snapshot {
   rounds: Rounds;
   /** Players see the track with left and right swapped. */
   mirror: boolean;
-  /** Fave comes out each round. */
-  hasFave: boolean;
   /** Points of each team. Empty when there are none. */
   teams: number[];
   /** Progress of the start line in use: one of STARTS. */
@@ -162,8 +158,8 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
       ? { type: "rule", rule: m.rule, percent: m.percent }
       : null;
   }
-  if (m?.type === "mirror" || m?.type === "fave") {
-    return typeof m.on === "boolean" ? { type: m.type, on: m.on } : null;
+  if (m?.type === "mirror") {
+    return typeof m.on === "boolean" ? { type: "mirror", on: m.on } : null;
   }
   if (m?.type === "teams") {
     return TEAM_COUNTS.includes(m.count)

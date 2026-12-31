@@ -120,7 +120,7 @@ export const plumeMaterial = new THREE.ShaderMaterial({
 // Mines
 
 export const updateMines = objectPerItem<Mine>(
-  () => createWeaponModel("mine"),
+  () => createWeaponModel("mine")!,
   (object, { x, z }) => object.position.set(x, 0, z),
 );
 

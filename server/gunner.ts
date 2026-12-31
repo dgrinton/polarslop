@@ -1,4 +1,5 @@
 /** Who a bot would hit if it fired now, so that it can pick its moment. */
+import { LEAP_REACH, preyOf } from "../shared/fave.ts";
 import { distanceToHairpin, progressAt } from "../shared/track.ts";
 import {
   aimGun,
@@ -51,6 +52,12 @@ function inLine(world: World, racer: Racer): Racer[] {
   if (weapon === "laser") {
     const hits = laserHits(world, racer);
     return others.filter((r) => hits.includes(r));
+  }
+  if (weapon === "fave") {
+    const prey = preyOf(world, racer);
+    if (!prey) return [];
+    const away = Math.hypot(prey.car.x - car.x, prey.car.z - car.z);
+    return away < LEAP_REACH ? [prey] : [];
   }
   if (weapon === "flashbang") {
     // It blinds everyone, so it's worth it for those who need to see.

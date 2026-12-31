@@ -37,7 +37,6 @@ import {
   USUAL_RULES,
   type World,
 } from "../shared/world.ts";
-import { type Fave, spawnFave } from "../shared/fave.ts";
 import { Bot } from "./bot.ts";
 import { Pickups } from "./pickups.ts";
 
@@ -63,11 +62,6 @@ export const DRAW_TICKS = 60;
 const RESPAWN_TICKS = 90;
 /** With everyone left upside down for this long, nobody wins. */
 export const STALEMATE_TICKS = 5 * 60;
-
-/** Fave changes its mind about where to run after this many ticks, or so. */
-const WANDER_TICKS: [least: number, most: number] = [30, 90];
-/** How far from the leader it runs, at most. Nearer than it jumps from. */
-const WANDER_RANGE = 14;
 
 /** Mines and oil this close to a car's starting place are removed. */
 const CLEAR_AROUND_START = 5;
@@ -108,8 +102,6 @@ interface Options {
   random?: () => number;
   /** Let players use the controls that are meant for testing. */
   debug?: boolean;
-  /** Let Fave loose each round, to begin with. The host can change that. */
-  fave?: boolean;
 }
 
 export class Game {
@@ -119,7 +111,7 @@ export class Game {
     slicks: [],
     mines: [],
     missiles: [],
-    fave: null,
+    faves: [],
     walls: ALL_WALLS,
     rules: USUAL_RULES,
     locked: 0,
@@ -129,8 +121,6 @@ export class Game {
   goal: number;
   /** Players see the track with left and right swapped. */
   mirror = false;
-  /** Fave comes out each round. */
-  hasFave: boolean;
   rounds: Rounds;
   /** Everyone who started the round. */
   #field: Player[] = [];
@@ -148,8 +138,6 @@ export class Game {
   /** How long everyone left has been upside down. */
   #stalemate = 0;
   #wantsReset = false;
-  /** Ticks until Fave next changes where it runs. */
-  #wander = 0;
   /** Someone used the kill button, so let the round run on with one car. */
   #testing = false;
   #tick = 0;
@@ -172,14 +160,12 @@ export class Game {
       changeWalls = true,
       random = Math.random,
       debug = false,
-      fave = false,
     }: Options = {},
   ) {
     this.round = { phase: lobby ? "lobby" : "waiting", winner: null };
     this.goal = goal;
     this.rounds = { number: 0, suddenDeath };
     this.debug = debug;
-    this.hasFave = fave;
     this.#botsOnly = botsOnly;
     this.#minPlayers = minPlayers;
     this.#changeWalls = changeWalls;
@@ -319,10 +305,6 @@ export class Game {
       if (player === this.host && this.round.phase === "lobby") {
         this.mirror = message.on;
       }
-    } else if (message.type === "fave") {
-      if (player === this.host && this.round.phase === "lobby") {
-        this.hasFave = message.on;
-      }
     } else if (message.type === "teams") {
       if (player === this.host && this.round.phase === "lobby") {
         this.#setTeams(message.count);
@@ -376,7 +358,6 @@ export class Game {
       } else if (p.bot) p.input = p.bot.drive(p, this.pickups, this.world);
       else this.#takeInput(p);
     }
-    if (this.world.fave) this.#wanderFave(this.world.fave);
     this.#effects.push(...stepWorld(this.world));
     if (this.round.phase === "playing") this.#dropStragglers();
     this.#pickups?.tick(this.players);
@@ -421,7 +402,7 @@ export class Game {
     Object.assign(this.world, {
       shells: [],
       missiles: [],
-      fave: null,
+      faves: [],
       locked: 0,
     });
     this.#pickups?.reset();
@@ -558,18 +539,6 @@ export class Game {
     this.#lineUp();
     if (this.#changeWalls) this.world.walls = randomWalls(this.#random);
     this.world.locked = COUNTDOWN_TICKS;
-    this.world.fave = this.hasFave ? spawnFave(this.start) : null;
-    this.#wander = 0;
-  }
-
-  /** Now and then, pick somewhere else near the leader for Fave to run to. */
-  #wanderFave(fave: Fave) {
-    if (--this.#wander > 0) return;
-    const [least, most] = WANDER_TICKS;
-    this.#wander = least + Math.floor(this.#random() * (most - least));
-    const angle = this.#random() * 2 * Math.PI;
-    const out = this.#random() * WANDER_RANGE;
-    fave.aside = { x: Math.sin(angle) * out, z: Math.cos(angle) * out };
   }
 
   #runSandbox() {
@@ -655,8 +624,7 @@ export class Game {
     };
     const effects = this.#effects;
     this.#effects = [];
-    const { round, goal, rounds, mirror, hasFave, teams, start, pickups } =
-      this;
+    const { round, goal, rounds, mirror, teams, start, pickups } = this;
     const host = this.host?.id ?? -1;
     return this.players.map((p) => [
       p,
@@ -669,7 +637,6 @@ export class Game {
         goal,
         rounds: { ...rounds },
         mirror,
-        hasFave,
         teams,
         start,
         pickups,

@@ -653,8 +653,9 @@ export function thrust(car: Car, acceleration: number) {
 }
 
 /**
- * Throw a car up and away from a blast, this many times as hard as usual.
- * Returns the strength felt, 0 to 1, which doesn't depend on that.
+ * Throw a car up and away from a blast, this many times as hard as usual, and
+ * felt this far away. Returns the strength felt, 0 to 1, which doesn't depend
+ * on the knockback.
  */
 export function applyExplosion(
   car: Car,
@@ -662,6 +663,7 @@ export function applyExplosion(
   y: number,
   z: number,
   knockback = 1,
+  radius = BLAST_RADIUS,
 ) {
   if (hasFallen(car)) return 0;
   const dx = car.x - x;
@@ -669,8 +671,8 @@ export function applyExplosion(
   // It counts from the outside, so that direct hits are as bad for any car.
   const outside = CAR_RADIUS * (car.size - 1);
   const dist = Math.max(0, Math.hypot(dx, car.y - y, dz) - outside);
-  if (dist >= BLAST_RADIUS) return 0;
-  const strength = 1 - dist / BLAST_RADIUS;
+  if (dist >= radius) return 0;
+  const strength = 1 - dist / radius;
   if (knockback === 0) return strength;
   const push = strength * knockback;
 

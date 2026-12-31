@@ -346,12 +346,6 @@ export class Synth {
     this.#hiss(place, 6, 1.6, "lowpass", [160, 60], { attack: 0.15, q: 0.6 });
   }
 
-  /** One of Fave's feet coming down. */
-  footstep(place: Place) {
-    this.#tone(place, 0.8, 0.16, "sine", [90 * vary(0.12), 36]);
-    this.#hiss(place, 0.6, 0.12, "lowpass", [600 * vary(0.3), 150]);
-  }
-
   bullet(place: Place) {
     const pitch = vary(0.1);
     this.#hiss(place, 0.75, 0.03, "highpass", [2600, 1500]);

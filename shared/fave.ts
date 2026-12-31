@@ -1,9 +1,10 @@
 /**
- * Fave: a giant stick man who runs after whoever is in the lead, and jumps on
- * them. The same rules as in sim.ts apply: no clocks and no randomness. The
- * server decides when it turns up, and where it wanders (Fave.aside): see
- * game.ts.
+ * Fave: a giant stick man that comes as a weapon. It sits on the roof of
+ * whoever picked it up until they fire. Then it crouches, roars, and jumps at
+ * the leader, coming down on them. The same rules as in sim.ts apply: no clocks
+ * and no randomness.
  */
+import { spotOn } from "./body.ts";
 import {
   applyExplosion,
   type Car,
@@ -14,48 +15,37 @@ import {
   hasFallen,
   TOP_SPEED,
 } from "./sim.ts";
-import { centreline } from "./track.ts";
-import { hurt, knockbackOf } from "./weapons.ts";
-import { type Effect, leaderOf, type Racer, type World } from "./world.ts";
+import { hurt, knockbackOf, nextShotId } from "./weapons.ts";
+import { type Effect, isAlive, type Racer, type World } from "./world.ts";
 
 /** About three cars tall. */
 export const FAVE_HEIGHT = 3 * CAR_HEIGHT;
-/** How fast it runs, in m/s: slower than a car flat out... */
-export const RUN_SPEED = 0.7 * TOP_SPEED;
-/** ...but up to this much faster when it's been left this far behind. */
-const CATCH_UP = 0.8;
-const FAR_BEHIND = 80;
-/** How quickly it gets going and stops, in m/s². */
-const ACCEL = 45;
-/** It jumps once the leader is this close. */
-export const JUMP_RANGE = 24;
-/** It crouches for this long first, and rests for this long after landing. */
-export const CROUCH_TICKS = 15;
-export const REST_TICKS = 50;
+/** Where it sits on a car, for spotOn: on the roof, towards the back. */
+export const SEAT = { y: 1.3, z: -0.45 };
+/** Once fired, it crouches on the roof for this long before it jumps. */
+export const CROUCH_TICKS = 30;
+/** It stands where it came down for this long, and then it's gone. */
+export const REST_TICKS = 60;
 /** How high it jumps, in metres. */
-export const JUMP_HEIGHT = 9;
+export const JUMP_HEIGHT = 10;
 /**
- * In the air it keeps aiming at where the leader will be when it comes down,
- * and can change course this hard, in m/s², until this close to landing.
+ * In the air it keeps aiming at where its prey will be when it comes down, and
+ * can change course this hard, in m/s². Not in the last moments, though: a late
+ * swerve gets away.
  */
-const STEER = 40;
-const LAST_LOOK = 0.1; // seconds
-/** It never flies faster than this, flat out, however fast the leader goes. */
+const STEER = 24;
+export const LAST_LOOK = 0.9; // seconds
+/** It never flies faster than this, flat out, however fast its prey goes. */
 const MAX_LEAP_SPEED = 1.5 * TOP_SPEED;
-/** It comes down like a shell: this is the damage right underneath. */
-const STOMP_DAMAGE = 70;
+/** With nobody to jump at, it jumps this far ahead of the car. */
+const AHEAD = 20;
+/** Only cars this close to where it comes down are stomped on. */
+export const STOMP_RADIUS = 3.5;
+/** Right underneath, it does this much damage. Less further out. */
+const STOMP_DAMAGE = 55;
 /** Cars bounce off its legs, this far around where it stands. */
 export const LEG_REACH = 1.2;
 const LEG_BOUNCE = 0.3;
-/** It starts each round this far behind the start line, behind the grid. */
-export const BEHIND_GRID = 40;
-/** It's drawn like a shot, so it needs an id that no shot has. */
-export const FAVE_ID = -1;
-/**
- * Its roars and stomps have ids counting down from here, two a jump, so they
- * never share an id with a shot either.
- */
-const FIRST_EFFECT_ID = -2;
 
 export interface Fave {
   id: number;
@@ -66,73 +56,69 @@ export interface Fave {
   vy: number;
   vz: number;
   heading: number;
-  /** Where it runs to, from the leader. The server changes this now and then. */
-  aside: { x: number; z: number };
-  /** Metres run, for its stride. */
-  walked: number;
-  /** Ticks left of crouching before a jump. */
+  /** Whose roof it's crouching on, until it jumps. */
+  rider: number | null;
+  /** Ticks left of crouching before the jump. */
   crouch: number;
-  /** Ticks left of resting after one. */
+  /** Ticks left of standing after it. */
   rest: number;
   isJumping: boolean;
   /** Who it's jumping on, while it is. */
   target: number | null;
-  /** Landings so far, for the ids of its roars and stomps. */
-  stomps: number;
+  /** For the effect when it comes down. */
+  stompId: number;
 }
 
-/** Standing behind the grid of a start line, facing along the track. */
-export function spawnFave(start: number): Fave {
-  const at = centreline(start - BEHIND_GRID);
-  const ahead = centreline(start - BEHIND_GRID + 1);
-  return {
-    id: FAVE_ID,
-    x: at.x,
-    y: 0,
-    z: at.z,
-    vx: 0,
-    vy: 0,
-    vz: 0,
-    heading: Math.atan2(ahead.x - at.x, ahead.z - at.z),
-    aside: { x: 0, z: 0 },
-    walked: 0,
-    crouch: 0,
+/** Seconds in the air, from the ground to the top and back. */
+const FLIGHT = 2 * Math.sqrt(2 * JUMP_HEIGHT / GRAVITY);
+/** For prey that's far off, it jumps higher, to stay up for up to this long. */
+const MAX_FLIGHT = 3; // seconds
+/** The furthest it can get in one jump, more or less. */
+export const LEAP_REACH = MAX_LEAP_SPEED * MAX_FLIGHT;
+
+/** Where it sits on a car. */
+export const seatOf = (car: Car) => spotOn(car, SEAT);
+
+/** Who it jumps at: whoever is in the lead, other than its rider. */
+export function preyOf(world: World, rider: Racer | null) {
+  const others = world.racers.filter((r) => r !== rider && isAlive(r));
+  if (others.length === 0) return null;
+  return others.reduce((a, b) => b.distance > a.distance ? b : a);
+}
+
+/** Fire it: it gets ready to jump, with a bellow, and the weapon is used up. */
+export function launchFave(world: World, racer: Racer, effects: Effect[]) {
+  const { car } = racer;
+  const { x, y, z } = seatOf(car);
+  const fave: Fave = {
+    id: nextShotId(racer),
+    x,
+    y,
+    z,
+    vx: car.vx,
+    vy: car.vy,
+    vz: car.vz,
+    heading: car.heading,
+    rider: racer.id,
+    crouch: CROUCH_TICKS,
     rest: 0,
     isJumping: false,
     target: null,
-    stomps: 0,
+    stompId: nextShotId(racer),
   };
-}
-
-/** Speed up or slow down towards some velocity, by at most ACCEL. */
-function runAt(fave: Fave, vx: number, vz: number) {
-  const dx = vx - fave.vx;
-  const dz = vz - fave.vz;
-  const change = Math.hypot(dx, dz);
-  const part = Math.min(1, ACCEL * DT / Math.max(change, 1e-9));
-  fave.vx += dx * part;
-  fave.vz += dz * part;
-  const speed = Math.hypot(fave.vx, fave.vz);
-  fave.x += fave.vx * DT;
-  fave.z += fave.vz * DT;
-  fave.walked += speed * DT;
-  if (speed > 0.5) fave.heading = Math.atan2(fave.vx, fave.vz);
-}
-
-/** Run towards the leader, or rather beside them: see Fave.aside. */
-function chase(fave: Fave, car: Car) {
-  const dx = car.x + fave.aside.x - fave.x;
-  const dz = car.z + fave.aside.z - fave.z;
-  const distance = Math.hypot(dx, dz);
-  if (distance < 0.5) return runAt(fave, 0, 0);
-  const behind = Math.hypot(car.x - fave.x, car.z - fave.z);
-  const speed = RUN_SPEED * (1 + CATCH_UP * Math.min(1, behind / FAR_BEHIND));
-  runAt(fave, dx / distance * speed, dz / distance * speed);
+  world.faves.push(fave);
+  effects.push({ kind: "roar", id: fave.id, x, y, z });
 }
 
 /** Seconds until it's back on the ground, from where it is in the air. */
-const timeToLand = ({ y, vy }: Fave) =>
+export const timeToLand = ({ y, vy }: Fave) =>
   (vy + Math.sqrt(vy ** 2 + 2 * GRAVITY * Math.max(0, y))) / GRAVITY;
+
+/** Where it'll come down, if nothing changes. */
+export function landingOf(fave: Fave) {
+  const seconds = timeToLand(fave);
+  return { x: fave.x + fave.vx * seconds, z: fave.z + fave.vz * seconds };
+}
 
 /**
  * Head for where a car will be in some seconds, if it keeps going as it is:
@@ -159,41 +145,75 @@ function aimAt(fave: Fave, car: Car, seconds: number, speedChange: number) {
   }
 }
 
-/** Jump at where the leader will be when it comes down, with a bellow. */
-function leap(fave: Fave, { id, car }: Racer, effects: Effect[]) {
-  fave.vy = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
-  fave.vx = fave.vz = 0;
-  aimAt(fave, car, timeToLand(fave), Infinity);
-  fave.target = id;
-  fave.isJumping = true;
-  const { x, y, z } = fave;
-  effects.push({
-    kind: "roar",
-    id: FIRST_EFFECT_ID - 2 * fave.stomps,
-    x,
-    y,
-    z,
-  });
+/**
+ * How long to stay in the air to reach a car, if it keeps going as it is.
+ * Longer for one that's far off, as it can only fly so fast.
+ */
+function flightTo(fave: Fave, car: Car) {
+  let seconds = FLIGHT;
+  // Where the car gets to depends on how long it's given, so go round a few
+  // times to settle it.
+  for (let i = 0; i < 4; i++) {
+    const dx = car.x + car.vx * seconds - fave.x;
+    const dz = car.z + car.vz * seconds - fave.z;
+    const needed = Math.hypot(dx, dz) / MAX_LEAP_SPEED;
+    seconds = Math.min(MAX_FLIGHT, Math.max(FLIGHT, needed));
+  }
+  return seconds;
 }
 
-/** Throw and hurt every car near where it came down. */
+/** Jump off the roof at the prey, or straight ahead if there's nobody. */
+function leap(world: World, fave: Fave, rider: Racer | null) {
+  const prey = preyOf(world, rider);
+  if (prey) {
+    // Up for as long as it takes, and across to meet them.
+    fave.vy = GRAVITY * flightTo(fave, prey.car) / 2;
+    fave.vx = fave.vz = 0;
+    aimAt(fave, prey.car, timeToLand(fave), Infinity);
+    fave.target = prey.id;
+  } else {
+    fave.vy = Math.max(0, fave.vy) + Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
+    const seconds = timeToLand(fave);
+    fave.vx += Math.sin(fave.heading) * AHEAD / seconds;
+    fave.vz += Math.cos(fave.heading) * AHEAD / seconds;
+  }
+  fave.rider = null;
+  fave.isJumping = true;
+}
+
+/** Ride along on the roof, crouching, until it's time. */
+function ride(world: World, fave: Fave) {
+  const rider = world.racers.find((r) => r.id === fave.rider) ?? null;
+  if (rider) {
+    const { car } = rider;
+    Object.assign(fave, seatOf(car));
+    fave.vx = car.vx;
+    fave.vy = car.vy;
+    fave.vz = car.vz;
+    fave.heading = car.heading;
+  }
+  if (--fave.crouch <= 0) leap(world, fave, rider);
+}
+
+/** Throw and hurt every car under it, as it comes down. */
 function stomp(world: World, fave: Fave, effects: Effect[]) {
   const { x, z } = fave;
   for (const r of world.racers) {
-    const strength = applyExplosion(r.car, x, 0, z, knockbackOf(world));
+    const strength = applyExplosion(
+      r.car,
+      x,
+      0,
+      z,
+      knockbackOf(world),
+      STOMP_RADIUS,
+    );
     hurt(world, r, strength * STOMP_DAMAGE);
   }
-  effects.push({
-    kind: "stomp",
-    id: FIRST_EFFECT_ID - 2 * fave.stomps++ - 1,
-    x,
-    y: 0,
-    z,
-  });
+  effects.push({ kind: "stomp", id: fave.stompId, x, y: 0, z });
 }
 
 function fly(world: World, fave: Fave, effects: Effect[]) {
-  // Keep after the target, wherever they turn, until the last moment.
+  // Keep after the prey, wherever they turn, until the last moment.
   const target = world.racers.find((r) => r.id === fave.target);
   const left = timeToLand(fave);
   if (target && !hasFallen(target.car) && left > LAST_LOOK) {
@@ -232,29 +252,17 @@ function bounceOffLegs(fave: Fave, car: Car) {
   car.vz += nz * into * (1 + LEG_BOUNCE);
 }
 
-/** Advance Fave by a tick, if it's about. */
-export function stepFave(world: World, effects: Effect[]) {
-  const { fave } = world;
-  if (!fave) return;
-  if (fave.isJumping) return fly(world, fave, effects);
-  for (const r of world.racers) bounceOffLegs(fave, r.car);
-  if (fave.rest > 0) {
-    fave.rest--;
-    return runAt(fave, 0, 0);
+/** Advance every Fave that's about by a tick. Those that have rested go. */
+export function stepFaves(world: World, effects: Effect[]) {
+  for (const fave of world.faves) {
+    if (fave.rider !== null) ride(world, fave);
+    else if (fave.isJumping) fly(world, fave, effects);
+    else {
+      for (const r of world.racers) bounceOffLegs(fave, r.car);
+      fave.rest--;
+    }
   }
-  const leader = leaderOf(world);
-  if (!leader || world.locked > 0) return runAt(fave, 0, 0);
-  const { car } = leader;
-  if (fave.crouch > 0) {
-    if (--fave.crouch === 0) leap(fave, leader, effects);
-    return;
-  }
-  const away = Math.hypot(car.x - fave.x, car.z - fave.z);
-  if (away < JUMP_RANGE && !hasFallen(car)) {
-    fave.crouch = CROUCH_TICKS;
-    fave.vx = fave.vz = 0;
-    fave.heading = Math.atan2(car.x - fave.x, car.z - fave.z);
-    return;
-  }
-  chase(fave, car);
+  world.faves = world.faves.filter((f) =>
+    f.rider !== null || f.isJumping || f.rest > 0
+  );
 }

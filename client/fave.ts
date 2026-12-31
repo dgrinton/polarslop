@@ -1,11 +1,16 @@
-/** Fave, the giant stick man, and the dust it throws up. Only for show. */
+/**
+ * Fave, the giant stick man: on the roofs of cars, in the air, and standing
+ * where it came down. Also where it's about to come down, and the dust it
+ * throws up when it does. Only for show.
+ */
 // @ts-types="@types/three"
 import * as THREE from "three";
-import { type Fave, FAVE_HEIGHT, RUN_SPEED } from "../shared/fave.ts";
-import type { Effect } from "../shared/world.ts";
+import { spotOn } from "../shared/body.ts";
+import { FAVE_HEIGHT, landingOf, SEAT, STOMP_RADIUS } from "../shared/fave.ts";
+import { type Effect, isAlive } from "../shared/world.ts";
 import { powder, smoke, spread } from "./particles.ts";
-import type { Prediction } from "./prediction.ts";
-import { scene } from "./scene.ts";
+import type { Pose as CarPose, Prediction } from "./prediction.ts";
+import { NOT_REFLECTED, scene } from "./scene.ts";
 
 /** Off white, like something that has been left out in the snow. */
 const BONE = 0xefe9dc;
@@ -26,17 +31,11 @@ const FOREARM = 0.72;
 const HIP_WIDTH = 0.3;
 const SHOULDER_WIDTH = 0.5;
 const FOOT = 0.55;
-
-/** Metres run for each full stride: a step with each leg. */
-export const STRIDE = 4.2;
-/** How far the legs and arms swing at full speed, in radians. */
-const SWING = 0.7;
-const ARM_SWING = 0.9;
-const KNEE = 1.1;
-/** The body never gets lower than this when running, or it would bounce. */
-const LEAST_BOB = 0.35;
 /** How fast it moves from one pose to the next, per second. */
 const EASE = 12;
+/** The mark on the road where it's about to come down. */
+const MARK_COLOR = 0x1a1410;
+const MARK_PULSE = 6; // per second
 
 const SIDES = [1, -1];
 
@@ -45,6 +44,18 @@ const material = new THREE.MeshStandardMaterial({
   roughness: 0.85,
 });
 const eyeMaterial = new THREE.MeshBasicMaterial({ color: EYES });
+const markMaterial = new THREE.MeshBasicMaterial({
+  color: MARK_COLOR,
+  transparent: true,
+  opacity: 0.45,
+  depthWrite: false,
+});
+const markGeometry = new THREE.RingGeometry(
+  STOMP_RADIUS * 0.7,
+  STOMP_RADIUS,
+  40,
+)
+  .rotateX(-Math.PI / 2);
 
 function limb(radius: number, length: number, material: THREE.Material) {
   const mesh = new THREE.Mesh(
@@ -98,6 +109,46 @@ const STANDING: Pose = {
   raise: [0.12, -0.12],
   elbow: [-0.15, -0.15],
   lean: 0,
+};
+
+/** Sitting on a roof, holding on to the front of it. */
+const RIDING: Pose = {
+  thigh: [-1.5, -1.5],
+  knee: [1.1, 1.1],
+  upper: [-0.9, -0.9],
+  raise: [0.2, -0.2],
+  elbow: [-0.6, -0.6],
+  lean: 0.15,
+};
+
+/** Winding up to jump, on the roof. */
+const CROUCHING: Pose = {
+  thigh: [-1.9, -1.9],
+  knee: [2.2, 2.2],
+  upper: [1.1, 1.1],
+  raise: [0.4, -0.4],
+  elbow: [-0.3, -0.3],
+  lean: 0.6,
+};
+
+/** Arms up on the way up... */
+const RISING: Pose = {
+  thigh: [-0.9, -0.9],
+  knee: [1.5, 1.5],
+  upper: [0.3, 0.3],
+  raise: [2.7, -2.7],
+  elbow: [-0.4, -0.4],
+  lean: -0.1,
+};
+
+/** ...and reaching down to land on the way down. */
+const FALLING: Pose = {
+  thigh: [-0.35, -0.35],
+  knee: [0.4, 0.4],
+  upper: [-1.3, -1.3],
+  raise: [0.4, -0.4],
+  elbow: [-0.3, -0.3],
+  lean: 0.25,
 };
 
 /** The model, and the way to pose it. Faces +z, standing on the origin. */
@@ -156,8 +207,11 @@ export function createFaveModel() {
   root.add(body);
 
   const pose: Pose = structuredClone(STANDING);
-  /** Move towards a pose, and put every part where it says. */
-  function strike(wanted: Pose, part: number, isOnGround: boolean) {
+  /**
+   * Move towards a pose, and put every part where it says. Standing, the feet
+   * are on the origin. Sitting, the hips are.
+   */
+  function strike(wanted: Pose, part: number, isSeated: boolean) {
     pose.lean += (wanted.lean - pose.lean) * part;
     for (const key of JOINTS) {
       for (const i of [0, 1]) {
@@ -168,9 +222,7 @@ export function createFaveModel() {
     const extents = pose.thigh.map((a, i) =>
       THIGH * Math.cos(a) + SHIN * Math.cos(a + pose.knee[i])
     );
-    const hips = isOnGround
-      ? Math.max(Math.max(...extents), HIP - LEAST_BOB)
-      : HIP;
+    const hips = isSeated ? 0 : Math.max(...extents);
     body.position.y = hips;
     body.rotation.x = pose.lean;
     legs.forEach(({ leg, shin }, i) => {
@@ -184,83 +236,94 @@ export function createFaveModel() {
       forearm.rotation.x = pose.elbow[i];
     });
   }
-  strike(STANDING, 1, true);
+  strike(STANDING, 1, false);
   return { root, strike };
 }
 
-/** How to stand for what it's doing. */
-function poseFor(fave: Fave): Pose {
-  if (fave.isJumping) {
-    // Arms up on the way up, and reaching down to land on the way down.
-    return fave.vy > 0
-      ? {
-        thigh: [-0.9, -0.9],
-        knee: [1.5, 1.5],
-        upper: [0.3, 0.3],
-        raise: [2.7, -2.7],
-        elbow: [-0.4, -0.4],
-        lean: -0.1,
-      }
-      : {
-        thigh: [-0.35, -0.35],
-        knee: [0.4, 0.4],
-        upper: [-1.3, -1.3],
-        raise: [0.4, -0.4],
-        elbow: [-0.3, -0.3],
-        lean: 0.25,
-      };
-  }
-  if (fave.crouch > 0) {
-    return {
-      thigh: [-1, -1],
-      knee: [1.7, 1.7],
-      upper: [1, 1],
-      raise: [0.3, -0.3],
-      elbow: [-0.3, -0.3],
-      lean: 0.5,
-    };
-  }
-  const speed = Math.hypot(fave.vx, fave.vz);
-  if (speed < 0.5) return STANDING;
-  const effort = Math.min(1, speed / RUN_SPEED);
-  const phase = fave.walked / STRIDE * 2 * Math.PI;
-  const swing = Math.sin(phase) * SWING * effort;
-  // A leg bends as it swings forward.
-  const bend = Math.cos(phase) * KNEE * effort;
-  return {
-    thigh: [-swing, swing],
-    knee: [0.15 + Math.max(0, bend), 0.15 + Math.max(0, -bend)],
-    // Arms go the other way to the leg on their side.
-    upper: [swing * ARM_SWING / SWING, -swing * ARM_SWING / SWING],
-    raise: [0.25, -0.25],
-    elbow: [-0.9 * effort, -0.9 * effort],
-    lean: 0.18 * effort,
-  };
-}
+type Model = ReturnType<typeof createFaveModel>;
 
-let model: ReturnType<typeof createFaveModel> | null = null;
+/** Models in the scene, and which of them are spoken for this frame. */
+const models: Model[] = [];
+const marks: THREE.Mesh[] = [];
+let used = 0;
+let marksUsed = 0;
 
-/** Draw it where the game says, or not at all. */
-export function updateFave(game: Prediction | null, alpha: number, dt: number) {
-  const fave = game?.world.fave;
-  if (!fave) {
-    if (model) model.root.visible = false;
-    return;
-  }
-  if (!model) {
-    model = createFaveModel();
+function nextModel() {
+  if (used === models.length) {
+    const model = createFaveModel();
     scene.add(model.root);
+    models.push(model);
   }
+  const model = models[used++];
   model.root.visible = true;
-  const [shown] = game!.inFlight([fave], alpha);
-  model.root.position.set(shown.x, shown.y, shown.z);
-  model.root.rotation.y = shown.heading ?? fave.heading;
-  const part = 1 - Math.exp(-EASE * dt);
-  model.strike(poseFor(fave), part, !fave.isJumping);
+  return model;
 }
 
-/** Steps taken so far, for the sound of them. */
-export const footfalls = (fave: Fave) => Math.floor(fave.walked / STRIDE * 2);
+function nextMark() {
+  if (marksUsed === marks.length) {
+    const mark = new THREE.Mesh(markGeometry, markMaterial);
+    mark.layers.set(NOT_REFLECTED);
+    scene.add(mark);
+    marks.push(mark);
+  }
+  const mark = marks[marksUsed++];
+  mark.visible = true;
+  return mark;
+}
+
+/** Put one on a car's roof, however the car is tilted. */
+function seat(model: Model, pose: CarPose, wanted: Pose, part: number) {
+  const { x, y, z } = spotOn(pose, SEAT);
+  model.root.position.set(x, y, z);
+  model.root.rotation.set(pose.pitch, pose.heading, pose.roll);
+  model.strike(wanted, part, true);
+}
+
+/** Draw every Fave where the game says it is. */
+export function updateFaves(
+  game: Prediction | null,
+  alpha: number,
+  dt: number,
+) {
+  used = marksUsed = 0;
+  const part = 1 - Math.exp(-EASE * dt);
+  if (game) {
+    const { faves } = game.world;
+    // Those still waiting to be fired.
+    for (const racer of game.racers) {
+      if (racer.weapon !== "fave" || !isAlive(racer)) continue;
+      if (faves.some((f) => f.rider === racer.id)) continue;
+      seat(nextModel(), game.pose(racer.id, alpha), RIDING, part);
+    }
+    const shown = game.inFlight(faves, alpha);
+    for (const fave of faves) {
+      const model = nextModel();
+      const rider = fave.rider === null
+        ? null
+        : game.racers.find((r) => r.id === fave.rider);
+      if (rider) {
+        seat(model, game.pose(rider.id, alpha), CROUCHING, part);
+        continue;
+      }
+      const at = shown.find((s) => s.id === fave.id) ?? fave;
+      model.root.position.set(at.x, at.y, at.z);
+      model.root.rotation.set(0, at.heading ?? fave.heading, 0);
+      if (!fave.isJumping) {
+        model.strike(STANDING, part, false);
+        continue;
+      }
+      model.strike(fave.vy > 0 ? RISING : FALLING, part, false);
+      // Where it's going to come down, for whoever is there.
+      const landing = landingOf(fave);
+      const mark = nextMark();
+      mark.position.set(landing.x, 0.03, landing.z);
+      const pulse = 1 + 0.08 * Math.sin(performance.now() / 1000 * MARK_PULSE);
+      mark.scale.setScalar(pulse);
+    }
+  }
+  for (let i = used; i < models.length; i++) models[i].root.visible = false;
+  for (let i = marksUsed; i < marks.length; i++) marks[i].visible = false;
+}
 
 const DUST = new THREE.Color(0xe8ecef);
 const SHADED = new THREE.Color(0x9ba5ad);
@@ -268,23 +331,23 @@ const GREY = new THREE.Color(0x8f959b);
 
 /** Snow and grit thrown out from under its feet as it lands. */
 export function showStomp({ x, y, z }: Extract<Effect, { kind: "stomp" }>) {
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 50; i++) {
     const angle = Math.random() * 2 * Math.PI;
-    const out = 6 + Math.random() * 12;
+    const out = 5 + Math.random() * 9;
     powder.add({
       x: x + Math.sin(angle) * 0.8,
       y: y + 0.2,
       z: z + Math.cos(angle) * 0.8,
       vx: Math.sin(angle) * out + spread(2),
-      vy: 3 + Math.random() * 6,
+      vy: 3 + Math.random() * 5,
       vz: Math.cos(angle) * out + spread(2),
-      size: 0.8 + Math.random() * 1.2,
+      size: 0.7 + Math.random() * 1,
       color: DUST.clone().lerp(SHADED, Math.random()),
     });
   }
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 12; i++) {
     const angle = Math.random() * 2 * Math.PI;
-    const out = 3 + Math.random() * 5;
+    const out = 2 + Math.random() * 4;
     smoke.add({
       x,
       y: y + 0.3,
@@ -292,7 +355,7 @@ export function showStomp({ x, y, z }: Extract<Effect, { kind: "stomp" }>) {
       vx: Math.sin(angle) * out,
       vy: 1 + Math.random() * 2,
       vz: Math.cos(angle) * out,
-      size: 1.2 + Math.random() * 0.8,
+      size: 1 + Math.random() * 0.8,
       color: GREY,
     });
   }

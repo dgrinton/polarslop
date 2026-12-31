@@ -25,6 +25,7 @@ import {
   surfaceAt,
   wallAlong,
 } from "./track.ts";
+import { launchFave } from "./fave.ts";
 import { isLaunched, launch } from "./quadcopter.ts";
 import {
   type Effect,
@@ -48,6 +49,7 @@ export const WEAPONS = {
   mine: { ammo: 1, reload: 0 },
   laser: { ammo: 1, reload: 0 },
   quadcopter: { ammo: 200, reload: 0 },
+  fave: { ammo: 1, reload: 0 },
 } as const;
 export type Weapon = keyof typeof WEAPONS;
 export const WEAPON_NAMES = Object.keys(WEAPONS) as Weapon[];
@@ -188,6 +190,7 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
   else if (weapon === "oil") racer.spilling = SLICK_SPOTS * SLICK_DELAY;
   else if (weapon === "mine") dropMine(world, racer);
   else if (weapon === "shotgun") fireShotgun(world, racer, effects);
+  else if (weapon === "fave") launchFave(world, racer, effects);
   else {for (const r of [...world.racers, ...world.missiles]) {
       r.blind = BLIND_TICKS;
     }}

@@ -17,7 +17,6 @@ export interface Settings {
   goal: number;
   suddenDeath: number;
   mirror: boolean;
-  fave: boolean;
   rules: Rules;
 }
 
@@ -41,19 +40,15 @@ export function parseSettings(text: string | null): Settings | null {
       mirror,
       // These came later, so they may be missing.
       suddenDeath = DEFAULT_SUDDEN_DEATH,
-      fave = false,
       rules: { damage, knockback, size = USUAL_RULES.size } = USUAL_RULES,
     } = JSON.parse(text ?? "");
     const isValid = isUpTo(bots, MAX_PLAYERS - 1) && isUpTo(goal, MAX_GOAL) &&
       isUpTo(suddenDeath, MAX_SUDDEN_DEATH) &&
       isAllowed("damage", damage) && isAllowed("knockback", knockback) &&
       isAllowed("size", size) &&
-      TEAM_COUNTS.includes(teams) && typeof mirror === "boolean" &&
-      typeof fave === "boolean";
+      TEAM_COUNTS.includes(teams) && typeof mirror === "boolean";
     const rules = { damage, knockback, size };
-    return isValid
-      ? { bots, teams, goal, suddenDeath, mirror, fave, rules }
-      : null;
+    return isValid ? { bots, teams, goal, suddenDeath, mirror, rules } : null;
   } catch {
     return null;
   }
@@ -78,7 +73,7 @@ export function rememberSettings(settings: Settings) {
 
 /** What the host has to send to set up a room, given the bots already in it. */
 export function setUp(
-  { bots, teams, goal, suddenDeath, mirror, fave, rules }: Settings,
+  { bots, teams, goal, suddenDeath, mirror, rules }: Settings,
   botIds: number[],
 ): ClientMessage[] {
   return [
@@ -92,7 +87,6 @@ export function setUp(
     { type: "goal", points: goal },
     { type: "suddenDeath", rounds: suddenDeath },
     { type: "mirror", on: mirror },
-    { type: "fave", on: fave },
     { type: "rule", rule: "damage", percent: rules.damage },
     { type: "rule", rule: "knockback", percent: rules.knockback },
     { type: "rule", rule: "size", percent: rules.size },

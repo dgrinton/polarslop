@@ -22,10 +22,10 @@ const TINY = 1e-6;
 export function warmUp(render: () => void) {
   const samples = new THREE.Group().add(
     // These have both of the materials that weapons are made of.
-    createWeaponModel("mine"),
-    createWeaponModel("flamethrower"),
+    createWeaponModel("mine")!,
+    createWeaponModel("flamethrower")!,
     // And this one has blurred rotors too.
-    createWeaponModel("quadcopter"),
+    createWeaponModel("quadcopter")!,
     createSlick(),
     createMissile(),
     createLaserSample(),
