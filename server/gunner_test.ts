@@ -10,7 +10,7 @@ import {
   SHOTGUN_RANGE,
   type Weapon,
 } from "../shared/weapons.ts";
-import { TURN_RADIUS } from "../shared/track.ts";
+import { STRAIGHT_HALF, TURN_RADIUS } from "../shared/track.ts";
 import { Game, type Player } from "./game.ts";
 import { judgeShot } from "./gunner.ts";
 
@@ -105,4 +105,41 @@ Deno.test("bots blink to catch up, sooner than just to get ahead", () => {
   }
   // Not back the way it came.
   assertEquals(wait(MAX_IN_VIEW - 2, Math.PI), 60 * 8);
+});
+
+Deno.test("bots use the push of a flamethrower where it gets them ahead", () => {
+  /** Whether a bot fires it with this other car about, and how soon. */
+  const wait = (
+    ahead: number,
+    place: { z?: number; heading?: number; vz?: number } = {},
+    teams: [number, number] | null = null,
+  ) => {
+    const { game, bot, other } = pair("flamethrower", ahead, teams);
+    const at = { x: -TURN_RADIUS, z: 0, heading: 0, vx: 0, vz: 20, ...place };
+    for (let ticks = 0; ticks < 60 * 8; ticks++) {
+      Object.assign(bot.car, at);
+      Object.assign(other.car, { x: -TURN_RADIUS, z: at.z + ahead });
+      bot.health = other.health = MAX_HEALTH;
+      game.tick();
+      if (bot.input.fire) return ticks;
+    }
+    return Infinity;
+  };
+  const average = (ahead: number) => {
+    const waits = Array.from({ length: 20 }, () => wait(ahead));
+    return waits.reduce((a, b) => a + b) / waits.length;
+  };
+  const leading = average(-FLAME_RANGE * 3);
+  assert(leading < 60 * 8);
+  // Whether it's about to be off the screen, or is already.
+  for (const ahead of [MAX_IN_VIEW - 2, MAX_IN_VIEW + 10]) {
+    assert(average(ahead) < leading / 2, `${ahead} m behind`);
+  }
+  const far = MAX_IN_VIEW - 2;
+  // Not when it's about to brake, or would be pushed the wrong way.
+  assertEquals(wait(-far, { z: STRAIGHT_HALF - 25 }), Infinity);
+  assertEquals(wait(far, { heading: Math.PI, vz: -20 }), Infinity);
+  assertEquals(wait(far, { heading: Math.PI / 2 }), Infinity);
+  // Nor onto a team mate.
+  assertEquals(wait(-FLAME_RANGE * 0.7, {}, [1, 1]), Infinity);
 });

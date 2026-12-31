@@ -11,6 +11,7 @@ import {
   DT,
   IDLE,
   type Input,
+  isAirborne,
   isStranded,
   spawnCar,
   stepCar,
@@ -25,7 +26,7 @@ import {
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
 } from "../shared/track.ts";
-import { BLIND_FADE_TICKS } from "../shared/weapons.ts";
+import { BLIND_FADE_TICKS, FLAME_THRUST } from "../shared/weapons.ts";
 import {
   areFriends,
   BOOST_WINDOW_TICKS,
@@ -89,12 +90,19 @@ const NOTICE_CHANCE = 1 / 12;
 const FIRE_ON_TICKS = 10;
 /** With nobody to use it on for this long, get rid of a weapon. */
 const PATIENCE_TICKS = 12 * 60;
-/** This far behind the leader, blink to catch up before they're off the screen. */
-const BLINK_BEHIND = 0.5 * MAX_IN_VIEW;
-/** Otherwise, blink just to get ahead after holding on to it for this long. */
-const BLINK_PATIENCE_TICKS = 3 * 60;
+/**
+ * This far behind the leader, blink or use the push of a flamethrower to catch
+ * up, before they're off the screen.
+ */
+const CATCH_UP_BEHIND = 0.5 * MAX_IN_VIEW;
+/** Otherwise, do so just to get ahead after holding on to it for this long. */
+const GET_AHEAD_TICKS = 3 * 60;
 /** Only if at least this part of it is progress along the track. */
 const BLINK_ALONG = 0.9;
+/** Flames only push the right way if it's going this straight, in radians. */
+const FLAME_ALIGNED = 0.2;
+/** They're wasted with less time than this before it has to brake, in seconds. */
+const FLAME_SECONDS = 1;
 
 /** Bots can't see while the screen is at least this white, from 0 to 1. */
 const BLINDING = 0.5;
@@ -211,8 +219,9 @@ export class Bot {
     // Flashbangs blind whoever fires them too, which is no way to take a turn.
     const isTurnNear = !!this.#drift ||
       distanceToHairpin(progress) < FLASH_ROOM;
-    // Off the screen they can't aim, but blinking may bring them back.
-    const canFire = isSeen || racer.weapon === "blink";
+    // Off the screen they can't aim, but these may bring them back.
+    const canFire = isSeen || racer.weapon === "blink" ||
+      racer.weapon === "flamethrower";
     const fire = canFire && this.#trigger(racer, world, isSeen) &&
       !(racer.weapon === "flashbang" && isTurnNear);
     const target = (isSeen && this.#wantedPickup(racer, pickups, progress)) ||
@@ -403,6 +412,8 @@ export class Bot {
       ? "good"
       : racer.weapon === "blink"
       ? this.#judgeBlink(racer, world, isSeen)
+      : racer.weapon === "flamethrower"
+      ? this.#judgeFlames(racer, world, isSeen)
       : judgeShot(world, racer);
     if (shot === "bad") this.#firing = 0;
     else if (shot === "good" || this.#holding > PATIENCE_TICKS) {
@@ -414,13 +425,40 @@ export class Bot {
     return this.#firing > 0;
   }
 
+  /** Whether it's time to use a weapon that also gets it further ahead. */
+  #wantsGround(racer: Racer, world: World) {
+    return fromLeader(world, racer) > CATCH_UP_BEHIND ||
+      this.#holding >= GET_AHEAD_TICKS;
+  }
+
+  /** Whether to burn someone, or else to let the flames push it along. */
+  #judgeFlames(racer: Racer, world: World, isSeen: boolean) {
+    // Without seeing itself, it can't tell who is behind it.
+    const shot = isSeen ? judgeShot(world, racer) : null;
+    if (shot) return shot;
+    if (!this.#wantsGround(racer, world)) return null;
+    const { car } = racer;
+    if (isAirborne(car) || isStranded(car) || racer.oiled > 0) return null;
+    const forwards = car.x < 0 ? 0 : Math.PI;
+    const ahead = car.vz * Math.cos(forwards);
+    const isStraight = Math.abs(wrap(car.heading - forwards)) < FLAME_ALIGNED &&
+      ahead > 0 &&
+      Math.abs(car.vx) < ahead * FLAME_ALIGNED;
+    // It still has to slow down for the hairpin, from the speed that it gains.
+    const room = distanceToHairpin(progressAt(car.x, car.z)) - BRAKING_MARGIN -
+      ahead * FLAME_SECONDS;
+    const faster = ahead + FLAME_THRUST * FLAME_SECONDS;
+    return isStraight && room > brakingDistance(faster, HAIRPIN_SPEED)
+      ? "good"
+      : null;
+  }
+
   /** Whether to blink onto someone, or else to gain some ground. */
   #judgeBlink(racer: Racer, world: World, isSeen: boolean) {
     // Without seeing itself, it can't tell who it would land on.
     const shot = isSeen ? judgeShot(world, racer) : null;
     if (shot) return shot;
-    const isBehind = fromLeader(world, racer) > BLINK_BEHIND;
-    if (!isBehind && this.#holding < BLINK_PATIENCE_TICKS) return null;
+    if (!this.#wantsGround(racer, world)) return null;
     const { car } = racer;
     const progress = progressAt(car.x, car.z);
     const to = blinkTo(world, car);
