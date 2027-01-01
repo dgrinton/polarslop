@@ -2,7 +2,7 @@
 import { blinkHits } from "../shared/blink.ts";
 import { LEAP_REACH, preyOf } from "../shared/fave.ts";
 import { nextAhead } from "../shared/snake.ts";
-import { distanceToHairpin, progressAt } from "../shared/track.ts";
+import { distanceToBend, progressAt } from "../shared/track.ts";
 import {
   aimGun,
   aimMortar,
@@ -76,7 +76,7 @@ function inLine(world: World, racer: Racer): Racer[] {
   if (weapon === "flashbang") {
     // It blinds everyone, so it's worth it for those who need to see.
     return others.filter((r) => {
-      const toTurn = distanceToHairpin(progressAt(r.car.x, r.car.z));
+      const toTurn = distanceToBend(progressAt(r.car.x, r.car.z));
       return toTurn < FLASH_TURN ||
         Math.hypot(r.car.x - car.x, r.car.z - car.z) < FLASH_NEAR;
     });

@@ -1,13 +1,15 @@
 /** Revenge for knocked-out players: lock on to a car, then launch a missile. */
 import { touchesFragile } from "./fragile.ts";
 import { type Car, DT, hasFallen, TOP_SPEED } from "./sim.ts";
+import { rightOf } from "./guide.ts";
 import {
+  besideTrack,
   centreline,
+  distanceToBend,
+  headingAt,
   isDrivable,
   progressAt,
-  STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
-  TURN_RADIUS,
   wallAlong,
 } from "./track.ts";
 import { viewOf } from "./view.ts";
@@ -200,27 +202,27 @@ function aimFor(missile: Missile, car: Car) {
   const spread = spreadOf(missile, car);
   const part = CLOSED + (1 - CLOSED) * spread;
   const { sideways, up } = placeOf(missile.owner);
-  const right = sideways * part * Math.cos(missile.heading);
   const y = heightAt(gap) + up * part;
-  const z = car.z - sideways * part * Math.sin(missile.heading);
-  // There are no edges to keep away from in the yards.
-  if (Math.abs(car.z) > STRAIGHT_HALF) {
+  const spot = {
+    x: car.x + sideways * part * Math.cos(missile.heading),
+    z: car.z - sideways * part * Math.sin(missile.heading),
+  };
+  const { progress, aside: off } = besideTrack(car.x, car.z);
+  // There's room to spare in the bends.
+  if (distanceToBend(progress) === 0) {
     const lead = Math.min(MAX_LEAD, gap / MISSILE_SPEED);
-    return { x: car.x + right + car.vx * lead, y, z: z + car.vz * lead };
+    return { x: spot.x + car.vx * lead, y, z: spot.z + car.vz * lead };
   }
-  const middle = Math.sign(car.x) * TURN_RADIUS;
-  const off = car.x - middle;
+  const right = rightOf(headingAt(progress));
+  const shift = (spot.x - car.x) * right.x + (spot.z - car.z) * right.z;
   // Cars in a side lane are further out than the edge of the road.
   const edge = Math.max(TRACK_HALF_WIDTH, Math.abs(off)) - EDGE_MARGIN;
   const within = (x: number, most: number) =>
     Math.max(-most, Math.min(most, x));
   // Next to an edge, the whole formation moves over, until it closes up.
   const over = within(off, edge - HALF_WIDTH * part) - off;
-  return {
-    x: middle + within(off + over * spread + right, edge),
-    y,
-    z,
-  };
+  const more = within(off + over * spread + shift, edge) - off - shift;
+  return { x: spot.x + right.x * more, y, z: spot.z + right.z * more };
 }
 
 const distanceTo = ({ x, z }: Missile, car: Car) =>

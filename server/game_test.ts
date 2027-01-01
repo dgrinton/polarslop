@@ -21,7 +21,7 @@ import {
 import {
   ALL_WALLS,
   centreline,
-  distanceToHairpin,
+  distanceToBend,
   isOverRoad,
   isStanding,
   LAP_LENGTH,
@@ -346,7 +346,7 @@ Deno.test("a bot strays from its line while it's off the screen", () => {
         leader.distance = bot.distance + 1;
         game.tick();
         const progress = progressAt(car.x, car.z);
-        const room = distanceToHairpin(progress);
+        const room = distanceToBend(progress);
         if (room < STRAIGHT_HALF || room > 1.5 * STRAIGHT_HALF) continue;
         total += Math.abs(car.x - centreline(progress).x);
         ticks++;

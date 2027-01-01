@@ -33,7 +33,6 @@ import {
   POSTS,
   SEA_LEVEL,
   type Standing,
-  STRAIGHT_HALF,
   WALL_BOXES,
   WALL_THINGS,
 } from "./track.ts";
@@ -186,10 +185,12 @@ function enginePower(speed: number, boost: number) {
   return boost * Math.max(0, ACCEL + (least - ACCEL) * part);
 }
 
-/** The speed a car reaches by the end of a straight, from a standing start. */
+/** How far a car drives to reach what counts as its top speed, in metres. */
+const RUN_UP = 400;
+/** The speed it has by then, from a standing start. */
 export const TOP_SPEED = (() => {
   let speed = 0;
-  for (let driven = 0; driven < 2 * STRAIGHT_HALF; driven += speed * DT) {
+  for (let driven = 0; driven < RUN_UP; driven += speed * DT) {
     speed = (speed + enginePower(speed, 1) * DT) * Math.exp(-DRAG * DT);
   }
   return speed;
