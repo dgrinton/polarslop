@@ -117,7 +117,12 @@ const landMaterial = withShader(
     declare: "varying vec3 vPlace;\nvarying float vUp;",
     color: `
       vec2 flatAt = vPlace.xz;
-      float rough = clouds(flatAt * 0.9 + vPlace.y * 0.7);
+      // Seen from above, or from the side where it's too steep for that, as it
+      // would be stretched.
+      float rough = mix(
+        clouds(vec2((flatAt.x - flatAt.y) * 0.7, vPlace.y * 0.9)),
+        clouds(flatAt * 0.9),
+        smoothstep(0.3, 0.55, abs(vUp)));
       // Layers, tilted a little, and cracks across them.
       float layer = vPlace.y * 1.9 + flatAt.x * 0.16 + flatAt.y * 0.09
         + 1.6 * clouds(flatAt * 0.25);
@@ -128,7 +133,7 @@ const landMaterial = withShader(
         0.65 * streak + 0.35 * rough);
       rock *= mix(0.78, 1.0, crack);
       vec3 snow = ${glsl(ROAD_COLORS.snow)} * (0.94 + 0.06 * rough);
-      float snowy = smoothstep(0.5, 0.58, abs(vUp) + 0.22 * (rough - 0.5));
+      float snowy = smoothstep(0.49, 0.57, abs(vUp) + 0.34 * (rough - 0.5));
       // A dusting in the cracks between layers.
       snowy = max(snowy, 0.5 * smoothstep(0.72, 0.9, streak * (0.6 + rough)));
       diffuseColor.rgb = mix(rock, snow, snowy);`,
@@ -199,9 +204,12 @@ type Point = readonly [x: number, y: number, z: number];
 /** The land is cut into squares this wide, and only those in sight are drawn. */
 const SQUARE = 60;
 
-/** Triangles that each have a flat colour and face their own way. */
-function facets(points: number[]) {
-  const squares = new Map<string, number[]>();
+/**
+ * Triangles that each face their own way, or that are smooth where there's a
+ * normal for each of their corners.
+ */
+function facets(points: number[], normals?: number[]) {
+  const squares = new Map<string, { points: number[]; normals: number[] }>();
   for (let i = 0; i < points.length; i += 9) {
     const middle = (k: number) =>
       Math.floor(
@@ -210,18 +218,28 @@ function facets(points: number[]) {
       );
     const key = `${middle(0)} ${middle(2)}`;
     let square = squares.get(key);
-    if (!square) squares.set(key, square = []);
-    for (let k = i; k < i + 9; k++) square.push(points[k]);
+    if (!square) squares.set(key, square = { points: [], normals: [] });
+    for (let k = i; k < i + 9; k++) {
+      square.points.push(points[k]);
+      if (normals) square.normals.push(normals[k]);
+    }
   }
   return [...squares.values()].map(facetsIn);
 }
 
-function facetsIn(points: number[]) {
+function facetsIn(
+  { points, normals }: { points: number[]; normals: number[] },
+) {
   const geometry = new THREE.BufferGeometry().setAttribute(
     "position",
     new THREE.Float32BufferAttribute(points, 3),
   );
-  geometry.computeVertexNormals();
+  if (normals.length > 0) {
+    geometry.setAttribute(
+      "normal",
+      new THREE.Float32BufferAttribute(normals, 3),
+    );
+  } else geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, landMaterial);
   mesh.receiveShadow = true;
   mesh.layers.set(NOT_REFLECTED);
@@ -229,7 +247,12 @@ function facetsIn(points: number[]) {
 }
 
 /** Fill in between two rows of points, which go round to where they started. */
-function addBand(to: number[], from: Point[], until: Point[]) {
+function addBand(
+  to: number[],
+  from: Point[],
+  until: Point[],
+  normals?: number[],
+) {
   for (let i = 0; i < from.length; i++) {
     const next = (i + 1) % from.length;
     const [a, b, c, d] = [from[i], until[i], from[next], until[next]];
@@ -237,7 +260,10 @@ function addBand(to: number[], from: Point[], until: Point[]) {
     const corners = (i + from.length) % 2
       ? [a, b, c, c, b, d]
       : [a, b, d, a, d, c];
-    for (const corner of corners) to.push(...corner);
+    for (const corner of corners) {
+      to.push(...corner);
+      normals?.push(...facingOf(corner));
+    }
   }
 }
 
@@ -259,7 +285,8 @@ const slices = Array.from({ length: SLICES }, (_, i) => {
   for (let out = rock + 1; out < STRIP; out += 0.25) {
     const [x, , z] = place(-out, 0);
     if (Math.abs(PASS.beside(x, z).aside) > out - 0.05) continue;
-    most = out;
+    // A bit over it, so that there's no crack.
+    most = Math.min(STRIP, out + 0.6);
     break;
   }
   return { progress, y: at.y, left, right, place, rock, most };
@@ -267,9 +294,37 @@ const slices = Array.from({ length: SLICES }, (_, i) => {
 
 const landAt = ([x, , z]: Point): Point => [x, landHeight(x, z), z];
 
+/**
+ * Which way the land faces, going by this far around. Snow and rock go by that,
+ * so if it were for each triangle, there would be straight lines between them.
+ */
+const AROUND = 2.5;
+const facing = new Map<Point, Point>();
+function facingOf(point: Point): Point {
+  let normal = facing.get(point);
+  if (normal) return normal;
+  const [x, , z] = point;
+  const here = landHeight(x, z);
+  const side = Math.sign(PASS.beside(x, z).aside);
+  // The other side of the road is something else entirely.
+  const rise = (dx: number, dz: number) =>
+    Math.sign(PASS.beside(x + dx, z + dz).aside) === side
+      ? landHeight(x + dx, z + dz) - here
+      : 0;
+  const overX = (rise(AROUND, 0) - rise(-AROUND, 0)) / 2 / AROUND;
+  const overZ = (rise(0, AROUND) - rise(0, -AROUND)) / 2 / AROUND;
+  const length = Math.hypot(overX, 1, overZ);
+  normal = [-overX / length, 1 / length, -overZ / length];
+  facing.set(point, normal);
+  return normal;
+}
+
 /** The rock on one side, and the top of the drop on the other. */
 function buildSides() {
+  // The rock, and the smooth land on either side of it.
   const points: number[] = [];
+  const land: number[] = [];
+  const normals: number[] = [];
   const face = FACE.map(([back, up], row) =>
     slices.map(({ y, rock, place }, i) => {
       // Its foot is where cars hit it.
@@ -290,8 +345,10 @@ function buildSides() {
         return landAt(place(-from - (most - from) * (i + 1) / ABOVE, 0));
       }),
   );
-  const rows = [...face, ...above];
-  rows.slice(1).forEach((row, i) => addBand(points, row, rows[i]));
+  face.slice(1).forEach((row, i) => addBand(points, row, face[i]));
+  above.forEach((row, i) =>
+    addBand(land, row, i ? above[i - 1] : face[face.length - 1], normals)
+  );
 
   const below = [
     ...BELOW.map((out, i) =>
@@ -302,8 +359,9 @@ function buildSides() {
     ),
     slices.map(({ place }) => landAt(place(STRIP, 0))),
   ];
-  below.slice(1).forEach((row, i) => addBand(points, below[i], row));
-  return facets(points);
+  addBand(points, below[0], below[1]);
+  below.slice(2).forEach((row, i) => addBand(land, below[i + 1], row, normals));
+  return [...facets(points), ...facets(land, normals)];
 }
 
 /** Further out than any road goes. */
@@ -363,6 +421,7 @@ function buildLand() {
   const tucked = STRIP - 1.5 * GRID;
   const columns = Math.ceil((x2 - x1) / GRID);
   const rows = Math.ceil((z2 - z1) / GRID);
+  const isTucked = new Set<Point>();
   const corners = Array.from(
     { length: columns + 1 },
     (_, i) =>
@@ -371,20 +430,46 @@ function buildLand() {
         const { progress, aside } = PASS.beside(x, z);
         if (Math.abs(aside) < tucked) {
           const { y } = PASS.heightAt(progress);
-          return [x, Math.min(y, landHeight(x, z)) - TUCKED, z];
+          const point: Point = [x, Math.min(y, landHeight(x, z)) - TUCKED, z];
+          isTucked.add(point);
+          return point;
         }
         const y = landHeight(x, z);
         const isSmooth = y <= VALLEY || Math.abs(aside) < STRIP + 2 * GRID;
         return [x, y + (isSmooth ? 0 : luck(i, j) - 0.5), z];
       }),
   );
+  // Their neighbours tell which way they face, which is quicker to work out.
+  for (let i = 0; i <= columns; i++) {
+    for (let j = 0; j <= rows; j++) {
+      const point = corners[i][j];
+      const beside = [
+        corners[i - 1]?.[j],
+        corners[i + 1]?.[j],
+        corners[i][j - 1],
+        corners[i][j + 1],
+      ];
+      if (isTucked.has(point) || beside.some((p) => !p)) {
+        facing.set(point, [0, 1, 0]);
+      } else if (!beside.some((p) => isTucked.has(p))) {
+        const [a, b, c, d] = beside.map(([, y]) => y);
+        const [overX, overZ] = [(b - a) / 2 / GRID, (d - c) / 2 / GRID];
+        const length = Math.hypot(overX, 1, overZ);
+        facing.set(point, [-overX / length, 1 / length, -overZ / length]);
+      }
+    }
+  }
   const points: number[] = [];
+  const normals: number[] = [];
   for (let i = 0; i < columns; i++) {
     for (let j = 0; j < rows; j++) {
       const [a, b] = [corners[i][j], corners[i][j + 1]];
       const [c, d] = [corners[i + 1][j], corners[i + 1][j + 1]];
       const cut = (i + j) % 2 ? [a, b, c, c, b, d] : [a, b, d, a, d, c];
-      for (const corner of cut) points.push(...corner);
+      for (const corner of cut) {
+        points.push(...corner);
+        normals.push(...facingOf(corner));
+      }
     }
   }
   // The valley goes on into the fog.
@@ -397,8 +482,11 @@ function buildLand() {
     [far, low, far],
   ];
   const [a, b, c, d] = floor;
-  for (const corner of [a, b, c, c, b, d]) points.push(...corner);
-  return facets(points);
+  for (const corner of [a, b, c, c, b, d]) {
+    points.push(...corner);
+    normals.push(0, 1, 0);
+  }
+  return facets(points, normals);
 }
 
 /** Many of the same thing, standing along the road. */
@@ -463,15 +551,13 @@ function buildPoles() {
 /** From one barrier to the next. */
 const BARRIER_GAP = 1.9;
 
-/** Barriers along the closed lane, and what's going on behind them. */
+/**
+ * Barriers along the closed lane, and what's going on behind them. The cones
+ * are in cones.ts.
+ */
 function buildRoadworks() {
   const { at, length, ramp } = ROADWORKS;
   const half = length / 2 + ramp * 0.8;
-  const count = Math.round(2 * half / BARRIER_GAP);
-  const along = Array.from({ length: count }, (_, i) => ({
-    progress: at - half + (i + 0.5) * 2 * half / count,
-    i,
-  }));
   // End to end along the edge, which isn't straight along the road.
   const edge = Array.from({ length: Math.ceil(40 * half) + 1 }, (_, i) => {
     const progress = at - half + i / 20;
@@ -498,12 +584,6 @@ function buildRoadworks() {
     });
     end = middle = next;
   }
-  const cones = along.filter(({ i }) => i % 3 === 0).map(({ progress }) => ({
-    progress,
-    aside: edgesAt(progress).right.to + 0.1,
-    up: 0.35,
-    color: ORANGE,
-  }));
   const box = (w: number, h: number, l: number) =>
     new THREE.BoxGeometry(w, h, l);
   const one = (
@@ -515,7 +595,6 @@ function buildRoadworks() {
   const digger = -5.9;
   return [
     standing(box(0.35, 0.9, 1.8), fence),
-    standing(new THREE.ConeGeometry(0.24, 0.75, 10), cones),
     one([0.5, 0.6, 3], [digger - 0.7, 0.3, 0], BLACK),
     one([0.5, 0.6, 3], [digger + 0.7, 0.3, 0], BLACK),
     one([1.8, 0.9, 2.6], [digger, 1.1, -0.2], YELLOW),

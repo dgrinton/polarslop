@@ -50,7 +50,8 @@ let isHeld = false;
 
 /** What to circle behind the menus, and from how far. */
 const WHARF_VIEW = { x: 0, y: 0, z: 0, away: 60, up: 28 };
-const MOUNTAIN_VIEW = { x: 145, y: 32, z: 110, away: 75, up: 45 };
+/** Round the lodge at the hairpin, clear of the side of the mountain. */
+const MOUNTAIN_VIEW = { x: 240, y: 22, z: -103, away: 48, up: 24 };
 const FREEWAY_VIEW = { x: -150, y: 14, z: 30, away: 75, up: 42 };
 const SPEEDWAY_VIEW = { x: 0, y: 0, z: 90, away: 130, up: 50 };
 

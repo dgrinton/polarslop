@@ -1,8 +1,8 @@
 /**
- * Cones, barriers, drums and signs at the roadworks of the freeway. Cars and
- * explosions send them flying, and they're put back for the next round. Like
- * debris, they're only for show: they don't slow cars down, and everyone sees
- * them end up somewhere else.
+ * Cones, barriers, drums and signs at the roadworks of the freeway, and the
+ * cones at those on the mountain. Cars and explosions send them flying, and
+ * they're put back for the next round. Like debris, they're only for show: they
+ * don't slow cars down, and everyone sees them end up somewhere else.
  */
 // @ts-types="@types/three"
 import * as THREE from "three";
@@ -12,7 +12,6 @@ import { CAR_LENGTH, CAR_WIDTH } from "../shared/body.ts";
 import {
   deckAt,
   FREEWAY,
-  freewayPlace,
   GAPS,
   HALF_ROAD,
   HOLES,
@@ -20,7 +19,8 @@ import {
   WORKS,
 } from "../shared/freeway.ts";
 import { rightOf } from "../shared/guide.ts";
-import { isOn } from "../shared/track.ts";
+import { edgesAt, PASS, ROADWORKS } from "../shared/mountain.ts";
+import { trackInUse, type TrackName } from "../shared/track.ts";
 import type { Effect } from "../shared/world.ts";
 import { luck, pictures, SIGN_FONT } from "./boxes.ts";
 import { anyWay, move, type Piece, pushToEdge } from "./debris.ts";
@@ -194,8 +194,22 @@ interface Spot {
   face?: keyof typeof FACES;
 }
 
-/** Where all of them stand, at the start of every round. */
-function findSpots() {
+/** Along the open edge of the one lane there is on the mountain. */
+const PASS_CONE_GAP = 5.5;
+const PASS_CONE_IN = 0.5;
+function findPassSpots(): Spot[] {
+  const { at, length, ramp } = ROADWORKS;
+  const half = length / 2 + ramp * 0.8;
+  const count = Math.round(2 * half / PASS_CONE_GAP);
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const progress = at - half + 2 * half * i / count;
+    const aside = edgesAt(progress).right.to - PASS_CONE_IN;
+    return { kind: "cone", progress, aside, turn: luck(i, 5) - 0.5 };
+  });
+}
+
+/** Where all of them stand on the freeway, at the start of every round. */
+function findFreewaySpots() {
   const spots: Spot[] = [];
   const shake = (width: number) => (luck(spots.length, 5) - 0.5) * width;
   const add = (spot: Spot) =>
@@ -300,6 +314,14 @@ function findSpots() {
   return spots;
 }
 
+/** The tracks that have any: the road they're along, and where they stand. */
+const SITES = {
+  freeway: { road: FREEWAY, findSpots: findFreewaySpots },
+  mountain: { road: PASS, findSpots: findPassSpots },
+};
+type Site = keyof typeof SITES;
+const isSite = (track: TrackName): track is Site => track in SITES;
+
 interface Prop extends Piece {
   kind: Kind;
   /** Where it is among those of its kind. */
@@ -317,7 +339,8 @@ const ONE = new THREE.Vector3(1, 1, 1);
 const matrix = new THREE.Matrix4();
 const lampMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
 
-function build() {
+function build(site: Site) {
+  const { road, findSpots } = SITES[site];
   const all = new THREE.Group();
   const spots = findSpots();
   const solid = new THREE.MeshLambertMaterial({
@@ -390,9 +413,13 @@ function build() {
   const counts = { cone: 0, drum: 0, barrier: 0, sign: 0 };
   const props = spots.map(({ kind, progress, aside, turn = 0 }): Prop => {
     const half = new THREE.Vector3(...HALVES[kind]);
-    const { x, y, z } = freewayPlace({ progress, aside });
-    const { heading, slope } = FREEWAY.at(progress);
-    const position = new THREE.Vector3(x, y + half.y, z);
+    const { x, y, z, heading, slope } = road.at(progress);
+    const right = rightOf(heading);
+    const position = new THREE.Vector3(
+      x + right.x * aside,
+      y + half.y,
+      z + right.z * aside,
+    );
     const facing = new THREE.Quaternion().setFromEuler(
       new THREE.Euler(-Math.atan(slope), heading + turn, 0, "YXZ"),
     );
@@ -415,7 +442,7 @@ function build() {
   return { all, props, draw };
 }
 
-let built: ReturnType<typeof build> | null = null;
+const built: Partial<Record<Site, ReturnType<typeof build>>> = {};
 let wasLocked = false;
 
 function putBack({ props, draw }: ReturnType<typeof build>) {
@@ -497,22 +524,23 @@ export function updateCones(
   effects: Effect[],
   dt: number,
 ) {
-  const isShown = isOn("freeway");
-  if (isShown && !built) {
-    built = build();
-    scene.add(built.all);
+  const track = trackInUse();
+  if (isSite(track) && !built[track]) {
+    scene.add((built[track] = build(track)).all);
   }
-  if (!built) return;
-  built.all.visible = isShown;
-  if (!isShown) return;
-  const { props, draw } = built;
+  for (const site of Object.keys(built) as Site[]) {
+    built[site]!.all.visible = site === track;
+  }
+  const shown = isSite(track) && built[track];
+  if (!shown) return;
+  const { props, draw } = shown;
   lampMaterial.color.setScalar(
     performance.now() / 1000 % BLINK_SECONDS < BLINK_SECONDS * BLINK_ON
       ? 1
       : 0.25,
   );
   const isLocked = !game || game.world.locked > 0;
-  if (isLocked && !wasLocked) putBack(built);
+  if (isLocked && !wasLocked) putBack(shown);
   wasLocked = isLocked;
   if (!game || dt === 0) return;
   for (const e of effects) {

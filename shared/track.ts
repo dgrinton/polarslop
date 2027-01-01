@@ -62,8 +62,8 @@ import {
 export const TRACK_NAMES = [
   "wharf",
   "speedway",
-  "mountain",
   "freeway",
+  "mountain",
 ] as const;
 export type TrackName = typeof TRACK_NAMES[number];
 let inUse: TrackName = "wharf";
