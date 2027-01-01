@@ -5,6 +5,7 @@ import { CAR_WIDTH } from "./body.ts";
 import { FAVE_HEIGHT, launchFave } from "./fave.ts";
 import {
   edgesAt,
+  FACE_DEPTH,
   LODGE,
   PASS,
   PASS_PICKUPS,
@@ -12,7 +13,14 @@ import {
   ROADWORKS,
   VALLEY,
 } from "./mountain.ts";
-import { IDLE, isAirborne, isOut, spawnCar, stepCar } from "./sim.ts";
+import {
+  IDLE,
+  isAirborne,
+  isFlipped,
+  isOut,
+  spawnCar,
+  stepCar,
+} from "./sim.ts";
 import { launchSnake, SNAKE_LENGTH } from "./snake.ts";
 import { groundBelow } from "./wharf.ts";
 import {
@@ -127,12 +135,39 @@ onMountain("the rock stops cars, and the drop doesn't", () => {
         stepCar(car, { ...IDLE, throttle: 1 });
         if (way > 0) {
           const { progress, aside } = besideTrack(car.x, car.z);
-          assert(aside > -edgesAt(progress).left.to);
+          assert(aside > -edgesAt(progress).left.to - FACE_DEPTH);
         }
         isGone = isOut(car);
       }
       assertEquals(isGone, way < 0);
     }
+  }
+});
+
+onMountain("cars that run into the rock ride up it, and come back down", () => {
+  const car = { ...spawnCar(), ...placeAt({ progress: 100, aside: 0 }) };
+  car.heading = headingAt(100) + 0.5;
+  car.vx = Math.sin(car.heading) * 25;
+  car.vz = Math.cos(car.heading) * 25;
+  let highest = 0;
+  for (let i = 0; i < 240; i++) {
+    stepCar(car, { ...IDLE, throttle: i < 60 ? 1 : 0 });
+    highest = Math.max(highest, heightAbove(car));
+  }
+  assert(highest > 0.5 && highest < 8, `${highest}`);
+  assert(heightAbove(car) < 0.5, `${heightAbove(car)}`);
+  assert(!isFlipped(car));
+});
+
+onMountain("nobody rides up the barriers at the roadworks", () => {
+  const progress = ROADWORKS.at;
+  const car = { ...spawnCar(), ...placeAt({ progress, aside: 0 }) };
+  car.heading = headingAt(progress) + Math.PI / 2;
+  for (let i = 0; i < 120; i++) {
+    stepCar(car, { ...IDLE, throttle: 1 });
+    const beside = besideTrack(car.x, car.z);
+    assert(beside.aside > -edgesAt(beside.progress).left.to);
+    assert(heightAbove(car) < 1);
   }
 });
 

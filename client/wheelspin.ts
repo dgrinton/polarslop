@@ -19,6 +19,7 @@ const THROWN: Record<MaterialName, THREE.Color> = {
   snow: new THREE.Color(0xf3f8fb),
   asphalt: new THREE.Color(0xc9ced2),
   concrete: new THREE.Color(0xc9ced2),
+  rock: new THREE.Color(0xc9ced2),
 };
 
 /** Puffs per second from each car. */

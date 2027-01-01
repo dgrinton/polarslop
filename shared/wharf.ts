@@ -10,6 +10,7 @@ import {
   LANE_WIDTH,
   mountainside,
   type Rect,
+  rockFaceAt,
   SEA_LEVEL,
   type Standing,
   surfaceAt,
@@ -280,7 +281,7 @@ export function groundAt(
   z: number,
   walls: Standing,
 ): Surface | null {
-  const onRoad = surfaceAt(x, z);
+  const onRoad = rockFaceAt(x, z) ?? surfaceAt(x, z);
   if (onRoad || !isOn("wharf")) return onRoad;
   for (const s of SOLIDS) {
     if (covers(s, x, z) && isThere(s, walls)) return tops.get(s)!;

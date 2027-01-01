@@ -67,6 +67,15 @@ export const MATERIALS = {
     weightTransfer: 0.6,
     loose: false,
   },
+  /** Beside the mountain road: cars ride up it, but slide back down. */
+  rock: {
+    grip: 16,
+    peakSlip: 0.15,
+    slidingGrip: 0.8,
+    rearGrip: 1.1,
+    weightTransfer: 0.6,
+    loose: false,
+  },
 } satisfies Record<string, Material>;
 
 export type MaterialName = keyof typeof MATERIALS;

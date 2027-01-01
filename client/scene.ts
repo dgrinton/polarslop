@@ -332,6 +332,7 @@ export const ROAD_COLORS: Record<MaterialName, number> = {
   snow: 0xf4f8fa,
   asphalt: 0x59626b,
   concrete: 0x98a3a9,
+  rock: 0x76828d,
 };
 
 function buildTrack() {

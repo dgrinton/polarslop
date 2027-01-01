@@ -4,9 +4,11 @@ import * as THREE from "three";
 import { rightOf } from "../shared/guide.ts";
 import {
   edgesAt,
+  FACE,
   FAR,
   ICY_FROM,
   ICY_UNTIL,
+  JAGGED,
   landHeight,
   partOf,
   PASS,
@@ -34,16 +36,6 @@ const BLEND = 2.4;
 /** And over this much of the way down, in metres along the road. */
 const BLEND_LENGTH = 40;
 
-/** The rock face, from its foot up: how far back, and how high. */
-const FACE: readonly [back: number, up: number][] = [
-  [0, -0.3],
-  [0.3, 1.2],
-  [0.9, 2.5],
-  [1.2, 3.9],
-  [2.3, 5],
-];
-/** How far its corners are out of line. Never towards the road. */
-const JAGGED = { back: 0.9, up: 0.45, along: 0.7 };
 /** Then from its top to where the grid takes over, in even steps. */
 const ABOVE = 3;
 /** Past the edge of the drop, where it gets less steep. */
@@ -378,7 +370,14 @@ function buildLand() {
 /** Many of the same thing, standing along the road. */
 function standing(
   geometry: THREE.BufferGeometry,
-  places: { progress: number; aside: number; up: number; color: number }[],
+  places: {
+    progress: number;
+    aside: number;
+    up: number;
+    color: number;
+    /** To the left of how the road goes there, in radians. */
+    turn?: number;
+  }[],
 ) {
   const mesh = new THREE.InstancedMesh(
     geometry,
@@ -387,11 +386,11 @@ function standing(
   );
   const object = new THREE.Object3D();
   const color = new THREE.Color();
-  places.forEach(({ progress, aside, up, color: paint }, i) => {
+  places.forEach(({ progress, aside, up, color: paint, turn = 0 }, i) => {
     const { x, y, z, heading, slope } = PASS.at(progress);
     const right = rightOf(heading);
     object.position.set(x + right.x * aside, y + up, z + right.z * aside);
-    object.rotation.set(-Math.atan(slope), heading, 0, "YXZ");
+    object.rotation.set(-Math.atan(slope), heading + turn, 0, "YXZ");
     object.updateMatrix();
     mesh.setMatrixAt(i, object.matrix);
     mesh.setColorAt(i, color.set(paint));
@@ -429,21 +428,44 @@ function buildPoles() {
   ];
 }
 
+/** From one barrier to the next. */
+const BARRIER_GAP = 1.9;
+
 /** Barriers along the closed lane, and what's going on behind them. */
 function buildRoadworks() {
   const { at, length, ramp } = ROADWORKS;
   const half = length / 2 + ramp * 0.8;
-  const count = Math.round(2 * half / 1.9);
+  const count = Math.round(2 * half / BARRIER_GAP);
   const along = Array.from({ length: count }, (_, i) => ({
     progress: at - half + (i + 0.5) * 2 * half / count,
     i,
   }));
-  const fence = along.map(({ progress, i }) => ({
-    progress,
-    aside: -edgesAt(progress).left.to - 0.2,
-    up: 0.45,
-    color: i % 2 ? ORANGE : WHITE,
-  }));
+  // End to end along the edge, which isn't straight along the road.
+  const edge = Array.from({ length: Math.ceil(40 * half) + 1 }, (_, i) => {
+    const progress = at - half + i / 20;
+    const aside = -edgesAt(progress).left.to - 0.2;
+    const { x, z, heading } = PASS.at(progress);
+    const right = rightOf(heading);
+    return {
+      ...{ progress, aside, heading },
+      ...{ x: x + right.x * aside, z: z + right.z * aside },
+    };
+  });
+  const fence: Parameters<typeof standing>[1] = [];
+  let [end, middle] = [edge[0], edge[0]];
+  for (const next of edge) {
+    const far = Math.hypot(next.x - end.x, next.z - end.z);
+    if (far < BARRIER_GAP / 2) middle = next;
+    if (far < BARRIER_GAP) continue;
+    fence.push({
+      progress: middle.progress,
+      aside: middle.aside,
+      up: 0.45,
+      color: fence.length % 2 ? ORANGE : WHITE,
+      turn: Math.atan2(next.x - end.x, next.z - end.z) - middle.heading,
+    });
+    end = middle = next;
+  }
   const cones = along.filter(({ i }) => i % 3 === 0).map(({ progress }) => ({
     progress,
     aside: edgesAt(progress).right.to + 0.1,

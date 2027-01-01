@@ -18,7 +18,9 @@ import {
   INERTIA,
   normalized,
   plus,
+  setSpin,
   type Sized,
+  spinOf,
   stepBody,
   twist,
   uprightness,
@@ -31,6 +33,7 @@ import {
   gridSlot,
   heightAbove,
   heightNear,
+  isNearRockFace,
   isOn,
   isStanding,
   nearestOn,
@@ -424,6 +427,28 @@ export function collide(a: Car, b: Car) {
  * top speed too. Damage, from 0 to 1, makes it wobble and
  * hard to steer.
  */
+/**
+ * Cars that ride up the rock beside the mountain road would mostly land on their
+ * roofs. So there, and this close to it, they turn back onto their wheels.
+ */
+const STEADY_MARGIN = 1.25;
+/** How hard, in radians per second squared, and how quickly they stop rolling. */
+const STEADY_PUSH = 30;
+const STEADY_DAMPING = 4;
+
+function steady(car: Car) {
+  if (!isNearRockFace(car.x, car.z, STEADY_MARGIN)) return;
+  const [, up] = axesOf(car);
+  const over = cross(up, [0, 1, 0]);
+  const [x, yaw, z] = spinOf(car);
+  const left = Math.exp(-STEADY_DAMPING * DT);
+  setSpin(car, [
+    x * left + over[0] * STEADY_PUSH * DT,
+    yaw,
+    z * left + over[2] * STEADY_PUSH * DT,
+  ]);
+}
+
 export function stepCar(
   car: Car,
   input: Input,
@@ -444,6 +469,7 @@ export function stepCar(
   else {
     drive(car, input, oiled, boost, damage, ground);
     stepBody(car, DT, ground);
+    steady(car);
   }
   const lowest = isOn("wharf") ? SUNK_Y : BURIED_Y;
   if (car.y < lowest) {

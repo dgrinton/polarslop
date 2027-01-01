@@ -1,7 +1,7 @@
 /**
  * The mountain pass: a road that climbs round the outside of a mountain, over
- * the icy top, and back down by a hairpin. On the left there's always rock, and on the right
- * a drop. How wide it is changes all the way along.
+ * the icy top, and back down by a hairpin. On the left there's always rock, and
+ * on the right a drop. How wide it is changes all the way along.
  */
 import type { Surface, Vec } from "./body.ts";
 import { type Beside, type Corner, createGuide, rightOf } from "./guide.ts";
@@ -71,6 +71,8 @@ const WIDER: readonly Stretch[] = [
   { at: 652, length: 24, ramp: 24, right: 3.5 },
   // The lookout, at the very top.
   { at: 826, length: 44, ramp: 24, right: 9, isCleared: true },
+  // A shoulder on the outside of the last bend before the hairpin.
+  { at: 928, length: 60, ramp: 26, left: 6.5 },
   {
     ...{ at: HAIRPIN, length: 50, ramp: 16, right: 9 },
     ...{ isCleared: true, isYard: true },
@@ -170,14 +172,62 @@ export const LODGE_SIDES = LODGE.map((wing) => {
   return { x1: a.x, z1: a.z, x2: b.x, z2: b.z, top: topOf(wing) };
 });
 
-/** The foot of the rock, as straight lines. Nothing gets over it. */
+/** The rock face, from its foot up: how far back, and how high. */
+export const FACE: readonly [back: number, up: number][] = [
+  [0, -0.3],
+  [0.3, 1.2],
+  [0.9, 2.5],
+  [1.2, 3.9],
+  [2.3, 5],
+];
+/** How far its corners are out of line. Never towards the road. */
+export const JAGGED = { back: 0.9, up: 0.45, along: 0.7 };
+/** What cars ride up: the same, but smooth. */
+const SMOOTH = FACE.map(([back, up], i): [back: number, up: number] =>
+  i === 0 ? [0, 0] : [back + JAGGED.back / 2, up]
+);
+/** At the top of it there's a wall that goes straight up, this far back. */
+export const FACE_DEPTH = SMOOTH[SMOOTH.length - 1][0];
+/** The barriers at the roadworks are upright. This much of those, and it is too. */
+const UPRIGHT = 0.2;
+/** How far that wall is behind the edge of the road. */
+const wallBehind = (progress: number) =>
+  FACE_DEPTH * Math.max(0, 1 - partOf(ROADWORKS, progress).part / UPRIGHT);
+
+/** The side of the rock that cars can ride up, if that's there. */
+export function rockFace(x: number, z: number): Surface | null {
+  const { progress, aside } = PASS.beside(x, z);
+  const { left } = edgesAt(progress);
+  const back = -aside - left.to;
+  if (back <= 0 || wallBehind(progress) === 0) return null;
+  const next = SMOOTH.findIndex(([to]) => to > back);
+  const i = next < 0 ? SMOOTH.length - 1 : next;
+  const [[from, low], [to, high]] = [SMOOTH[i - 1], SMOOTH[i]];
+  const rise = (high - low) / (to - from);
+  const { y, slope, heading } = PASS.at(progress);
+  return {
+    y: y + low + (back - from) * rise,
+    normal: upFrom(heading, slope - rise * left.change, -rise),
+    material: "rock",
+    lip: LAND_LIP,
+  };
+}
+
+/** Whether something is on the rock that cars can ride up, or this near it. */
+export function isByRock(x: number, z: number, margin: number) {
+  const { progress, aside } = PASS.beside(x, z);
+  return -aside > edgesAt(progress).left.to - margin &&
+    wallBehind(progress) > 0;
+}
+
+/** About where shots hit the rock, as straight lines. Nothing gets over it. */
 export const ROCKS = (() => {
   const count = Math.ceil(PASS.length / 3);
   const points = Array.from({ length: count }, (_, i) => {
     const progress = i * PASS.length / count;
     const { x, z, heading } = PASS.at(progress);
     const right = rightOf(heading);
-    const { to } = edgesAt(progress).left;
+    const to = edgesAt(progress).left.to + Math.min(0.5, wallBehind(progress));
     return { x: x - right.x * to, z: z - right.z * to };
   });
   return points.map((a, i) => {
@@ -282,14 +332,14 @@ export function passSurface(
   };
 }
 
-/** The nearest point of the rock or the lodge, if that's within reach. */
+/** The nearest point of the wall above the rock, or the lodge, within reach. */
 export function nearestRock(x: number, y: number, z: number, reach: number) {
   const { progress, aside } = PASS.beside(x, z);
   const { left, right } = edgesAt(progress);
   const { heading } = PASS.at(progress);
   const wing = aside > 0 ? wingAt(progress) : undefined;
   let out = wayOut(heading, -1, left.change);
-  let distance = (aside + left.to) * out.shorter;
+  let distance = (aside + left.to + wallBehind(progress)) * out.shorter;
   if (wing) {
     // Cars that got over it aren't pulled back.
     if (y >= topOf(wing) || aside > right.to + LEEWAY) return null;

@@ -14,6 +14,7 @@ import type { MaterialName } from "./materials.ts";
 import {
   belowPass,
   edgesAt,
+  isByRock,
   isOnPass,
   LODGE_SIDES,
   nearestOnPass,
@@ -23,6 +24,7 @@ import {
   PASS_STARTS,
   passHeight,
   passSurface,
+  rockFace,
   ROCKS,
 } from "./mountain.ts";
 
@@ -359,6 +361,14 @@ export const onRoad = <T extends { x: number; z: number }>(place: T) => ({
 /** What's under the edge of the mountain road, for cars that went over it. */
 export const mountainside = (x: number, z: number) =>
   isOn("mountain") ? belowPass(x, z) : null;
+
+/** The rock beside the mountain road, where cars can ride up it. */
+export const rockFaceAt = (x: number, z: number) =>
+  isOn("mountain") ? rockFace(x, z) : null;
+
+/** Whether a place is on that, or this close to it. */
+export const isNearRockFace = (x: number, z: number, margin: number) =>
+  isOn("mountain") && isByRock(x, z, margin);
 
 /** What cars can't get past on the mountain, if that's within reach. */
 export const rockNear = (x: number, y: number, z: number, reach: number) =>
