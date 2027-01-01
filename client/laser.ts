@@ -32,6 +32,8 @@ const THICKEST = 0.28;
 /** How long a shot lasts, and the part of that for which it's at its widest. */
 const SHOT_SECONDS = 0.95;
 const FULL = 0.4;
+/** As its car gets this close to where it ended, in metres, it shrinks away. */
+const SHRINKS_FROM = 8;
 /** The glow is this much wider than the beam itself. */
 const GLOW_WIDTH = 1.9;
 /** It burns the road if its far end is no higher than this. */
@@ -220,8 +222,9 @@ function showShot(
   t: number,
   time: number,
 ) {
+  const room = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
   // Slams open, holds, and then collapses.
-  const open = Math.min(1, 0.4 + t * 15);
+  const open = Math.min(1, 0.4 + t * 15) * Math.min(1, room / SHRINKS_FROM);
   const left = t < FULL ? 1 : (1 - (t - FULL) / (1 - FULL)) ** 2;
   const width = LASER_RADIUS * open * left * (1 + spread(0.16));
   const length = aim(beam, from, to, width, time);
@@ -235,8 +238,23 @@ function showShot(
     ring.visible = age > 0 && age < 1;
     ring.position.z = Math.min(length, (4 + i * 9) * (0.4 + age));
     ring.scale.setScalar(LASER_RADIUS * (1.2 + 2.6 * Math.sqrt(age)));
+    ring.scale.multiplyScalar(Math.min(1, room / SHRINKS_FROM));
     ring.scale.multiplyScalar(ring.visible ? 1 - age ** 3 : 0.001);
   });
+}
+
+/**
+ * Where a shot is now: still at the barrel, and pointing the same way as when it
+ * was fired. Only its start moving would turn it, more so the shorter it is. It
+ * ends level with where it did, or is null once the car has got that far.
+ */
+function carried(shot: LaserShot, mouth: THREE.Vector3Like) {
+  const way = new THREE.Vector3(shot.toX, shot.toY, shot.toZ).sub(shot);
+  const length = way.length();
+  way.normalize();
+  const driven = new THREE.Vector3().copy(mouth).sub(shot).dot(way);
+  if (driven >= length) return null;
+  return way.multiplyScalar(length - driven).add(mouth);
 }
 
 /** Whatever flies off as a shot is fired. */
@@ -326,8 +344,9 @@ export function updateLaserCannons(
         // It moves along with the car, unless that has gone somewhere else.
         const moved = mouth &&
           Math.hypot(mouth.x - shot.x, mouth.z - shot.z) < LASER_RANGE / 2;
-        const to = { x: shot.toX, y: shot.toY, z: shot.toZ };
-        showShot(beam, moved ? mouth : shot, to, t, time);
+        const from = moved ? mouth : shot;
+        const to = carried(shot, from);
+        if (to) showShot(beam, from, to, t, time);
       }
     } else if (racer && racer.charge > 0 && isAlive(racer)) {
       const to = laserEnd(game!.world, pose!);
