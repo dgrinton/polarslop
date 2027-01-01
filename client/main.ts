@@ -24,6 +24,7 @@ import { Demo, NOBODY } from "./demo.ts";
 import { Devices } from "./devices.ts";
 import { updateCones } from "./cones.ts";
 import { updateDebris } from "./debris.ts";
+import { updateGiants } from "./giants.ts";
 import { updateTokyo } from "./tokyo.ts";
 import { updateBalls } from "./ball.ts";
 import { emitFuses } from "./fuse_sparks.ts";
@@ -353,6 +354,7 @@ function frame(now: number) {
   updateDebris(game, dt);
   updateCones(game, effects, dt);
   updateTokyo(dt);
+  updateGiants(dt);
   if (game) {
     emitDamageSmoke(game, alpha, dt);
     emitWheelspin(game, alpha, dt);

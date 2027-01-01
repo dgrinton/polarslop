@@ -24,6 +24,7 @@ import {
   Quads,
   SIGN_FONT,
 } from "./boxes.ts";
+import { isUnderMonster } from "./giants.ts";
 import { seeThrough } from "./kit.ts";
 import { isMirrored } from "./mirror.ts";
 import { DRAWN_NOISE, noisePicture } from "./noise_picture.ts";
@@ -578,6 +579,7 @@ function addVillage(builder: Builder) {
     const out = 11 + 34 * luck(n, 13) ** 1.5;
     const { x, z } = beside(progress, way, out);
     if (offRoad(x, z) < 10 || !clearOf(x, z, houses, 14)) continue;
+    if (isUnderMonster(x, z)) continue;
     const y = groundAt(x, z);
     const near = [[-4, -4], [4, -4], [-4, 4], [4, 4]].map(([a, b]) =>
       groundAt(x + a, z + b)
@@ -906,6 +908,7 @@ function buildTrees(houses: Place[]) {
       const out = offRoad(x, z);
       if (out < TREES_FROM || out > 150) continue;
       if (paddyAt(x, z) > 0.05 || !clearOf(x, z, houses, 9)) continue;
+      if (isUnderMonster(x, z)) continue;
       const toShrine = Math.hypot(x - SHRINE.x, z - SHRINE.z);
       const size = 0.7 + 0.6 * luck(i, j, 3);
       const y = groundAt(x, z);

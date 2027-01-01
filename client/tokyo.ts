@@ -12,6 +12,7 @@ import {
   SIGN_FONT,
 } from "./boxes.ts";
 import { Buildings, GLSL_LUCK } from "./buildings.ts";
+import { YARD } from "./giants.ts";
 import { seeThrough } from "./kit.ts";
 import {
   neonMaterial,
@@ -270,6 +271,11 @@ export function buildTokyo() {
       const [x, z] = [middle(i), middle(j)];
       if (z < CITY_END + LOT / 2) continue;
       if (Math.hypot(x - TOWER.x, z - TOWER.z) < TOWER.foot + 20) continue;
+      if (
+        Math.abs(x - YARD.x) < YARD.wide && Math.abs(z - YARD.z) < YARD.long
+      ) {
+        continue;
+      }
       const { progress, aside } = FREEWAY.beside(x, z);
       const far = Math.abs(aside);
       if (far < CLEAR) continue;

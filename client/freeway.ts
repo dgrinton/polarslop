@@ -24,6 +24,7 @@ import { seeThrough } from "./kit.ts";
 import { DRAWN_NOISE, noisePicture } from "./noise_picture.ts";
 import { ROAD_COLORS, scene } from "./scene.ts";
 import { buildSideRoads } from "./side_roads.ts";
+import { buildGiants } from "./giants.ts";
 import { buildTokyo } from "./tokyo.ts";
 
 const LAP = FREEWAY.length;
@@ -543,6 +544,7 @@ function build() {
     ...sideRoads,
     ...buildTokyo(),
     ...buildCountryside(),
+    ...buildGiants(),
   );
 }
 
