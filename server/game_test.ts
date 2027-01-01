@@ -430,6 +430,21 @@ Deno.test("a bot recovers from facing the wrong way or the wall", () => {
   }
 });
 
+Deno.test("a bot that's spun round at speed goes on backwards", () => {
+  const speed = TOP_SPEED / 2;
+  for (const heading of [Math.PI - 0.4, Math.PI, Math.PI + 0.4]) {
+    const game = sandbox();
+    const bot = game.addBot()!;
+    Object.assign(bot.car, centreline(5), { heading, vx: 0, vz: speed });
+    const seconds = 2;
+    const driven = distanceDriven(game, bot, seconds * 60);
+    // Turning round would take it much longer.
+    assert(driven > 0.8 * speed * seconds, `${heading}: ${driven} m`);
+    assert(Math.cos(bot.car.heading) < 0, "it turned round");
+    assert(!isOut(bot.car));
+  }
+});
+
 Deno.test("names are tidied up, and kept short", () => {
   const nameFor = (name: unknown) => {
     const m = parseClientMessage(

@@ -2,7 +2,8 @@
  * A simple driver: follows the line round the track, picks up a weapon when it
  * has none, and fires when an opponent is in the way of it. It doesn't steer for
  * other cars, except to pass on a bomb. Off the screen it has to guess where it
- * is, as people do. Once it's knocked out, it fires missiles at opponents.
+ * is, as people do. Spun round, it goes on backwards. Once it's knocked out, it
+ * fires missiles at opponents.
  */
 import { BLINK_DISTANCE, blinkTo } from "../shared/blink.ts";
 import { isStandingStill } from "../shared/fave.ts";
@@ -63,6 +64,23 @@ const STUCK_TICKS = 60;
 const REVERSE_TICKS = 45;
 /** Gently, or it would back off the road. */
 const REVERSE_THROTTLE = 0.36;
+/**
+ * Spun round further than this from the way the road goes, in radians, it drives
+ * on backwards, as there's rarely time to turn. It goes forwards again once it's
+ * back to less than the other.
+ */
+const SPUN_ROUND = 1.9;
+const BACK_ROUND = 1.2;
+/** Where it's turning to counts this many seconds from now. */
+const SPIN_SECONDS = 0.15;
+/** Backwards, cars spin more easily, so it steers harder against that. */
+const BACKWARDS_PULL = 6;
+const BACKWARDS_DAMP = 1.4;
+/** It takes bends at this part of the usual speed, and never goes faster than this. */
+const BACKWARDS_PART = 0.95;
+const BACKWARDS_MOST = 50;
+/** Only the engine slows it down then, so by this much at most, in m/s². */
+const BACKWARDS_BRAKING = 6;
 /** With no road this far ahead of the car, there's no room to turn. */
 const ROOM_TO_TURN = 3.5;
 /** How far ahead to spot a pickup. */
@@ -184,9 +202,23 @@ function flashRoom() {
   return Math.min(FLASH_ROOM, FLASH_PART * straight);
 }
 
+/** How fast it can go backwards, and still slow down for what's ahead. */
+function backwardsLimit(progress: number, which: Parameters<typeof lineAt>[1]) {
+  let limit = BACKWARDS_MOST;
+  const farthest = BACKWARDS_MOST ** 2 / (2 * BACKWARDS_BRAKING);
+  for (let ahead = 0; ahead < farthest; ahead += 4) {
+    const there = lineAt(progress + ahead, which).limit * BACKWARDS_PART;
+    const slowing = 2 * BACKWARDS_BRAKING * ahead;
+    limit = Math.min(limit, Math.sqrt(there ** 2 + slowing));
+  }
+  return limit;
+}
+
 export class Bot {
   #stuck = 0;
   #reversing = 0;
+  /** Whether it goes round the track tail first, since it was spun round. */
+  #isBackwards = false;
   #firing = 0;
   /** How long it has held this weapon. */
   #holding = 0;
@@ -222,6 +254,7 @@ export class Bot {
       // Whatever it was doing when the last round ended, that's over.
       this.#stuck = this.#reversing = this.#racing = 0;
       this.#lane = this.#ram = this.#temper = null;
+      this.#isBackwards = false;
       return this.#start(world.locked);
     }
     this.#startAt = null;
@@ -241,6 +274,13 @@ export class Bot {
     const { car } = racer;
     const speed = Math.hypot(car.vx, car.vz);
     const progress = progressAt(car.x, car.z);
+    const off = Math.abs(
+      wrap(car.heading + car.yawRate * SPIN_SECONDS - headingAt(progress)),
+    );
+    this.#isBackwards = off > (this.#isBackwards ? BACK_ROUND : SPUN_ROUND);
+    // Everything below is about the end that goes first.
+    const way = this.#isBackwards ? -1 : 1;
+    const facing = this.#isBackwards ? car.heading + Math.PI : car.heading;
     const which = !isSeen
       ? "middle"
       : lanesInUse().length > 0
@@ -259,27 +299,28 @@ export class Bot {
       lineAt(progress + LOOK_METRES + speed * LOOK_SECONDS, which);
     const target = isSeen ? this.#around(car, wanted, world, progress) : wanted;
     const error = wrap(
-      Math.atan2(target.x - car.x, target.z - car.z) - car.heading,
+      Math.atan2(target.x - car.x, target.z - car.z) - facing,
     );
     const turning = Math.abs(error) > TURNING_ERROR;
 
     this.#stuck = speed < STUCK_SPEED ? this.#stuck + 1 : 0;
     const noRoom = !isOverRoad(
-      car.x + Math.sin(car.heading) * ROOM_TO_TURN,
-      car.z + Math.cos(car.heading) * ROOM_TO_TURN,
+      car.x + Math.sin(facing) * ROOM_TO_TURN,
+      car.z + Math.cos(facing) * ROOM_TO_TURN,
     );
-    // Back up when stuck, or for a three-point turn.
-    if (this.#stuck > STUCK_TICKS || (turning && noRoom)) {
+    // Back up when stuck, or for a three-point turn. Tail first, it's too late for
+    // that at speed.
+    const canBackUp = !this.#isBackwards || speed < TURNING_SPEED;
+    if (this.#stuck > STUCK_TICKS || (turning && noRoom && canBackUp)) {
       this.#stuck = 0;
       this.#reversing = REVERSE_TICKS;
     }
+    const forward = car.vx * Math.sin(facing) + car.vz * Math.cos(facing);
     if (this.#reversing > 0) {
       this.#reversing--;
       // Steering is mirrored in reverse, so this swings the nose to the target.
-      const steer = -clamp(error * 3);
-      const forward = car.vx * Math.sin(car.heading) +
-        car.vz * Math.cos(car.heading);
-      const throttle = forward > 0 ? -1 : -REVERSE_THROTTLE;
+      const steer = -way * clamp(error * 3);
+      const throttle = way * (forward > 0 ? -1 : -REVERSE_THROTTLE);
       return { throttle, steer, handbrake: false, fire, aim: null };
     }
 
@@ -291,17 +332,17 @@ export class Bot {
     const wide = aside * Math.max(-1, Math.min(1, line.bend / BEND));
     const ease = Math.min(MAX_EASE, Math.max(0, wide - 1) * WIDE_EASE);
     const { limit } = lineAt(progress + speed * LIMIT_SECONDS, which);
-    const wantedSpeed = turning
-      ? TURNING_SPEED
-      : limit * (1 - ease) * (isSeen ? 1 : BLIND_SPEED);
+    const most = (this.#isBackwards ? backwardsLimit(progress, which) : limit) *
+      (1 - ease) * (isSeen ? 1 : BLIND_SPEED);
+    const wantedSpeed = turning ? TURNING_SPEED : most;
+    const [pull, damp] = this.#isBackwards
+      ? [BACKWARDS_PULL, BACKWARDS_DAMP]
+      : [STEER_PULL, STEER_DAMP];
     return {
-      // Forward speed, so that rolling backwards calls for more throttle.
-      throttle: clamp(
-        wantedSpeed - car.vx * Math.sin(car.heading) -
-          car.vz * Math.cos(car.heading),
-      ),
-      steer: clamp(
-        error * STEER_PULL - (car.yawRate - line.bend * speed) * STEER_DAMP,
+      // Rolling the other way calls for more throttle.
+      throttle: way * clamp(wantedSpeed - forward),
+      steer: way * clamp(
+        error * pull - (car.yawRate - line.bend * speed) * damp,
       ),
       handbrake: false,
       fire,
@@ -475,6 +516,9 @@ export class Bot {
     }
     // It works by itself, and firing it would use it up.
     if (racer.weapon === "quadcopter") return false;
+    // These would take it back the way it came.
+    const isPush = racer.weapon === "blink" || racer.weapon === "flamethrower";
+    if (isPush && this.#isBackwards) return false;
     if (racer.weapon === "blink") {
       const { x, z } = blinkTo(world, racer.car);
       if (!isOverRoad(x, z)) return false;
