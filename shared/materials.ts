@@ -43,12 +43,12 @@ export const MATERIALS = {
     rearGrip: 1.15,
     weightTransfer: 0.6,
   },
-  /** A cleared road: about as good as it gets, but it lets go sooner. */
+  /** A cleared road: lots of grip, but the throttle brings the tail out. */
   asphalt: {
     grip: 30,
     peakSlip: 0.15,
     slidingGrip: 0.8,
-    rearGrip: 1.2,
+    rearGrip: 1,
     weightTransfer: 0.6,
   },
   concrete: {
