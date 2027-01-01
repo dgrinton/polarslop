@@ -1,16 +1,32 @@
 import { assert, assertEquals } from "@std/assert";
 import { Demo, NOBODY } from "../client/demo.ts";
+import { type Settings, settingsOf } from "../client/settings.ts";
 import { COOLDOWN, LAUNCH_DELAY, LOCK_TICKS } from "../shared/missiles.ts";
 import { IDLE } from "../shared/sim.ts";
-import { LAP_LENGTH } from "../shared/track.ts";
+import { LAP_LENGTH, MAX_PLAYERS } from "../shared/track.ts";
 import { BLIND_TICKS } from "../shared/weapons.ts";
-import { leaderOf } from "../shared/world.ts";
+import { leaderOf, USUAL_RULES } from "../shared/world.ts";
 import { Game } from "./game.ts";
 
 /** The same every time, unlike Math.random. */
 function dice(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
+
+const SETTINGS: Settings = {
+  bots: 0,
+  teams: 0,
+  goal: 10,
+  suddenDeath: 20,
+  mirror: false,
+  track: "wharf",
+  icy: false,
+  endWalls: false,
+  deathMissiles: true,
+  banned: [],
+  rules: USUAL_RULES,
+};
+const SOLO = { ...SETTINGS, bots: 1 };
 
 /** Until the game gets to a phase, or for up to this many minutes. */
 function playUntil(game: Game, phase: string, minutes: number) {
@@ -39,7 +55,7 @@ Deno.test("otherwise, bots wait for someone to play with", () => {
 });
 
 Deno.test("one bot can lap the track alone, for watching", () => {
-  const demo = new Demo(true);
+  const demo = new Demo(SOLO);
   for (let i = 0; i < 60 * 60; i++) {
     const { round, pickups } = demo.tick();
     assertEquals([round.phase, pickups.length], ["waiting", 0]);
@@ -48,11 +64,38 @@ Deno.test("one bot can lap the track alone, for watching", () => {
   assert(demo.view.racers[0].distance > LAP_LENGTH);
 });
 
+Deno.test("the bots to watch play by the settings of the room", () => {
+  const settings: Settings = {
+    bots: 4,
+    teams: 2,
+    goal: 3,
+    suddenDeath: 7,
+    mirror: true,
+    track: "speedway",
+    icy: true,
+    endWalls: true,
+    deathMissiles: false,
+    banned: ["mortar"],
+    rules: { damage: 50, knockback: 200, size: 150 },
+  };
+  const demo = new Demo(settings);
+  const snapshot = demo.tick();
+  assertEquals(settingsOf(snapshot), settings);
+  assertEquals(snapshot.round.phase, "playing");
+  assertEquals(new Set(snapshot.world.racers.map((r) => r.team)).size, 2);
+});
+
+Deno.test("without bots in the room, there's still a full field to watch", () => {
+  const { racers } = new Demo(SETTINGS).tick().world;
+  assertEquals(racers.length, MAX_PLAYERS);
+  assert(racers.every((r) => r.isBot));
+});
+
 Deno.test("flashbangs also blind those who watch the bots", () => {
-  const demo = new Demo();
+  const demo = new Demo(SETTINGS);
   assertEquals(demo.view.blind, 0);
   let blind = 0;
-  for (let i = 0; i < 60 * 60 * 10 && blind === 0; i++) {
+  for (let i = 0; i < 60 * 60 * 60 && blind === 0; i++) {
     demo.tick();
     blind = demo.view.blind;
   }
@@ -62,7 +105,7 @@ Deno.test("flashbangs also blind those who watch the bots", () => {
 for (const isSolo of [false, true]) {
   const who = isSolo ? "one bot" : "the bots";
   Deno.test(`those who watch ${who} can fire missiles without a wait`, () => {
-    const demo = new Demo(isSolo);
+    const demo = new Demo(isSolo ? SOLO : SETTINGS);
     demo.tick();
     const launches: number[] = [];
     const gone: number[] = [];

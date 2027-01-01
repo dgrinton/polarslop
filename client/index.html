@@ -263,7 +263,7 @@
       display: none;
     }
     body:not(.demo) .demo-only,
-    .demo :is(.playing-only, #lobby-note, #lobby-buttons) {
+    .demo :is(.playing-only, #debug, #lobby-note, #lobby-buttons) {
       display: none !important;
     }
     #lobby:not([hidden]) {
@@ -623,9 +623,6 @@
       color: #fff;
       font-weight: 700;
       cursor: pointer;
-    }
-    #start :is(#watch, #watch-solo) {
-      background: #0d3566cc;
     }
     #start a {
       justify-self: center;
@@ -1013,8 +1010,6 @@
       <label class="check"
         title="Not listed on the bucket's page"><input id="private" type="checkbox"> Private room</label>
       <button>Join</button>
-      <button id="watch" type="button">Watch the bots</button>
-      <button id="watch-solo" type="button">Watch one bot drive alone</button>
       <a id="back" href="../" hidden>Back to the bucket</a>
     </form>
     <div id="turn-phone">Turn your phone sideways</div>
@@ -1059,6 +1054,7 @@
         <div id="lobby-buttons" class="buttons">
           <button id="leave" type="button">Leave</button>
           <button id="back-to-lobby" type="button">Back to lobby</button>
+          <button id="watch" type="button">Watch the bots</button>
           <button id="close-lobby" type="button">Close</button>
           <button id="start-game" type="button">Start</button>
         </div>
@@ -1110,7 +1106,7 @@
         <div><button id="open-lobby" type="button">Menu<span class="keys-only"> (Esc)</span></button></div>
       </div>
       <div
-        class="demo-only"><button id="leave-demo" type="button">Leave demo<span class="keys-only"> (Esc)</span></button></div>
+        class="demo-only"><button id="leave-demo" type="button">Back to lobby<span class="keys-only"> (Esc)</span></button></div>
       <div class="keys-only">P: frame rate</div>
       <span id="sound-help">Click or tap for sound</span>
       <div id="debug" hidden>

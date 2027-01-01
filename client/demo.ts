@@ -1,13 +1,13 @@
 /**
  * A game between bots, or one bot driving alone, to watch and fire missiles at.
- * It runs right here, without the server.
+ * It runs right here, without the server, but with the settings of our room.
  */
 import { Game } from "../server/game.ts";
 import { createWatcher } from "../shared/missiles.ts";
-import { DEFAULT_GOAL, DEFAULT_SUDDEN_DEATH } from "../shared/scoring.ts";
 import { IDLE, type Input } from "../shared/sim.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
 import { Prediction } from "./prediction.ts";
+import { type Settings, setUp } from "./settings.ts";
 
 /** How long to show who won the game, before the next one. */
 const FINISHED_TICKS = 8 * 60;
@@ -19,18 +19,22 @@ export class Demo {
   readonly #game: Game;
   #finishedTicks = 0;
 
-  constructor(readonly isSolo = false) {
-    this.#game = isSolo
+  /** With one bot, it drives alone. Without any, all places are for bots. */
+  constructor(settings: Settings) {
+    const game = this.#game = new Game({
+      lobby: true,
+      botsOnly: true,
       // There are never enough players for a round, so it just drives.
-      ? new Game({ minPlayers: Infinity, pickups: false })
-      : new Game({
-        botsOnly: true,
-        goal: DEFAULT_GOAL,
-        suddenDeath: DEFAULT_SUDDEN_DEATH,
-      });
-    this.#game.world.watcher = createWatcher(NOBODY);
-    const bots = isSolo ? 1 : MAX_PLAYERS;
-    for (let i = 0; i < bots; i++) this.#game.addBot();
+      ...(settings.bots === 1 && { minPlayers: Infinity, pickups: false }),
+    });
+    // Only a host can change the settings, so there's one until that's done.
+    const host = game.join()!;
+    for (const message of setUp(settings, [])) game.receive(host, message);
+    game.leave(host);
+    const bots = settings.bots || MAX_PLAYERS;
+    while (game.players.length < bots) game.addBot();
+    game.world.watcher = createWatcher(NOBODY);
+    game.play();
   }
 
   /** Given what whoever is watching aims at. */

@@ -63,8 +63,8 @@ import {
   render,
   setSharpness,
 } from "./scene.ts";
-import { rememberedSettings, setUp } from "./settings.ts";
-import { leaveDemo, showRoom, start } from "./start.ts";
+import { rememberedSettings, settingsOf, setUp } from "./settings.ts";
+import { showRoom, start } from "./start.ts";
 import { showWalls } from "./wharf_models.ts";
 import { emitSplashes } from "./splash.ts";
 import { emitDownwash } from "./quadcopter.ts";
@@ -76,6 +76,12 @@ import { emitWheelspin } from "./wheelspin.ts";
 import { updateWrecks } from "./wrecks.ts";
 
 let game: Prediction | null = null;
+/** The game in our room. It's the one above too, unless we watch the bots. */
+let ours: Prediction | null = null;
+/** The last we heard of it. */
+let latest: Snapshot | null = null;
+/** The bots that we watch, while our room is in the lobby. */
+let demo: Demo | null = null;
 let round: Round | null = null;
 let pickups: Snapshot["pickups"] = [];
 let full: "room" | "server" | null = null;
@@ -109,14 +115,23 @@ function receive(message: ServerMessage) {
     showRoom(room, isPrivate);
     debug = message.debug;
     debugEl.hidden = !debug;
-    game = new Prediction(message.id);
-    resetCamera();
+    ours = new Prediction(message.id);
+    latest = null;
+    if (!demo) {
+      game = ours;
+      resetCamera();
+    }
     isNew = true;
     for (let i = 0; i < guests; i++) send({ type: "addGuest" });
-  } else if (game) {
+  } else if (ours) {
     countUpdate();
-    game.receive(message, accumulator / DT);
-    show(message);
+    latest = message;
+    // They've started without us.
+    if (demo && message.round.phase !== "lobby") stopWatching();
+    if (!demo) {
+      ours.receive(message, accumulator / DT);
+      show(message);
+    }
     if (isNew) setUpRoom(message);
     isNew = false;
   }
@@ -124,7 +139,7 @@ function receive(message: ServerMessage) {
 
 /** If we opened this room, rather than joined someone's, set it up as before. */
 function setUpRoom({ round, host, world }: Snapshot) {
-  const isOurs = round.phase === "lobby" && host === game?.id &&
+  const isOurs = round.phase === "lobby" && host === ours?.id &&
     world.racers.every((r) => r.isBot || r.id === host || r.owner === host);
   const settings = isOurs && rememberedSettings();
   if (!settings) return;
@@ -150,20 +165,52 @@ function show(snapshot: Snapshot) {
 function shareDevices() {
   if (!game?.me && !demo) return;
   const [me = NOBODY, ...others] = game?.locals.map((r) => r.id) ?? [];
-  guests = others.length;
+  // Ours are still in the lobby.
+  if (!demo) guests = others.length;
   devices.update(me, others, connectedPads());
   setMouseUser(devices.mouseUser);
 }
 
 function disconnected() {
+  ours = latest = null;
+  // The bots don't need the server.
+  if (!demo) clearGame();
+}
+
+function clearGame() {
   game = null;
   round = null;
   pickups = [];
   paused = false;
 }
 
+/** Let the bots play by the settings of our room, which stays in the lobby. */
+function watch() {
+  if (demo || latest?.round.phase !== "lobby") return;
+  demo = new Demo(settingsOf(latest));
+  game = demo.view;
+  document.body.classList.add("demo");
+  resetCamera();
+}
+
+function stopWatching() {
+  if (!demo) return;
+  demo = null;
+  document.body.classList.remove("demo");
+  clearGame();
+  resetCamera();
+  // Otherwise we're waiting for the connection to come back.
+  if (!ours || !latest) return;
+  game = ours;
+  game.receive(latest, 0);
+  show(latest);
+}
+document.getElementById("watch")!.addEventListener("click", watch);
+const leaveDemoEl = document.getElementById("leave-demo")!;
+leaveDemoEl.addEventListener("click", stopWatching);
+onlyClick(leaveDemoEl);
+
 let started = false;
-let demo: Demo | null = null;
 start((choices) => {
   started = true;
   ({ room, isPrivate } = choices);
@@ -176,14 +223,13 @@ start((choices) => {
   });
   send = connect(hello, receive, disconnected);
   enableLobby(send);
-}, (isSolo) => {
-  started = true;
-  demo = new Demo(isSolo);
-  game = demo.view;
-  document.body.classList.add("demo");
-  onPress("Escape", leaveDemo);
-  document.getElementById("leave-demo")!.addEventListener("click", leaveDemo);
 });
+
+/** A button over the game: it doesn't fire too, or take the keyboard focus. */
+function onlyClick(button: HTMLElement) {
+  button.addEventListener("pointerdown", (e) => e.stopPropagation());
+  button.addEventListener("mousedown", (e) => e.preventDefault());
+}
 
 /** A debug action, with both a key and a button on the screen. */
 function debugAction(
@@ -193,9 +239,7 @@ function debugAction(
 ) {
   onPress(key, () => debug && send({ type }));
   const button = document.getElementById(id)!;
-  // Don't also fire, or take the keyboard focus.
-  button.addEventListener("pointerdown", (e) => e.stopPropagation());
-  button.addEventListener("mousedown", (e) => e.preventDefault());
+  onlyClick(button);
   button.addEventListener("click", () => send({ type }));
 }
 debugAction("KeyR", "reset", "reset");

@@ -2,7 +2,11 @@
  * What the host last chose in the lobby. The browser remembers it, and sets up
  * their next new room the same way.
  */
-import { type ClientMessage, TEAM_COUNTS } from "../shared/protocol.ts";
+import {
+  type ClientMessage,
+  type Snapshot,
+  TEAM_COUNTS,
+} from "../shared/protocol.ts";
 import {
   DEFAULT_SUDDEN_DEATH,
   MAX_GOAL,
@@ -99,6 +103,26 @@ export function rememberSettings(settings: Settings) {
   } catch {
     // Never mind.
   }
+}
+
+/** Those of a room as it is now. */
+export function settingsOf(
+  { world, teams, goal, rounds, mirror, endWalls, banned }: Snapshot,
+): Settings {
+  const { track, icy, deathMissiles, rules } = world;
+  return {
+    bots: world.racers.filter((r) => r.isBot).length,
+    teams: teams.length,
+    goal,
+    suddenDeath: rounds.suddenDeath,
+    mirror,
+    track,
+    icy,
+    endWalls,
+    deathMissiles,
+    banned,
+    rules,
+  };
 }
 
 /** What the host has to send to set up a room, given the bots already in it. */

@@ -74,40 +74,8 @@ function hide() {
   document.body.classList.remove("starting");
 }
 
-/** What ?demo= is for watching one bot alone. Otherwise it's a whole game. */
-const SOLO = "solo";
-
-/** Like the room, the demo is in the address. Null for none. */
-function setDemo(demo: string | null) {
-  const url = new URL(location.href);
-  if (demo !== null) url.searchParams.set("demo", demo);
-  else url.searchParams.delete("demo");
-  history.replaceState(null, "", url);
-}
-
-/** Back to the start screen. */
-export function leaveDemo() {
-  setDemo(null);
-  location.reload();
-}
-
-/**
- * Ask for a name and a room, then hide the start screen and carry on. Or watch
- * the demo instead.
- */
-export function start(
-  onPlay: (choices: Choices) => void,
-  onWatch: (isSolo: boolean) => void,
-) {
-  const watch = (demo: string) => {
-    fillScreen();
-    setDemo(demo);
-    hide();
-    onWatch(demo === SOLO);
-  };
-  for (const [id, demo] of [["watch", ""], ["watch-solo", SOLO]]) {
-    document.getElementById(id)!.addEventListener("click", () => watch(demo));
-  }
+/** Ask for a name and a room, then hide the start screen and carry on. */
+export function start(onPlay: (choices: Choices) => void) {
   nameEl.maxLength = MAX_NAME_LENGTH;
   nameEl.value = remembered();
   nameEl.select();
@@ -144,7 +112,5 @@ export function start(
     e.preventDefault();
     if (!screenEl.hidden) play();
   });
-  const demo = new URLSearchParams(location.search).get("demo");
-  if (demo !== null) watch(demo);
-  else if (takePlay()) play();
+  if (takePlay()) play();
 }

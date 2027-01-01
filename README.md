@@ -60,12 +60,12 @@ chose. Nobody goes further below 0 than that.
 After 20 rounds it's sudden death: nobody loses points any more, so the game
 can't go on for ever. The host can change when that starts.
 
-To see how it's done, press "Watch the bots", or open
-<http://localhost:8000/?demo>. They play by themselves in your browser, so it
-doesn't take up a room. You can fire missiles at them, like those who are out,
-but without waiting 5 seconds between them. To watch just one bot lap the track,
-without weapons or rounds, press "Watch one bot drive alone", or open
-<http://localhost:8000/?demo=solo>.
+To see how it's done, press "Watch the bots" in the lobby. They play by
+themselves in your browser, on the track and by the rules chosen there, until you
+go back or the host starts the game. As many play as there are bots in the lobby,
+or 8 if there are none. You can fire missiles at them, like those who are out,
+but without waiting 5 seconds between them. With just one bot, it laps the track
+alone, without weapons or rounds.
 
 |           | Keyboard          | Controller         | Phone          |
 | --------- | ----------------- | ------------------ | -------------- |

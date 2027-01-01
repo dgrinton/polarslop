@@ -61,6 +61,7 @@ const deathMissilesEl = el("death-missiles") as HTMLInputElement;
 const advancedEl = el("advanced");
 const teamsEl = el("teams");
 const backEl = el("back-to-lobby");
+const watchEl = el("watch");
 
 /** Settings that only matter here, and to the server. */
 export type Options = Pick<Snapshot, "endWalls" | "banned">;
@@ -277,7 +278,8 @@ function teamPicker(id: number, name: string, current: number, count: number) {
 export function enableLobby(sendMessage: typeof send) {
   send = sendMessage;
   onPress("Escape", () => {
-    if (!isLobby && !isFinished) toggle();
+    if (document.body.classList.contains("demo")) el("leave-demo").click();
+    else if (!isLobby && !isFinished) toggle();
   });
 }
 
@@ -595,6 +597,10 @@ export function updateLobby(
   startEl.textContent = isFinished ? "Play again" : "Start";
   backEl.hidden = !isHost || isLobby;
   closeEl.hidden = isLobby || isFinished;
+  watchEl.hidden = !isLobby;
+  watchEl.textContent = players.filter((p) => p.isBot).length === 1
+    ? "Watch the bot"
+    : "Watch the bots";
   // The next round starts by itself.
   buttonsEl.hidden = hasResults && !isFinished;
   const hostName = players.find((p) => p.id === host)?.name ?? "the host";
