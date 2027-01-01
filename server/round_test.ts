@@ -1009,8 +1009,10 @@ Deno.test("the reset button restarts the round and clears the scores", () => {
 });
 
 /** Put a car somewhere on the lap, as if it had driven there. */
+/** Put a car down there, on its wheels. */
 function place(p: Player, progress: number) {
-  Object.assign(p.car, centreline(progress), { y: 0, vx: 0, vz: 0 });
+  const still = { y: 0, vx: 0, vz: 0, pitch: 0, roll: 0 };
+  Object.assign(p.car, centreline(progress), still);
   p.distance = progress;
 }
 

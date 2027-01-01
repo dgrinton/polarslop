@@ -102,10 +102,19 @@ const PUSH_OUT = 0.2;
 /** Anything deeper than this has gone past the edge, and is under the road. */
 const MAX_DEPTH = 0.8;
 /**
- * How fast things get pushed out of the edge of the road, at most. A car that
- * tips over it can be far in already, and shouldn't be flung away.
+ * How fast things get pushed out of the ground, at most. A car that tips over the
+ * edge of the road, or slides back over it, can be far in already, and shouldn't
+ * be flung away.
  */
-const MAX_EDGE_PUSH = 2;
+const MAX_PUSH_OUT = 2;
+/**
+ * This near to the edge of the road, cars that tip over it rest on it as if it
+ * were rounded, leaning out by this much. Or they can hang there for good, where
+ * a bank leans them back in. Any that are more upright can still get back.
+ */
+const ROUNDED = 1;
+const ROUNDED_LEAN = 0.3;
+const TIPPED = 0.92;
 
 /**
  * In radians per second. Any faster, and a corner that catches the ground
@@ -256,18 +265,24 @@ export function touching(ground: Ground, [x, y, z]: Vec) {
   const { normal, side, edge, material, lip = MAX_DEPTH } = surface;
   const depth = (surface.y - y) * normal[1];
   if (side && side.depth < depth) {
-    return side.depth < MAX_DEPTH
-      ? { ...side, material, isSide: true, isEdge: false }
-      : null;
+    return side.depth < MAX_DEPTH ? { ...side, material, isSide: true } : null;
   }
   if (depth <= 0) return null;
   if (depth < lip) {
-    return { depth, normal, material, isSide: false, isEdge: false };
+    const rounded = () => roundedOff(normal, edge?.(x, surface.y, z));
+    return { depth, normal, material, isSide: false, rounded };
   }
   const out = edge?.(x, y, z);
   return out && out.depth < MAX_DEPTH
-    ? { ...out, material, isSide: true, isEdge: true }
+    ? { ...out, material, isSide: true }
     : null;
+}
+
+/** Which way is up from the ground there, for bodywork. */
+function roundedOff(normal: Vec, out: Side | null | undefined) {
+  if (!out || out.depth > ROUNDED) return normal;
+  const more = ROUNDED_LEAN - dot(normal, out.normal);
+  return normalized(plus(normal, out.normal, more));
 }
 
 /**
@@ -365,13 +380,15 @@ function step(body: Body, dt: number, ground: Ground | null) {
     const touch = touching(ground!, plus(centre, at));
     if (!touch) continue;
     scraping++;
-    const { depth, normal } = touch;
+    const { depth } = touch;
+    const isTipped = dot(axes[1], touch.normal) < TIPPED;
+    const normal = (isTipped && touch.rounded?.()) || touch.normal;
     const moving = velocityAt(at);
     const into = -dot(moving, normal);
     const bounce = into > MIN_BOUNCE_SPEED ? into * HULL_BOUNCE : 0;
-    const pushOut = PUSH_OUT * depth / dt;
+    const pushOut = Math.min(MAX_PUSH_OUT, PUSH_OUT * depth / dt);
     const wanted = into + bounce +
-      (touch.isEdge ? Math.min(MAX_EDGE_PUSH, pushOut) : pushOut);
+      pushOut;
     if (wanted <= 0) continue;
     const ease = (way: Vec) => {
       const lever = cross(at, way);
