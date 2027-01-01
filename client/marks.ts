@@ -1,7 +1,7 @@
 /** What lies on the road: oil, and scorch marks from explosions and lasers. */
 // @ts-types="@types/three"
 import * as THREE from "three";
-import { heightNear, isOverRoad, ROAD, surfaceAt } from "../shared/track.ts";
+import { isOverRoad, ROAD, surfaceAt } from "../shared/track.ts";
 import { LASER_RADIUS, SLICK_RADIUS } from "../shared/weapons.ts";
 import type { Slick } from "../shared/world.ts";
 import { createDraped, drape, groundHeight, groundInUse } from "./drape.ts";
@@ -190,10 +190,10 @@ class Patches<T extends object> {
       for (let i = 0; i <= this.across; i++) {
         const index = n * this.#size + j * this.#row + i;
         const [u, v] = [2 * i / this.across - 1, j / this.along];
-        const { x, z } = place(u, v);
+        const { x, z, isClear } = place(u, v);
         position.setXYZ(index, x, groundHeight(x, z) + this.height, z);
         at.setXY(index, u, v);
-        onRoad.setX(index, surfaceAt(x, z) ? 1 : 0);
+        onRoad.setX(index, surfaceAt(x, z) && !isClear ? 1 : 0);
       }
     }
     for (const a of [position, at, onRoad]) a.needsUpdate = true;
@@ -305,12 +305,21 @@ const SMOKE_RATE = 2;
 const SOOT = new THREE.Color(0x34363a);
 const STEAM = new THREE.Color(0xaab4ba);
 
+/**
+ * Road that's further above or below the laser than this is another stretch of
+ * it, on a mountainside. It's this much, as roads aren't as straight as lasers.
+ */
+const BURN_REACH = 7;
+
 interface Burn {
   x: number;
+  y: number;
   z: number;
   /** The way it goes. */
   wayX: number;
   wayZ: number;
+  /** How much the laser climbs per metre. */
+  climb: number;
   length: number;
   /** In seconds. */
   age: number;
@@ -384,20 +393,39 @@ burnPatches.mesh.renderOrder = scorchPatches.mesh.renderOrder;
 interface Place {
   x: number;
   z: number;
+  /** Leaves no mark there, even if there's road. */
+  isClear?: boolean;
+}
+
+/** A place this far along it, and to the side. */
+function placeOn(
+  { x, y, z, wayX, wayZ, climb }: Burn,
+  along: number,
+  aside: number,
+): Place {
+  const at = {
+    x: x + wayX * along + wayZ * aside,
+    z: z + wayZ * along - wayX * aside,
+  };
+  const off = y + climb * along - groundHeight(at.x, at.z);
+  return { ...at, isClear: Math.abs(off) > BURN_REACH };
 }
 
 /** Burn a line into the road, below a laser. */
-export function burnLine(from: Place, to: Place) {
+export function burnLine(from: THREE.Vector3Like, to: THREE.Vector3Like) {
   const [dx, dz] = [to.x - from.x, to.z - from.z];
   const whole = Math.hypot(dx, dz);
   const length = whole - BURN_FROM;
   if (length <= 0) return;
   const [wayX, wayZ] = [dx / whole, dz / whole];
+  const climb = (to.y - from.y) / whole;
   burns.push({
     x: from.x + wayX * BURN_FROM,
+    y: from.y + climb * BURN_FROM,
     z: from.z + wayZ * BURN_FROM,
     wayX,
     wayZ,
+    climb,
     length,
     age: 0,
   });
@@ -406,21 +434,22 @@ export function burnLine(from: Place, to: Place) {
 
 const pacer = new Pacer();
 
-function smoulder({ x, z, wayX, wayZ, length, age }: Burn, dt: number) {
+function smoulder(burn: Burn, dt: number) {
+  const { length, age } = burn;
   const left = 1 - age / SMOKING_SECONDS;
   if (left <= 0) return;
   const rate = SMOKE_RATE * length * left ** 2;
   for (let due = pacer.due(0, rate * dt); due > 0; due--) {
-    const along = Math.random() * length;
-    const at = {
-      x: x + wayX * along + spread(LASER_RADIUS),
-      z: z + wayZ * along + spread(LASER_RADIUS),
-    };
+    const { x, z, isClear } = placeOn(
+      burn,
+      Math.random() * length,
+      spread(LASER_RADIUS),
+    );
     // It goes on over the water, where there's nothing to burn.
-    if (!isOverRoad(at.x, at.z)) continue;
+    if (isClear || !isOverRoad(x, z)) continue;
     smoke.add({
-      ...at,
-      y: heightNear(at.x, at.z) + 0.15,
+      ...{ x, z },
+      y: groundHeight(x, z) + 0.15,
       vx: spread(0.8),
       vz: spread(0.8),
       size: 0.5 + Math.random() * 0.6,
@@ -435,8 +464,10 @@ export function updateBurns(dt: number) {
     smoulder(b, dt);
   }
   burns = burns.filter((b) => b.age < SCORCH_SECONDS);
-  burnPatches.show(burns, ({ x, z, wayX, wayZ, length }, across, along) => {
-    const [u, v] = [across * BURN_WIDTH, along * length];
-    return { x: x + wayX * v + wayZ * u, z: z + wayZ * v - wayX * u };
-  }, ({ age, length }) => ({ age, reach: length }));
+  burnPatches.show(
+    burns,
+    (burn, across, along) =>
+      placeOn(burn, along * burn.length, across * BURN_WIDTH),
+    ({ age, length }) => ({ age, reach: length }),
+  );
 }
