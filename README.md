@@ -93,9 +93,9 @@ The version is at the bottom left: the number of commits, and the last one.
 - Hold fire for 2 seconds to charge the laser cannon. It then goes off by itself,
   through every car in front of you, and throws aside those it only just misses.
   Let go, and it has to start again.
-- A quadcopter on your roof works by itself: it turns you the right way up, and
-  pulls you back when you're about to go over the edge, for as long as the
-  battery lasts. That's 20 seconds at most, even if you never need it. Fire to
+- A quadcopter on your roof works by itself: it turns you the right way up, points
+  you down the track if you're facing the wrong way, and pulls you back when
+  you're about to go over the edge, for as long as the battery lasts. That's 20 seconds at most, even if you never need it. Fire to
   jump two cars high, which uses up all that's left, but it still lands you on
   your wheels.
 - Fave, the giant stick man, comes in a box like any other weapon. It sits on

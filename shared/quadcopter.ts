@@ -1,6 +1,6 @@
 /**
  * The quadcopter: strapped to the roof, it works by itself to turn a car the
- * right way up, and to keep it from going over the edge.
+ * right way up and down the track, and to keep it from going over the edge.
  */
 import {
   axesOf,
@@ -14,10 +14,12 @@ import {
 } from "./body.ts";
 import { type Car, DT, hasFallen, isAirborne } from "./sim.ts";
 import {
+  headingAt,
   heightAbove,
   heightNear,
   isDrivable,
   nearestRoad,
+  progressAt,
   type Standing,
   surfaceAt,
   wallAlong,
@@ -30,6 +32,12 @@ const MAX_LEAN = 0.6; // radians
 const MAX_AIR_LEAN = 0.2;
 /** Spinning faster than this in the air, it doesn't wait for that. */
 const MAX_AIR_SPIN = 1.5; // radians per second
+/** It turns a car round that faces this far from the way down the track... */
+const MAX_ASTRAY = 1.75; // radians
+/** ...and then, or after it has tumbled, until it's this close to it. */
+const ASTRAY_LEFT = 0.2;
+/** With its nose up or down more than this (the sine), it faces neither way. */
+const UPENDED = 0.9;
 /**
  * It lets the car tumble for this long before it turns it back. Not once it's
  * past the edge, nor again before the car has settled.
@@ -38,11 +46,15 @@ export const REACT_TICKS = 35;
 /** How fast it turns the car for how far there is to go, and at most. */
 const TURN_PULL = 5;
 const MAX_TURN = 6;
+/** Turning round is quicker, to be done before a launched car lands. */
+const MAX_ROUND = 9;
 /** How quickly it changes the spin, in radians per second, per second. */
 const TWIST = 30;
 /** Lying on its roof or side, a car needs lifting to have room to turn. */
 const LIFT_LEAN = 1;
 const ROOM_TO_TURN = 1.2;
+/** To turn round it only has to get the wheels off the ground, as they grip. */
+const ROOM_TO_ROUND = 0.4;
 
 /** It looks this far ahead for the edge, in seconds, in this many steps. */
 const LOOK_AHEAD = 0.4;
@@ -99,18 +111,34 @@ function isTipping(car: Car, height: number) {
 const isSettled = (car: Car, height: number) =>
   Math.abs(height) < 0.3 * car.size && Math.abs(car.vy) < 2;
 
-/** How to turn a car the right way up. */
-function planTurn(car: Car): Vec | null {
+/** How far to the left a car has to turn to face down the track. */
+function astrayOf(car: Car) {
+  const [, , front] = axesOf(car);
+  if (Math.abs(front[1]) > UPENDED) return 0;
+  const off = headingAt(progressAt(car.x, car.z)) -
+    Math.atan2(front[0], front[2]);
+  return Math.atan2(Math.sin(off), Math.cos(off));
+}
+
+/** Whether a car faces the wrong way. Once it's being turned, it's stricter. */
+const isAstray = ({ car, tipped }: Racer) =>
+  Math.abs(astrayOf(car)) > (tipped >= REACT_TICKS ? ASTRAY_LEFT : MAX_ASTRAY);
+
+/** How to turn a car the right way up, and down the track if it has to. */
+function planTurn(car: Car, astray: number | null): Vec | null {
   const [, up, front] = axesOf(car);
   const spin = spinOf(car);
   const lean = leanOf(up);
   // Exactly upside down, either way round will do.
   const axis = Math.sin(lean) > 0.05 ? normalized(cross(up, [0, 1, 0])) : front;
   const wanted = Math.min(MAX_TURN, lean * TURN_PULL);
-  // It leaves the turning about the vertical to the driver.
+  const round = astray === null
+    // That's up to the driver.
+    ? spin[1]
+    : Math.max(-MAX_ROUND, Math.min(MAX_ROUND, astray * TURN_PULL));
   const change: Vec = [
     axis[0] * wanted - spin[0],
-    0,
+    round - spin[1],
     axis[2] * wanted - spin[2],
   ];
   const size = Math.hypot(...change);
@@ -227,19 +255,25 @@ export function planFlight(world: World, racer: Racer): Flight | null {
   ) return null;
   const { walls } = world;
   const height = heightOf(car, walls);
-  const turn = racer.tipped >= REACT_TICKS && isTipping(car, height)
-    ? planTurn(car)
-    : null;
+  const astray = isAstray(racer) ? astrayOf(car) : null;
+  const turn =
+    racer.tipped >= REACT_TICKS && (astray !== null || isTipping(car, height))
+      ? planTurn(car, astray)
+      : null;
   if (isLaunched(racer)) {
     const push = planLanding(car, walls);
     return turn || push ? { turn, push } : null;
   }
   let push = planPush(car, height, walls);
   const [, up] = axesOf(car);
-  if (
-    turn && up[1] < Math.cos(LIFT_LEAN) && height < ROOM_TO_TURN * car.size &&
-    car.vy < RISE_SPEED
-  ) push = [push?.[0] ?? 0, LIFT * DT, push?.[2] ?? 0];
+  const room = up[1] < Math.cos(LIFT_LEAN)
+    ? ROOM_TO_TURN
+    : astray !== null
+    ? ROOM_TO_ROUND
+    : 0;
+  if (turn && room > 0 && height < room * car.size && car.vy < RISE_SPEED) {
+    push = [push?.[0] ?? 0, LIFT * DT, push?.[2] ?? 0];
+  }
   return turn || push ? { turn, push } : null;
 }
 
@@ -251,7 +285,7 @@ export function stepQuadcopter(world: World, racer: Racer) {
   const { car } = racer;
   const height = heightOf(car, world.walls);
   if (height === Infinity) racer.tipped = REACT_TICKS;
-  else if (isTipping(car, height)) {
+  else if (isTipping(car, height) || isAstray(racer)) {
     racer.tipped = Math.min(REACT_TICKS, racer.tipped + 1);
   } else if (racer.tipped < REACT_TICKS || isSettled(car, height)) {
     racer.tipped = 0;

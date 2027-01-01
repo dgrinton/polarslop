@@ -88,7 +88,7 @@ export interface Racer {
   oiled: number;
   /** Ticks left of dropping their own oil. */
   spilling: number;
-  /** Ticks that a quadcopter has waited for the car to stop tipping over. */
+  /** Ticks that a quadcopter has let the car tip over or face the wrong way. */
   tipped: number;
   /** Ticks left of being blinded by a flashbang. */
   blind: number;

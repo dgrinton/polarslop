@@ -3,10 +3,15 @@ import { Game } from "../server/game.ts";
 import { uprightness } from "./body.ts";
 import { type Car, isOut } from "./sim.ts";
 import {
+  headingAt,
   isOverRoad,
+  placeAt,
+  progressAt,
   STRAIGHT_HALF,
+  surfaceAt,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
+  useTrack,
 } from "./track.ts";
 import { IDLE_TICKS, LAUNCH_HEIGHT, REACT_TICKS } from "./quadcopter.ts";
 import { giveWeapon, WEAPONS } from "./weapons.ts";
@@ -69,6 +74,63 @@ Deno.test("a quadcopter pulls back a car that hangs over the edge", () => {
     const { car } = leave({ size, x, vx: -22 });
     assert(!isOut(car), `size ${size}`);
     assert(uprightness(car) > 0.98, `${uprightness(car)} at size ${size}`);
+  }
+});
+
+/** How far a car is from facing down the track, in radians. */
+function astray({ x, z, heading }: Car) {
+  const off = heading - headingAt(progressAt(x, z));
+  return Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
+}
+
+Deno.test("a quadcopter points cars that face the wrong way down the track", () => {
+  const ahead = headingAt(progressAt(START.x, START.z));
+  for (const size of SIZES) {
+    for (const turned of [Math.PI, -2.2, 2.2]) {
+      for (const change of [{}, { roll: Math.PI, y: 0.3 * size }, { y: 4 }]) {
+        const start = { size, heading: ahead + turned, ...change };
+        const what = `${turned} ${JSON.stringify(change)} at size ${size}`;
+        const { car, used } = leave(start);
+        assert(astray(car) < 0.4, `${astray(car)}: ${what}`);
+        assert(uprightness(car) > 0.95, what);
+        assert(used < WEAPONS.quadcopter.ammo, what);
+      }
+    }
+  }
+});
+
+Deno.test("a quadcopter also turns cars round where the tires grip", () => {
+  const game = new Game({ lobby: true, pickups: false });
+  const p = game.join()!;
+  game.receive(p, { type: "track", track: "mountain" });
+  game.receive(p, { type: "start" });
+  game.world.locked = 0;
+  const { x, y, z } = placeAt({ progress: 60, aside: 0 });
+  Object.assign(p.car, { x, y, z, heading: headingAt(60) + Math.PI });
+  assertEquals(surfaceAt(x, z)?.material, "asphalt");
+  giveWeapon(p, "quadcopter");
+  for (let i = 0; i < 150; i++) game.tick();
+  const left = astray(p.car);
+  useTrack("wharf");
+  assert(left < 0.4, `${left}`);
+  assert(p.ammo > 0);
+});
+
+Deno.test("a quadcopter leaves cars alone that only slide at an angle", () => {
+  const ahead = headingAt(progressAt(START.x, START.z));
+  const { car, used } = leave({ heading: ahead + 1.2 });
+  assert(astray(car) > 1);
+  assert(used <= idled(4));
+});
+
+Deno.test("firing a quadcopter also lands the car facing down the track", () => {
+  const ahead = headingAt(progressAt(START.x, START.z));
+  for (const size of SIZES) {
+    for (const turned of [0.8, -2, Math.PI]) {
+      const { car } = fire({ size, heading: ahead + turned });
+      assert(astray(car) < 0.4, `${astray(car)}: ${turned} at size ${size}`);
+      assert(uprightness(car) > 0.9, `${turned} at size ${size}`);
+    }
   }
 });
 
