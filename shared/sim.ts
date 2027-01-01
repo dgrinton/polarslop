@@ -115,6 +115,12 @@ const COUNTER_SPEED = 0.5;
 const BRAKE_GRIP = 0.95;
 /** The front wheels turn this far, in radians, but less at speed. */
 const MAX_STEER = 0.55;
+/**
+ * Backwards, faster than this, they turn that far at any speed. With less, the
+ * nose starts to come round, but then the front tyres have nothing left to push
+ * it with. See experiments/j_turns.md.
+ */
+const REVERSE_LOCK_SPEED = 3;
 /** Turning into a slide, they go this far. */
 const MAX_CATCH = 0.9;
 /**
@@ -634,11 +640,14 @@ function drive(
   if (damage > 0) car.wobble += WOBBLE_RATE * time;
   const sway = damage * WOBBLE *
     (Math.cos(car.wobble) + 0.6 * Math.cos(car.wobble * 0.6)) / 2;
+  const lock = forward < -REVERSE_LOCK_SPEED
+    ? MAX_STEER
+    : lockAt(speed, frontOn);
   const angle = Math.max(
     -MAX_CATCH,
     Math.min(
       MAX_CATCH,
-      car.steering * lockAt(speed, frontOn) + caster * help * slide + sway,
+      car.steering * lock + caster * help * slide + sway,
     ),
   );
   const rearGrip = rearOn.grip / 2 * hold * (1 - shift) * rearOn.rearGrip *
