@@ -162,3 +162,50 @@ Deno.test("bots go round the speedway nearly flat out", () => {
     useTrack("wharf");
   }
 });
+
+/** The same luck every time. */
+function dice(seed: number) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+}
+
+Deno.test("bots use the whole width of the speedway, and get restless", () => {
+  let touches = 0, early = 0, spread = 0, count = 0;
+  try {
+    for (const seed of [1, 2, 3]) {
+      const random = dice(seed);
+      const game = new Game({ minPlayers: 1, pickups: false, random });
+      game.world.track = "speedway";
+      const bots = Array.from({ length: 6 }, () => game.addBot()!);
+      for (let i = 0; i < 60 * 60; i++) {
+        game.tick();
+        const places = bots.filter(isAlive).map(({ car }) => ({
+          car,
+          ...besideTrack(car.x, car.z),
+        }));
+        if (i > 60 * 8 && places.length > 1) {
+          const asides = places.map(({ aside }) => aside);
+          spread += Math.max(...asides) - Math.min(...asides);
+          count++;
+        }
+        const close = places.some((a) =>
+          places.some((b) =>
+            a !== b &&
+            Math.hypot(a.car.x - b.car.x, a.car.z - b.car.z) <
+              2.1 * CAR_RADIUS
+          )
+        );
+        if (!close) continue;
+        // Not at the start, which is a squeeze.
+        if (i > 60 * 8 && i < 60 * 20) early++;
+        if (i >= 60 * 30 && i < 60 * 42) touches++;
+      }
+    }
+  } finally {
+    useTrack("wharf");
+  }
+  assert(spread / count > HALF_WIDTH / 2, `${spread / count} m`);
+  assert(touches > early, `${early} early, ${touches} later`);
+});
