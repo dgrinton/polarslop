@@ -30,6 +30,7 @@ import "./ice.ts";
 import { updateSnakes } from "./snake.ts";
 import { updateTeammates } from "./teammates.ts";
 import { updateSnow } from "./snow.ts";
+import { updateCrowd } from "./stadium.ts";
 import { updateSpeedLines } from "./speed_lines.ts";
 import { emitPowder, showBanks } from "./banks.ts";
 import { emitBurning } from "./burning.ts";
@@ -324,6 +325,7 @@ function frame(now: number) {
   }
   updateLights(game, alpha, dt);
   updateSnow(dt);
+  updateCrowd(dt);
   updateSpeedLines(game, dt);
   updateNames(game, alpha, dt);
   updateSound(game, effects, alpha, helicopter, paused);

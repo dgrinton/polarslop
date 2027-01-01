@@ -101,6 +101,18 @@ export function hideInFog(meshes: (THREE.Mesh | THREE.InstancedMesh)[]) {
   }
 }
 
+/** On the speedway it's a clear day. */
+const SKY = new THREE.Color(0x9cc3e2);
+const CLOUDS = new THREE.Color(FOG_COLOR);
+export function showWeather(isClear: boolean) {
+  const color = isClear ? SKY : CLOUDS;
+  const fog = scene.fog as THREE.Fog;
+  if (fog.color.equals(color)) return;
+  fog.color.copy(color);
+  (scene.background as THREE.Color).copy(color);
+  [fog.near, fog.far] = isClear ? [90, 480] : [FOG_NEAR, FOG_FAR];
+}
+
 /** How much the last frame took to draw. */
 export const drawn = () => renderer.info.render;
 
@@ -348,6 +360,7 @@ export const ROAD_COLORS: Record<MaterialName, number> = {
   asphalt: 0x59626b,
   concrete: 0x98a3a9,
   rock: 0x76828d,
+  grass: 0x5f8f45,
 };
 
 function buildTrack() {

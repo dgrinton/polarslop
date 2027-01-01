@@ -105,9 +105,16 @@ function findLine(margin: number): Point[] {
       bend: 2 * turn / (apart(a, here) + apart(here, b)),
     };
   });
-  const limits = shape.map(({ bend }, i) =>
-    Math.sqrt(CORNERING * grips[i] / Math.max(Math.abs(bend), 1e-4))
-  );
+  const limits = shape.map(({ bend, heading }, i) => {
+    // On a bank, its own weight also pulls a car round.
+    const [x, , z] = surfaceAt(line[i].x, line[i].z)?.normal ?? [0, 1, 0];
+    const right = rightOf(heading);
+    const pull = -Math.sign(bend) * (x * right.x + z * right.z) * GRAVITY;
+    return Math.sqrt(
+      Math.max(1, CORNERING * grips[i] + pull) /
+        Math.max(Math.abs(bend), 1e-4),
+    );
+  });
   // Twice round, backwards: slow enough to slow down for what's next.
   for (let i = 2 * count - 1; i >= 0; i--) {
     const [k, next] = [i % count, (i + 1) % count];

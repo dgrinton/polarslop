@@ -76,6 +76,15 @@ export const MATERIALS = {
     weightTransfer: 0.6,
     loose: false,
   },
+  /** It slows nobody down, but there's little to hold on to. */
+  grass: {
+    grip: 17,
+    peakSlip: 0.2,
+    slidingGrip: 0.85,
+    rearGrip: 1,
+    weightTransfer: 0.6,
+    loose: true,
+  },
 } satisfies Record<string, Material>;
 
 export type MaterialName = keyof typeof MATERIALS;

@@ -171,6 +171,7 @@ deathMissilesEl.addEventListener("change", () => {
 const TRACK_LABELS: Record<TrackName, string> = {
   wharf: "Wharf",
   mountain: "Mountain",
+  speedway: "Speedway",
 };
 const trackButtons = TRACK_NAMES.map((track) => {
   const button = document.createElement("button");
