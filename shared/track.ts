@@ -452,6 +452,17 @@ export function nearestOn({ x1, z1, x2, z2 }: Rect, x: number, z: number) {
   };
 }
 
+/** Those that might be crossed on the way: there are hundreds all round it. */
+function rocksNear(x: number, z: number, dx: number, dz: number): Rect[] {
+  const middleX = x + dx / 2, middleZ = z + dz / 2;
+  // A bit extra, as rounding mustn't make a difference.
+  const reachX = Math.abs(dx) / 2 + 0.01, reachZ = Math.abs(dz) / 2 + 0.01;
+  return ROCKS.filter(({ x1, z1, x2, z2 }) =>
+    Math.abs((x1 + x2) / 2 - middleX) <= reachX + Math.abs(x2 - x1) / 2 &&
+    Math.abs((z1 + z2) / 2 - middleZ) <= reachZ + Math.abs(z2 - z1) / 2
+  );
+}
+
 /**
  * How far something gets along a move of (dx, dz) at some height, before
  * crossing a wall or the side of a post, as a fraction of the move. Infinity if
@@ -467,10 +478,7 @@ export function wallAlong(
 ) {
   let nearest = Infinity;
   const standing = isOn("mountain")
-    ? [
-      ...ROCKS,
-      ...LODGE_SIDES.filter(({ top }) => y < top),
-    ]
+    ? rocksNear(x, z, dx, dz).concat(LODGE_SIDES.filter(({ top }) => y < top))
     : [
       ...WALL_SIDES.filter((_, i) =>
         isStanding(walls, i) && y < WALL_THINGS[i].height

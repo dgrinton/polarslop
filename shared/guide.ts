@@ -108,7 +108,11 @@ export function createGuide(corners: readonly Corner[]) {
   });
 
   const onLap = (progress: number) => ((progress % length) + length) % length;
-  const pieceAt = (p: number) => pieces.findLast(({ from }) => p >= from)!;
+  function pieceAt(p: number) {
+    let i = pieces.length - 1;
+    while (i > 0 && p < pieces[i].from) i--;
+    return pieces[i];
+  }
 
   const isFlat = heights.every(({ y }) => y === heights[0].y);
   /** From each bend to the next: how far that is, and how steep. */
@@ -176,6 +180,9 @@ export function createGuide(corners: readonly Corner[]) {
     return found;
   }
 
+  // Several things ask about the same place in a row, so remember the last one.
+  let asked = { x: NaN, z: NaN, beside: { progress: 0, aside: 0 } as Beside };
+
   return {
     /** Of a lap, in metres. */
     length,
@@ -209,7 +216,8 @@ export function createGuide(corners: readonly Corner[]) {
     },
 
     /** Where something is, going by the nearest place on the line. */
-    beside(x: number, z: number): Beside {
+    beside(x: number, z: number): Readonly<Beside> {
+      if (x === asked.x && z === asked.z) return asked.beside;
       let best = { progress: 0, aside: 0 };
       let nearest = Infinity;
       for (const piece of piecesNear(x, z)) {
@@ -218,6 +226,7 @@ export function createGuide(corners: readonly Corner[]) {
         nearest = away;
         best = { progress: onLap(piece.from + on), aside };
       }
+      asked = { x, z, beside: best };
       return best;
     },
 

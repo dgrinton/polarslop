@@ -111,24 +111,47 @@ export function partOf({ at, length, ramp }: Stretch, progress: number) {
 }
 
 /** So that the edges are never quite straight: how far, and how often a lap. */
-const WANDER = [{ far: 0.5, times: 11 }, { far: 0.7, times: 17 }];
+const wander = (far: number, times: number) => ({
+  far,
+  turn: 2 * Math.PI * times / PASS.length,
+});
+const WANDER_LEFT = wander(0.5, 11);
+const WANDER_RIGHT = wander(0.7, 17);
+
+const edgeAt = (
+  to: number,
+  { far, turn }: typeof WANDER_LEFT,
+  progress: number,
+) => ({
+  to: to + far * Math.sin(progress * turn),
+  change: far * turn * Math.cos(progress * turn),
+  /** Snow lies further out than this. */
+  cleared: CLEARED,
+  /** Inside that, it's concrete further out than this. */
+  paved: Infinity,
+});
+type Edge = Readonly<ReturnType<typeof edgeAt>>;
+interface Edges {
+  left: Edge;
+  right: Edge;
+}
 
 /**
  * How far it is from the middle of the road to the rock on the left, and to the
  * drop on the right, and how much that changes per metre.
  */
-export function edgesAt(progress: number) {
-  const [left, right] = WANDER.map(({ far, times }, side) => {
-    const turn = 2 * Math.PI * times / PASS.length;
-    return {
-      to: (side === 0 ? TO_ROCK : TO_DROP) + far * Math.sin(progress * turn),
-      change: far * turn * Math.cos(progress * turn),
-      /** Snow lies further out than this. */
-      cleared: CLEARED,
-      /** Inside that, it's concrete further out than this. */
-      paved: Infinity,
-    };
-  });
+export function edgesAt(progress: number): Edges {
+  // Cars ask for the same place several times in a row.
+  if (progress !== edged.progress) {
+    edged = { progress, edges: findEdges(progress) };
+  }
+  return edged.edges;
+}
+let edged = { progress: 0, edges: findEdges(0) };
+
+function findEdges(progress: number): Edges {
+  const left = edgeAt(TO_ROCK, WANDER_LEFT, progress);
+  const right = edgeAt(TO_DROP, WANDER_RIGHT, progress);
   const metre = Math.floor(
     progress - PASS.length * Math.floor(progress / PASS.length),
   );
@@ -144,12 +167,10 @@ export function edgesAt(progress: number) {
       if (s.isYard && more > 0) edge.paved = TO_DROP - SNOWY_EDGE;
     }
   }
-  for (const edge of [left, right]) {
-    edge.cleared = Math.min(edge.cleared, edge.to - SNOWY_EDGE);
-  }
+  left.cleared = Math.min(left.cleared, left.to - SNOWY_EDGE);
+  right.cleared = Math.min(right.cleared, right.to - SNOWY_EDGE);
   return { left, right };
 }
-type Edges = ReturnType<typeof edgesAt>;
 
 /** A ski lodge stands round the far side of the hairpin, in straight wings. */
 export const LODGE = [3.2, 3.6, 6.4, 3.6, 3.2].map((height, i) => ({

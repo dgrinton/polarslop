@@ -64,7 +64,11 @@ export const camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.5, 600);
 /** For things that the ice doesn't reflect. */
 export const NOT_REFLECTED = 1;
 camera.layers.enable(NOT_REFLECTED);
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  // For laptops that have two graphics chips.
+  powerPreference: "high-performance",
+});
 renderer.shadowMap.enabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 // First, so that everything else is drawn over it, even when it is mirrored.
@@ -84,6 +88,17 @@ renderer.info.autoReset = false;
 export function render() {
   renderer.info.reset();
   renderer.render(scene, camera);
+}
+
+/** Leave out those that are lost in the fog. They have to stay where they are. */
+export function hideInFog(meshes: (THREE.Mesh | THREE.InstancedMesh)[]) {
+  for (const mesh of meshes) {
+    // All of the copies, if there are several.
+    const around = "isInstancedMesh" in mesh ? mesh : mesh.geometry;
+    if (!around.boundingSphere) around.computeBoundingSphere();
+    const { center, radius } = around.boundingSphere!;
+    mesh.visible = center.distanceTo(camera.position) < FOG_FAR + radius;
+  }
 }
 
 /** How much the last frame took to draw. */

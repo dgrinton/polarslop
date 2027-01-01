@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { edgesAt, landHeight, PASS, VALLEY } from "../shared/mountain.ts";
 import { seeThrough } from "./kit.ts";
-import { camera, NOT_REFLECTED, scene } from "./scene.ts";
+import { hideInFog, NOT_REFLECTED } from "./scene.ts";
 
 /**
  * They grow where the nearest road is lower than this. They thin out on the way
@@ -208,20 +208,14 @@ function findSpots() {
 
 let groves: THREE.InstancedMesh[] = [];
 
-/** Leave out those that are lost in the fog. */
-export function updateSnowGums() {
-  const { far } = scene.fog as THREE.Fog;
-  for (const grove of groves) {
-    const { center, radius } = grove.boundingSphere!;
-    grove.visible = center.distanceTo(camera.position) < far + radius;
-  }
-}
+/** For every frame. */
+export const updateSnowGums = () => hideInFog(groves);
 
 export function buildSnowGums() {
   const random = dice(77);
   const kinds = Array.from({ length: KINDS }, () => growTree(random));
   const material = seeThrough(
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+    new THREE.MeshLambertMaterial({ vertexColors: true }),
   );
   const groups = Map.groupBy(
     findSpots(),

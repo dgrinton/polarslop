@@ -18,8 +18,15 @@ import {
 } from "../shared/mountain.ts";
 import type { TrackName } from "../shared/track.ts";
 import { buildLodge } from "./lodge.ts";
-import { NOISE } from "./particles.ts";
-import { NOT_REFLECTED, onWharf, ROAD_COLORS, scene, wharf } from "./scene.ts";
+import { DRAWN_NOISE, noisePicture } from "./noise_picture.ts";
+import {
+  hideInFog,
+  NOT_REFLECTED,
+  onWharf,
+  ROAD_COLORS,
+  scene,
+  wharf,
+} from "./scene.ts";
 import { buildSnowGums, updateSnowGums } from "./snow_gums.ts";
 
 /** From one slice of the road to the next, more or less. */
@@ -58,12 +65,15 @@ function luck(a: number, b: number, c = 0) {
 }
 
 /** Replace parts of the shader of one of three's own materials. */
-function withShader(
-  material: THREE.MeshStandardMaterial,
+function withShader<
+  T extends THREE.MeshStandardMaterial | THREE.MeshLambertMaterial,
+>(
+  material: T,
   vertex: { declare: string; set: string },
-  fragment: { declare: string; color: string; roughness: string },
+  fragment: { declare: string; color: string; roughness?: string },
 ) {
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.noisePicture = { value: noisePicture() };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${vertex.declare}`)
       .replace(
@@ -73,7 +83,7 @@ function withShader(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        `#include <common>\n${NOISE}\n${fragment.declare}`,
+        `#include <common>\n${DRAWN_NOISE}\n${fragment.declare}`,
       )
       .replace("#include <color_fragment>", fragment.color)
       .replace(
@@ -90,9 +100,12 @@ function glsl(color: number) {
   return `vec3(${[r, g, b].map((v) => v.toFixed(4)).join(", ")})`;
 }
 
-/** Snow lies wherever it isn't too steep. The rest is bare rock, in layers. */
+/**
+ * Snow lies wherever it isn't too steep. The rest is bare rock, in layers. None
+ * of it shines, so it can do with simpler lighting.
+ */
 const landMaterial = withShader(
-  new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }),
+  new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }),
   {
     declare: "varying vec3 vPlace;\nvarying float vUp;",
     set: "vPlace = position;\nvUp = normal.y;",
@@ -116,7 +129,6 @@ const landMaterial = withShader(
       // A dusting in the cracks between layers.
       snowy = max(snowy, 0.5 * smoothstep(0.72, 0.9, streak * (0.6 + rough)));
       diffuseColor.rgb = mix(rock, snow, snowy);`,
-    roughness: "0.95",
   },
 );
 
@@ -181,8 +193,27 @@ const roadMaterial = withShader(
 
 type Point = readonly [x: number, y: number, z: number];
 
+/** The land is cut into squares this wide, and only those in sight are drawn. */
+const SQUARE = 60;
+
 /** Triangles that each have a flat colour and face their own way. */
 function facets(points: number[]) {
+  const squares = new Map<string, number[]>();
+  for (let i = 0; i < points.length; i += 9) {
+    const middle = (k: number) =>
+      Math.floor(
+        (points[i + k] + points[i + 3 + k] + points[i + 6 + k]) /
+          3 / SQUARE,
+      );
+    const key = `${middle(0)} ${middle(2)}`;
+    let square = squares.get(key);
+    if (!square) squares.set(key, square = []);
+    for (let k = i; k < i + 9; k++) square.push(points[k]);
+  }
+  return [...squares.values()].map(facetsIn);
+}
+
+function facetsIn(points: number[]) {
   const geometry = new THREE.BufferGeometry().setAttribute(
     "position",
     new THREE.Float32BufferAttribute(points, 3),
@@ -397,8 +428,6 @@ function standing(
   });
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.layers.set(NOT_REFLECTED);
-  // It's all round the mountain, so some of it is always in view.
-  mesh.frustumCulled = false;
   return mesh;
 }
 
@@ -498,15 +527,16 @@ function buildRoadworks() {
 }
 
 let mountain: THREE.Group | null = null;
+let land: THREE.Mesh[] = [];
 
 /** Show one track, and hide the other. For every frame. */
 export function showTrack(track: TrackName) {
   onWharf.value = wharf.visible = track === "wharf";
   if (track === "mountain" && !mountain) {
+    land = [...buildSides(), ...buildLand()];
     mountain = new THREE.Group().add(
       buildRoad(),
-      buildSides(),
-      buildLand(),
+      ...land,
       ...buildPoles(),
       ...buildRoadworks(),
       ...buildLodge(),
@@ -515,5 +545,7 @@ export function showTrack(track: TrackName) {
     scene.add(mountain);
   }
   if (mountain) mountain.visible = track === "mountain";
-  if (track === "mountain") updateSnowGums();
+  if (track !== "mountain") return;
+  hideInFog(land);
+  updateSnowGums();
 }
