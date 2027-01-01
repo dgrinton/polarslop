@@ -23,6 +23,12 @@ interface Piece {
   x: number;
   z: number;
   heading: number;
+  /** Of the heading. Cars ask so often that working them out again is slow. */
+  sin: number;
+  cos: number;
+  /** The same where it ends. */
+  endSin: number;
+  endCos: number;
   /** What it turns round. way is 1 to the left, and -1 to the right. */
   centre: { x: number; z: number; radius: number; way: 1 | -1 } | null;
 }
@@ -37,9 +43,12 @@ export interface Beside {
 
 /** Shorter than this, a straight or a bend isn't worth having. */
 const SHORTEST = 1e-6;
-/** The map is split into squares this wide, and this many either way. */
-const CELL = 8;
-const CELLS = 128;
+/**
+ * The map is split into squares this wide, and this many either way. In small
+ * ones there's less road to choose from, which matters most in a hairpin.
+ */
+const CELL = 2;
+const CELLS = 512;
 
 const wrap = (angle: number) =>
   angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
@@ -81,8 +90,22 @@ export function createGuide(corners: readonly Corner[]) {
   /** How high the line is, in the middle of each bend. */
   const heights: { at: number; y: number }[] = [];
   let length = 0;
-  function add(piece: Omit<Piece, "from">) {
-    if (piece.length > SHORTEST) pieces.push({ ...piece, from: length });
+  function add(
+    piece: Pick<Piece, "x" | "z" | "heading" | "length" | "centre">,
+  ) {
+    const { heading, centre } = piece;
+    const end = heading +
+      (centre ? centre.way * piece.length / centre.radius : 0);
+    if (piece.length > SHORTEST) {
+      pieces.push({
+        ...piece,
+        from: length,
+        sin: Math.sin(heading),
+        cos: Math.cos(heading),
+        endSin: Math.sin(end),
+        endCos: Math.cos(end),
+      });
+    }
     length += Math.max(0, piece.length);
   }
   corners.forEach((corner, i) => {
@@ -107,7 +130,11 @@ export function createGuide(corners: readonly Corner[]) {
     add({ ...start, heading, length: round, centre });
   });
 
-  const onLap = (progress: number) => ((progress % length) + length) % length;
+  /** Most already are, and remainders are slow. */
+  const onLap = (progress: number) =>
+    progress >= 0 && progress < length
+      ? progress
+      : ((progress % length) + length) % length;
   function pieceAt(p: number) {
     let i = pieces.length - 1;
     while (i > 0 && p < pieces[i].from) i--;
@@ -244,8 +271,7 @@ export function createGuide(corners: readonly Corner[]) {
 }
 
 function besideStraight(piece: Piece, x: number, z: number) {
-  const sin = Math.sin(piece.heading);
-  const cos = Math.cos(piece.heading);
+  const { sin, cos } = piece;
   const dx = x - piece.x;
   const dz = z - piece.z;
   return { along: dx * sin + dz * cos, aside: dz * sin - dx * cos };
@@ -259,9 +285,8 @@ function besideEnd(
   x: number,
   z: number,
 ) {
-  const heading = piece.heading + way * on / radius;
-  const sin = Math.sin(heading);
-  const cos = Math.cos(heading);
+  const sin = on === 0 ? piece.sin : piece.endSin;
+  const cos = on === 0 ? piece.cos : piece.endCos;
   const dx = x - cx + cos * radius * way;
   const dz = z - cz - sin * radius * way;
   const aside = dz * sin - dx * cos;
