@@ -53,12 +53,15 @@ import { updateNames } from "./names.ts";
 import { connect } from "./net.ts";
 import { countFrame, countUpdate } from "./performance.ts";
 import { Prediction } from "./prediction.ts";
+import { Sharpness } from "./sharpness.ts";
 import { aimWith, setMouseUser, updateReticles } from "./reticle.ts";
 import {
   type CarView,
   createCarView,
+  fullHeight,
   placeStartLine,
   render,
+  setSharpness,
 } from "./scene.ts";
 import { rememberedSettings, setUp } from "./settings.ts";
 import { leaveDemo, showRoom, start } from "./start.ts";
@@ -77,6 +80,7 @@ let round: Round | null = null;
 let pickups: Snapshot["pickups"] = [];
 let full: "room" | "server" | null = null;
 let room = "";
+let isPrivate = false;
 let host = -1;
 let teams: number[] = [];
 let goal = 0;
@@ -101,7 +105,8 @@ function receive(message: ServerMessage) {
   else if (message.type === "welcome") {
     full = null;
     room = message.room;
-    showRoom(room);
+    isPrivate = message.private;
+    showRoom(room, isPrivate);
     debug = message.debug;
     debugEl.hidden = !debug;
     game = new Prediction(message.id);
@@ -134,7 +139,7 @@ function show(snapshot: Snapshot) {
   shareDevices();
   setMirrored(snapshot.mirror);
   // First, as all the rest depends on it.
-  useTrack(snapshot.world.track);
+  useTrack(snapshot.world.track, snapshot.world.icy);
   showTrack(snapshot.world.track);
   placeStartLine(snapshot.start);
   showWalls(snapshot.world.walls);
@@ -161,9 +166,14 @@ let started = false;
 let demo: Demo | null = null;
 start((choices) => {
   started = true;
-  room = choices.room;
+  ({ room, isPrivate } = choices);
   // If the connection drops, go back to the same room.
-  const hello = () => ({ type: "join" as const, name: choices.name, room });
+  const hello = () => ({
+    type: "join" as const,
+    name: choices.name,
+    room,
+    private: isPrivate,
+  });
   send = connect(hello, receive, disconnected);
   enableLobby(send);
 }, (isSolo) => {
@@ -258,6 +268,10 @@ showStatus();
 
 warmUp(render);
 
+const sharpness = new Sharpness();
+/** How long our code took for the last frame, in milliseconds. */
+let lastCode = 0;
+
 let last = performance.now();
 function frame(now: number) {
   const began = performance.now();
@@ -345,8 +359,10 @@ function frame(now: number) {
     ours: game?.locals ?? [],
   });
   updateHud(game, round, alpha, teams, goal, rounds, paused);
+  setSharpness(sharpness.next(now, lastCode, fullHeight()));
   render();
   countFrame(now, began, game);
+  lastCode = performance.now() - began;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

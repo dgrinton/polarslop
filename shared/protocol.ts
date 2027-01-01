@@ -22,8 +22,11 @@ export interface GuestInput {
 }
 
 export type ClientMessage =
-  /** Always first. The server makes up a name or a room if they're empty. */
-  | { type: "join"; name: string; room: string }
+  /**
+   * Always first. The server makes up a name or a room if they're empty. If it
+   * opens the room, private keeps it off the list of rooms.
+   */
+  | { type: "join"; name: string; room: string; private: boolean }
   /** One per client tick. seq goes up by one each time. */
   | { type: "input"; seq: number; input: Input; guests?: GuestInput[] }
   /** Someone else plays along on the sender's computer, or stops doing so. */
@@ -45,6 +48,8 @@ export type ClientMessage =
   | { type: "rule"; rule: keyof Rules; percent: number }
   /** From the host, in the lobby: where to play. */
   | { type: "track"; track: TrackName }
+  /** From the host, in the lobby: whether the speedway is frozen over. */
+  | { type: "icy"; on: boolean }
   /** From the host, in the lobby: swap left and right on the track, or not. */
   | { type: "mirror"; on: boolean }
   /** From the host, in the lobby: always wall in the ends, or leave it to chance. */
@@ -116,7 +121,13 @@ export interface Snapshot {
 
 export type ServerMessage =
   /** debug: whether the messages that are for testing will work. */
-  | { type: "welcome"; id: number; room: string; debug: boolean }
+  | {
+    type: "welcome";
+    id: number;
+    room: string;
+    private: boolean;
+    debug: boolean;
+  }
   | { type: "full"; what: "room" | "server" }
   | Snapshot;
 
@@ -173,6 +184,12 @@ export function cleanRoom(room: string) {
   return [...plain].slice(0, MAX_ROOM_LENGTH).join("");
 }
 
+/** The room that's someone's own: "dans-room" for Dan. Empty without a name. */
+export function ownRoom(name: string) {
+  const plain = cleanRoom(name);
+  return plain && cleanRoom(`${plain}${plain.endsWith("s") ? "" : "s"}-room`);
+}
+
 /** Messages with nothing else in them. */
 const SIMPLE_TYPES = [
   "start",
@@ -219,6 +236,9 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   if (m?.type === "mirror") {
     return typeof m.on === "boolean" ? { type: "mirror", on: m.on } : null;
   }
+  if (m?.type === "icy") {
+    return typeof m.on === "boolean" ? { type: "icy", on: m.on } : null;
+  }
   if (m?.type === "pause") {
     return typeof m.on === "boolean" ? { type: "pause", on: m.on } : null;
   }
@@ -263,7 +283,12 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   }
   if (m?.type === "join") {
     return typeof m.name === "string" && typeof m.room === "string"
-      ? { type: "join", name: cleanName(m.name), room: cleanRoom(m.room) }
+      ? {
+        type: "join",
+        name: cleanName(m.name),
+        room: cleanRoom(m.room),
+        private: m.private === true,
+      }
       : null;
   }
   if (m?.type !== "input" || !Number.isSafeInteger(m.seq)) return null;

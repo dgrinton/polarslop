@@ -31,6 +31,8 @@ import {
 import {
   FENCES,
   HALF_WIDTH,
+  ICY_PICKUPS,
+  isOnOval,
   isOutwards,
   nearestFence,
   nearestOnOval,
@@ -48,6 +50,11 @@ let inUse: TrackName = "wharf";
 /** Whether that's the track in use. */
 export const isOn = (track: TrackName) => inUse === track;
 export const trackInUse = () => inUse;
+let icy = false;
+/** Whether it's the speedway, frozen over. */
+export const isIcy = () => icy;
+/** Whether there's sea beside the road, for things to fall into. */
+export const hasSea = () => inUse === "wharf" || icy;
 
 /** Half the width of the straights, and of the mountain road, more or less. */
 export const TRACK_HALF_WIDTH = 7;
@@ -326,7 +333,7 @@ export function nearestRoad(x: number, z: number): {
   material: MaterialName;
 } {
   if (isOn("mountain")) return nearestOnPass(x, z);
-  if (isOn("speedway")) return nearestOnOval(x, z);
+  if (isOn("speedway")) return nearestOnOval(x, z, icy);
   let best = { x, z, distance: Infinity, material: ROAD[0].material };
   for (const { x1, z1, x2, z2, material } of ROAD) {
     const nx = Math.max(Math.min(x1, x2), Math.min(Math.max(x1, x2), x));
@@ -350,7 +357,7 @@ export function isOverRoad(x: number, z: number) {
  */
 export function isDrivable(x: number, z: number) {
   if (isOn("mountain")) return isOnPass(x, z);
-  if (isOn("speedway")) return true;
+  if (isOn("speedway")) return !icy || isOnOval(x, z);
   // Usually it's well inside, which is much quicker to check.
   return ROAD.some((r) =>
     (x - r.x1) * (x - r.x2) <= 0 && (z - r.z1) * (z - r.z2) <= 0
@@ -391,7 +398,7 @@ export const isNearRockFace = (x: number, z: number, margin: number) =>
 export const rockNear = (x: number, y: number, z: number, reach: number) =>
   isOn("mountain")
     ? nearestRock(x, y, z, reach)
-    : isOn("speedway")
+    : isOn("speedway") && !icy
     ? nearestFence(x, z, reach)
     : null;
 
@@ -421,7 +428,7 @@ function rampHeight(x: number, z: number) {
  */
 export function surfaceAt(x: number, z: number): Surface | null {
   if (isOn("mountain")) return passSurface(x, z);
-  if (isOn("speedway")) return ovalSurface(x, z);
+  if (isOn("speedway")) return ovalSurface(x, z, icy);
   if (!isDrivable(x, z)) return null;
   const y = rampHeight(x, z);
   const { material } = nearestRoad(x, z);
@@ -511,7 +518,7 @@ export function wallAlong(
     ]
     : isOn("speedway")
     // Missiles come in from outside of it.
-    ? onTheWay(FENCES, x, z, dx, dz).filter((f) =>
+    ? onTheWay(icy ? [] : FENCES, x, z, dx, dz).filter((f) =>
       y < f.top && isOutwards(f, dx, dz)
     )
     : [
@@ -724,13 +731,16 @@ export let MAX_BEHIND = LIMITS[inUse].behind;
  * Switch to another track. Rooms can be on different ones, and share all this,
  * so call it before doing anything with a world: stepWorld does it too.
  */
-export function useTrack(track: TrackName) {
-  if (track === inUse) return;
+export function useTrack(track: TrackName, withIce = false) {
+  const isFrozen = withIce && track === "speedway";
+  if (track === inUse && isFrozen === icy) return;
   inUse = track;
+  icy = isFrozen;
   const next = COURSES[track];
   guide = next.guide;
   LAP_LENGTH = guide.length;
   ({ inView: MAX_IN_VIEW, behind: MAX_BEHIND } = LIMITS[track]);
   STARTS = next.starts;
-  PICKUP_SPOTS = next.pickups;
+  // Out on the grass, they would be in the sea.
+  PICKUP_SPOTS = icy ? ICY_PICKUPS : next.pickups;
 }

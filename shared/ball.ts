@@ -18,9 +18,9 @@ import {
   type Mover,
 } from "./sim.ts";
 import {
+  hasSea,
   heightAbove,
   heightNear,
-  isOn,
   nearestRoad,
   SEA_LEVEL,
   surfaceAt,
@@ -111,7 +111,7 @@ function roll(ball: Ball, { walls }: World) {
   ball.y += ball.vy * DT;
   ball.z += ball.vz * DT;
   const isGone = hasFallen(ball);
-  if (isGone && isOn("wharf")) return tipOver(ball);
+  if (isGone && hasSea()) return tipOver(ball);
   const at: Vec = [ball.x, ball.y, ball.z];
   const ground = (x: number, z: number) =>
     isGone ? groundBelow(x, z) : groundAt(x, z, walls);
@@ -191,6 +191,6 @@ export function stepBalls(world: World) {
     // Those who have just blinked go through it, as they do through cars.
     for (const r of racers) if (r.blinking === 0) hitCar(ball, r.car);
   });
-  const gone = isOn("wharf") ? GONE_Y : GONE_DOWN;
+  const gone = hasSea() ? GONE_Y : GONE_DOWN;
   world.balls = balls.filter((b) => heightAbove(b) > gone);
 }

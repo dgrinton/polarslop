@@ -1,4 +1,5 @@
 /** Separate games on one server. Each lasts for as long as someone's in it. */
+import { MAX_PLAYERS } from "../shared/track.ts";
 import { Game, type Player } from "./game.ts";
 
 /** Every room takes some work each tick, played in or not. */
@@ -32,6 +33,8 @@ export interface Room {
   game: Game;
   /** The address of whoever opened it. */
   openedFrom: string;
+  /** Not on the list. Anyone who knows its name can still join. */
+  isPrivate: boolean;
 }
 
 export class Rooms {
@@ -46,6 +49,15 @@ export class Rooms {
     return [...this.#rooms.values()];
   }
 
+  /** The rooms to show everyone, and how many people are in them. */
+  get listed() {
+    return this.all.filter((r) => !r.isPrivate).map(({ name, game }) => ({
+      room: name,
+      players: game.players.filter((p) => !p.isBot).length,
+      max: MAX_PLAYERS,
+    }));
+  }
+
   /**
    * Join a room, or open it if there isn't one by that name. Without a name,
    * it's a new room. If there's no space, says what is full.
@@ -54,6 +66,7 @@ export class Rooms {
     name: string,
     playerName: string,
     from = "",
+    isPrivate = false,
   ): { room: Room; player: Player } | "room" | "server" {
     let room = this.#rooms.get(name);
     if (!room) {
@@ -65,6 +78,7 @@ export class Rooms {
         name: name || this.#unusedName(),
         game: this.createGame(),
         openedFrom: from,
+        isPrivate,
       };
     }
     const player = room.game.join(playerName);

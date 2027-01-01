@@ -18,7 +18,8 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
         goal: 5,
         suddenDeath: 4,
         mirror: true,
-        track: "mountain",
+        track: "speedway",
+        icy: true,
         endWalls: true,
         deathMissiles: false,
         banned: ["mortar", "mine"],
@@ -32,6 +33,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
       assertEquals([game.teams.length, game.goal, game.mirror], [2, 5, true]);
       assertEquals(game.rounds.suddenDeath, 4);
       assertEquals(game.world.rules, settings.rules);
+      assertEquals([game.world.track, game.world.icy], ["speedway", true]);
       assertEquals([game.endWalls, game.banned], [true, settings.banned]);
       assertEquals(game.world.deathMissiles, false);
       const blue = game.players.filter((p) => p.team === 0).length;
@@ -48,6 +50,7 @@ Deno.test("only sensible settings are remembered", () => {
     suddenDeath: 5,
     mirror: false,
     track: "wharf",
+    icy: true,
     endWalls: true,
     deathMissiles: false,
     banned: ["laser"],
@@ -61,6 +64,7 @@ Deno.test("only sensible settings are remembered", () => {
     { ...good, goal: -1 },
     { ...good, suddenDeath: 1.5 },
     { ...good, mirror: undefined },
+    { ...good, icy: 1 },
     { ...good, endWalls: 1 },
     { ...good, deathMissiles: 1 },
     { ...good, banned: ["trebuchet"] },
@@ -79,6 +83,7 @@ Deno.test("only sensible settings are remembered", () => {
   const {
     suddenDeath: _,
     rules: __,
+    icy: _i,
     endWalls: _e,
     deathMissiles: _d,
     banned: _b,
@@ -87,6 +92,7 @@ Deno.test("only sensible settings are remembered", () => {
   assertEquals(parseSettings(JSON.stringify(old)), {
     ...old,
     track: "wharf",
+    icy: false,
     suddenDeath: DEFAULT_SUDDEN_DEATH,
     rules: USUAL_RULES,
     endWalls: false,

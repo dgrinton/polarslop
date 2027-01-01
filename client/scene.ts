@@ -70,7 +70,8 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: "high-performance",
 });
 renderer.shadowMap.enabled = true;
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const fullRatio = () => Math.min(devicePixelRatio, 2);
+renderer.setPixelRatio(fullRatio());
 // First, so that everything else is drawn over it, even when it is mirrored.
 document.body.prepend(renderer.domElement);
 
@@ -81,6 +82,15 @@ function resize() {
 }
 addEventListener("resize", resize);
 resize();
+
+/** How many pixels there are from top to bottom, when it's at its sharpest. */
+export const fullHeight = () => innerHeight * fullRatio();
+
+/** Draw this part of the pixels that the screen has, each way. */
+export function setSharpness(part: number) {
+  const ratio = part * fullRatio();
+  if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+}
 
 // Add up everything in a frame, including what the ice reflects.
 renderer.info.autoReset = false;
@@ -101,20 +111,39 @@ export function hideInFog(meshes: (THREE.Mesh | THREE.InstancedMesh)[]) {
   }
 }
 
-/** On the speedway it's a clear day. */
-const SKY = new THREE.Color(0x9cc3e2);
-const CLOUDS = new THREE.Color(FOG_COLOR);
-export function showWeather(isClear: boolean) {
-  const color = isClear ? SKY : CLOUDS;
+/** The colour of the sky, and how far off the fog starts and ends. */
+const WEATHER = {
+  snowy: { sky: new THREE.Color(FOG_COLOR), near: FOG_NEAR, far: FOG_FAR },
+  clear: { sky: new THREE.Color(0x9cc3e2), near: 90, far: 480 },
+  /** It snows, but the other side of the speedway can still be seen. */
+  overcast: { sky: new THREE.Color(0xa9bdca), near: 50, far: 360 },
+};
+export function showWeather(kind: keyof typeof WEATHER) {
+  const { sky, near, far } = WEATHER[kind];
   const fog = scene.fog as THREE.Fog;
-  if (fog.color.equals(color)) return;
-  fog.color.copy(color);
-  (scene.background as THREE.Color).copy(color);
-  [fog.near, fog.far] = isClear ? [90, 480] : [FOG_NEAR, FOG_FAR];
+  fog.color.copy(sky);
+  (scene.background as THREE.Color).copy(sky);
+  [fog.near, fog.far] = [near, far];
 }
 
 /** How much the last frame took to draw. */
 export const drawn = () => renderer.info.render;
+
+/** The graphics chip's name, without all that browsers put around it. */
+export const graphicsChip = (() => {
+  const gl = renderer.getContext();
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(
+    gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+  );
+  // Such as "ANGLE (Intel, Mesa Intel(R) Graphics (RPL-S), OpenGL ES 3.2)".
+  const inside = name.match(/^ANGLE \([^,]*, (.*), [^,]*\)$/)?.[1] ?? name;
+  return inside.replace(/\((R|TM)\)/gi, "").replace(/ Direct3D.*| \(0x.*/, "");
+})();
+
+/** How many pixels are drawn: more than the page has, on sharp screens. */
+export const resolution = () =>
+  `${renderer.domElement.width} × ${renderer.domElement.height}`;
 
 // It's snowing, so most of the light comes from the clouds. For darker shadows,
 // move some of it to the sun.

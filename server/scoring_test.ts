@@ -1,3 +1,4 @@
+import { useTrack } from "../shared/track.ts";
 import { assert, assertEquals } from "@std/assert";
 import { parseClientMessage } from "../shared/protocol.ts";
 import {
@@ -232,6 +233,24 @@ Deno.test("only the host turns on mirror mode, in the lobby", () => {
     const message = JSON.stringify({ type: "mirror", on });
     assertEquals(parseClientMessage(message), null);
   }
+});
+
+Deno.test("only the host freezes the speedway, in the lobby", () => {
+  const game = new Game({ lobby: true, pickups: false });
+  const [host, other] = [game.join()!, game.join()!];
+  const shown = () => game.snapshots()[0][1].world.icy;
+  game.receive(host, { type: "track", track: "speedway" });
+  game.receive(other, { type: "icy", on: true });
+  assertEquals(shown(), false);
+  game.receive(host, { type: "icy", on: true });
+  assertEquals(shown(), true);
+  game.receive(host, { type: "start" });
+  game.receive(host, { type: "icy", on: false });
+  assertEquals(shown(), true);
+  const message = JSON.stringify({ type: "icy", on: 1 });
+  assertEquals(parseClientMessage(message), null);
+  // The next room's speedway isn't.
+  useTrack("wharf");
 });
 
 Deno.test("only the host walls in the ends and bans weapons, in the lobby", () => {

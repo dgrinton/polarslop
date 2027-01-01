@@ -31,6 +31,7 @@ import {
   ALL_WALLS,
   ARCH_HEIGHT,
   gridSlot,
+  hasSea,
   heightAbove,
   heightNear,
   isNearRockFace,
@@ -471,7 +472,7 @@ export function stepCar(
     stepBody(car, DT, ground);
     steady(car);
   }
-  const lowest = isOn("wharf") ? SUNK_Y : BURIED_Y;
+  const lowest = hasSea() ? SUNK_Y : BURIED_Y;
   if (car.y < lowest) {
     car.y = lowest;
     car.vx = car.vy = car.vz = 0;

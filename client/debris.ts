@@ -5,8 +5,8 @@ import { GRAVITY } from "../shared/body.ts";
 import type { Car } from "../shared/sim.ts";
 import {
   ALL_WALLS,
+  hasSea,
   isDrivable,
-  isOn,
   SEA_LEVEL,
   type Standing,
   wallAlong,
@@ -251,7 +251,7 @@ function move(p: Piece, walls: Standing | undefined, dt: number) {
 }
 
 const isOver = ({ age, position }: Piece, seconds: number) =>
-  age >= seconds || isOn("wharf") && position.y < SEA_LEVEL - 1;
+  age >= seconds || hasSea() && position.y < SEA_LEVEL - 1;
 const sizeOf = ({ age }: Piece, seconds: number) =>
   Math.max(0.001, Math.min(1, (seconds - age) / SHRINK_SECONDS));
 
