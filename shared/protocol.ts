@@ -22,8 +22,11 @@ export interface GuestInput {
 }
 
 export type ClientMessage =
-  /** Always first. The server makes up a name or a room if they're empty. */
-  | { type: "join"; name: string; room: string }
+  /**
+   * Always first. The server makes up a name or a room if they're empty. If it
+   * opens the room, private keeps it off the list of rooms.
+   */
+  | { type: "join"; name: string; room: string; private: boolean }
   /** One per client tick. seq goes up by one each time. */
   | { type: "input"; seq: number; input: Input; guests?: GuestInput[] }
   /** Someone else plays along on the sender's computer, or stops doing so. */
@@ -118,7 +121,13 @@ export interface Snapshot {
 
 export type ServerMessage =
   /** debug: whether the messages that are for testing will work. */
-  | { type: "welcome"; id: number; room: string; debug: boolean }
+  | {
+    type: "welcome";
+    id: number;
+    room: string;
+    private: boolean;
+    debug: boolean;
+  }
   | { type: "full"; what: "room" | "server" }
   | Snapshot;
 
@@ -173,6 +182,12 @@ export function cleanRoom(room: string) {
   const plain = room.normalize("NFC").toLowerCase().trim()
     .replace(/\s+/g, "-").replace(/[^\p{L}\p{N}-]/gu, "");
   return [...plain].slice(0, MAX_ROOM_LENGTH).join("");
+}
+
+/** The room that's someone's own: "dans-room" for Dan. Empty without a name. */
+export function ownRoom(name: string) {
+  const plain = cleanRoom(name);
+  return plain && cleanRoom(`${plain}${plain.endsWith("s") ? "" : "s"}-room`);
 }
 
 /** Messages with nothing else in them. */
@@ -268,7 +283,12 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   }
   if (m?.type === "join") {
     return typeof m.name === "string" && typeof m.room === "string"
-      ? { type: "join", name: cleanName(m.name), room: cleanRoom(m.room) }
+      ? {
+        type: "join",
+        name: cleanName(m.name),
+        room: cleanRoom(m.room),
+        private: m.private === true,
+      }
       : null;
   }
   if (m?.type !== "input" || !Number.isSafeInteger(m.seq)) return null;

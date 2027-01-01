@@ -607,6 +607,17 @@
       border-radius: 6px;
       font: inherit;
     }
+    #start .check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #start .check input {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      padding: 0;
+    }
     #start button {
       background: #e23b3b;
       color: #fff;
@@ -774,7 +785,7 @@
         width: min(584px, 100% - 40px);
       }
       #start h1 {
-        grid-row: 1 / span 6;
+        grid-row: 1 / span 7;
         align-self: center;
         margin: 0;
       }
@@ -999,6 +1010,8 @@
       </h1>
       <label>Your name <input id="name" autofocus spellcheck="false"></label>
       <label>Room <input id="room" spellcheck="false" placeholder="Leave empty for a new one"></label>
+      <label class="check"
+        title="Not listed on the bucket's page"><input id="private" type="checkbox"> Private room</label>
       <button>Join</button>
       <button id="watch" type="button">Watch the bots</button>
       <button id="watch-solo" type="button">Watch one bot drive alone</button>

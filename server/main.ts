@@ -62,8 +62,8 @@ function connect(socket: WebSocket, from: string) {
       `${room.name}: ${player.name} ${what} (${sockets.size} online)`,
     );
 
-  function join(roomName: string, playerName: string) {
-    const result = rooms.join(roomName, playerName, from);
+  function join(roomName: string, playerName: string, isPrivate: boolean) {
+    const result = rooms.join(roomName, playerName, from, isPrivate);
     if (typeof result === "string") {
       send({ type: "full", what: result });
       socket.close();
@@ -73,14 +73,22 @@ function connect(socket: WebSocket, from: string) {
     const { room, player } = joined;
     sockets.set(player, socket);
     const { debug } = room.game;
-    send({ type: "welcome", id: player.id, room: room.name, debug });
+    send({
+      type: "welcome",
+      id: player.id,
+      room: room.name,
+      private: room.isPrivate,
+      debug,
+    });
     report("joined", joined);
   }
   socket.onmessage = (e) => {
     const message = parseClientMessage(e.data);
     if (!message) return;
     if (joined) joined.room.game.receive(joined.player, message);
-    else if (message.type === "join") join(message.room, message.name);
+    else if (message.type === "join") {
+      join(message.room, message.name, message.private);
+    }
   };
   socket.onclose = () => {
     connections.splice(connections.indexOf(from), 1);
@@ -145,6 +153,13 @@ Deno.serve({
     });
     connect(socket, from);
     return response;
+  }
+
+  // For the slop bucket's page, which shows which rooms there are to join.
+  if (pathname === "/rooms") {
+    return Response.json(rooms.listed, {
+      headers: { "cache-control": "no-store" },
+    });
   }
 
   const file = FILES[pathname];

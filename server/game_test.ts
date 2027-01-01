@@ -458,7 +458,12 @@ Deno.test("everyone has a name that others can see", () => {
   ]);
   assert(unnamed.name && bot.name && unnamed.name !== bot.name);
   // It can't be changed by joining again.
-  game.receive(named, { type: "join", name: "Someone else", room: "" });
+  game.receive(named, {
+    type: "join",
+    name: "Someone else",
+    room: "",
+    private: false,
+  });
   assertEquals(named.name, "Dan");
 });
 

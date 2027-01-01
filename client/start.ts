@@ -4,11 +4,13 @@ import {
   cleanRoom,
   MAX_NAME_LENGTH,
   MAX_ROOM_LENGTH,
+  ownRoom,
 } from "../shared/protocol.ts";
 
 const screenEl = document.getElementById("start") as HTMLFormElement;
 const nameEl = document.getElementById("name") as HTMLInputElement;
 const roomEl = document.getElementById("room") as HTMLInputElement;
+const privateEl = document.getElementById("private") as HTMLInputElement;
 const backEl = document.getElementById("back") as HTMLAnchorElement;
 /** Shared with the other games in the slop bucket, which are on the same site. */
 const NAME_KEY = "bucket.name";
@@ -36,17 +38,34 @@ export interface Choices {
   name: string;
   /** Empty for a new one. */
   room: string;
+  /** Keep it off the list, if we open it. */
+  isPrivate: boolean;
 }
 
 /** Put the room in the address, for sharing it and for reloading the page. */
-export function showRoom(room: string) {
+export function showRoom(room: string, isPrivate: boolean) {
   const url = new URL(location.href);
   if (room) url.searchParams.set("room", room);
   else url.searchParams.delete("room");
+  if (isPrivate) url.searchParams.set("private", "1");
+  else url.searchParams.delete("private");
   history.replaceState(null, "", url);
-  backEl.search = url.searchParams.has("room")
-    ? `?room=${encodeURIComponent(room)}`
-    : "";
+  const back = new URLSearchParams();
+  if (room) back.set("room", room);
+  if (isPrivate) back.set("private", "1");
+  backEl.search = back.toString();
+}
+
+/**
+ * Whether they chose their name and room on the slop bucket's page (?play=1),
+ * to go straight in. Only once: reloading shows the start screen.
+ */
+function takePlay() {
+  const url = new URL(location.href);
+  const isChosen = url.searchParams.get("play") === "1";
+  url.searchParams.delete("play");
+  history.replaceState(null, "", url);
+  return isChosen;
 }
 
 function hide() {
@@ -93,25 +112,39 @@ export function start(
   nameEl.value = remembered();
   nameEl.select();
   roomEl.maxLength = MAX_ROOM_LENGTH;
-  roomEl.value = cleanRoom(
-    new URLSearchParams(location.search).get("room") ?? "",
-  );
-  showRoom(roomEl.value);
+  const query = new URLSearchParams(location.search);
+  roomEl.value = cleanRoom(query.get("room") ?? "");
+  privateEl.checked = query.get("private") === "1";
+  // Until they name a room themselves, it follows their name. But a private one
+  // is left for the server to make up, so that nobody can guess it.
+  let isUsual = !roomEl.value ||
+    (!privateEl.checked && roomEl.value === ownRoom(nameEl.value));
+  const update = () => {
+    if (isUsual) roomEl.value = privateEl.checked ? "" : ownRoom(nameEl.value);
+    showRoom(roomEl.value, privateEl.checked);
+  };
+  update();
+  nameEl.addEventListener("input", update);
+  privateEl.addEventListener("change", update);
   roomEl.addEventListener("change", () => {
     roomEl.value = cleanRoom(roomEl.value);
-    showRoom(roomEl.value);
+    isUsual = !roomEl.value;
+    update();
   });
   // On its own, it's not in the bucket.
   backEl.hidden = location.pathname === "/";
-  screenEl.addEventListener("submit", (e) => {
-    e.preventDefault();
-    if (screenEl.hidden) return;
+  const play = () => {
     const name = nameEl.value.trim();
     remember(name);
     hide();
     fillScreen();
-    onPlay({ name, room: roomEl.value });
+    onPlay({ name, room: roomEl.value, isPrivate: privateEl.checked });
+  };
+  screenEl.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!screenEl.hidden) play();
   });
   const demo = new URLSearchParams(location.search).get("demo");
   if (demo !== null) watch(demo);
+  else if (takePlay()) play();
 }

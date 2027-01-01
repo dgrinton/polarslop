@@ -80,6 +80,7 @@ let round: Round | null = null;
 let pickups: Snapshot["pickups"] = [];
 let full: "room" | "server" | null = null;
 let room = "";
+let isPrivate = false;
 let host = -1;
 let teams: number[] = [];
 let goal = 0;
@@ -104,7 +105,8 @@ function receive(message: ServerMessage) {
   else if (message.type === "welcome") {
     full = null;
     room = message.room;
-    showRoom(room);
+    isPrivate = message.private;
+    showRoom(room, isPrivate);
     debug = message.debug;
     debugEl.hidden = !debug;
     game = new Prediction(message.id);
@@ -164,9 +166,14 @@ let started = false;
 let demo: Demo | null = null;
 start((choices) => {
   started = true;
-  room = choices.room;
+  ({ room, isPrivate } = choices);
   // If the connection drops, go back to the same room.
-  const hello = () => ({ type: "join" as const, name: choices.name, room });
+  const hello = () => ({
+    type: "join" as const,
+    name: choices.name,
+    room,
+    private: isPrivate,
+  });
   send = connect(hello, receive, disconnected);
   enableLobby(send);
 }, (isSolo) => {
