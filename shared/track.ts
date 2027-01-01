@@ -1,15 +1,38 @@
 /**
- * The circuit: two long straights along z, open to the sea on both sides,
+ * The tracks. Everything asks here where the road is, and gets answers about the
+ * one in use: see useTrack. The mountain is in mountain.ts. This is the wharf:
+ * two long straights along z, open to the sea on both sides,
  * joined at each end by a walled yard with stepped corners. Halfway along each
  * straight, a side lane on the outside holds extra pickups. It ends in a jump
  * over a gap, onto a landing strip.
  * Traffic runs up the x < 0 straight, turns left, and comes back down x > 0.
  */
 
+import type { Surface } from "./body.ts";
 import { type Beside, createGuide, rightOf } from "./guide.ts";
 import type { MaterialName } from "./materials.ts";
+import {
+  belowPass,
+  edgesAt,
+  isOnPass,
+  LODGE_SIDES,
+  nearestOnPass,
+  nearestRock,
+  PASS,
+  PASS_PICKUPS,
+  PASS_STARTS,
+  passHeight,
+  passSurface,
+  ROCKS,
+} from "./mountain.ts";
 
-/** Half the width of the straights. */
+export const TRACK_NAMES = ["wharf", "mountain"] as const;
+export type TrackName = typeof TRACK_NAMES[number];
+let inUse: TrackName = "wharf";
+/** Whether that's the track in use. */
+export const isOn = (track: TrackName) => inUse === track;
+
+/** Half the width of the straights, and of the mountain road, more or less. */
 export const TRACK_HALF_WIDTH = 7;
 /** Distance from the middle to each straight; also the ideal line's radius. */
 export const TURN_RADIUS = 12.5;
@@ -262,7 +285,7 @@ export type Standing = number;
 export const ALL_WALLS: Standing = 2 ** WALLS.length - 1;
 
 export const isStanding = (walls: Standing, index: number) =>
-  (walls >> index & 1) === 1;
+  (walls >> index & 1) === 1 && isOn("wharf");
 
 /** The walls round the far side of the yards: all that don't join a straight. */
 export const END_WALLS: Standing = WALLS.reduce(
@@ -279,7 +302,13 @@ export const randomWalls = (random: () => number, always: Standing = 0) =>
   );
 
 /** The nearest point of the road surface, and what it's made of. */
-export function nearestRoad(x: number, z: number) {
+export function nearestRoad(x: number, z: number): {
+  x: number;
+  z: number;
+  distance: number;
+  material: MaterialName;
+} {
+  if (isOn("mountain")) return nearestOnPass(x, z);
   let best = { x, z, distance: Infinity, material: ROAD[0].material };
   for (const { x1, z1, x2, z2, material } of ROAD) {
     const nx = Math.max(Math.min(x1, x2), Math.min(Math.max(x1, x2), x));
@@ -302,11 +331,38 @@ export function isOverRoad(x: number, z: number) {
  * past the visible road by as much as the walls do.
  */
 export function isDrivable(x: number, z: number) {
+  if (isOn("mountain")) return isOnPass(x, z);
   // Usually it's well inside, which is much quicker to check.
   return ROAD.some((r) =>
     (x - r.x1) * (x - r.x2) <= 0 && (z - r.z1) * (z - r.z2) <= 0
   ) || nearestRoad(x, z).distance <= WALL_THICKNESS;
 }
+
+/**
+ * How high the road is, or the nearest bit of it. Ramps don't count, so on the
+ * wharf that's always 0.
+ */
+export const heightNear = (x: number, z: number) =>
+  isOn("mountain") ? passHeight(x, z) : 0;
+
+/** How high something is above that. */
+export const heightAbove = (
+  { x, y, z }: { x: number; y: number; z: number },
+) => y - heightNear(x, z);
+
+/** A place on the road there. */
+export const onRoad = <T extends { x: number; z: number }>(place: T) => ({
+  ...place,
+  y: heightNear(place.x, place.z),
+});
+
+/** What's under the edge of the mountain road, for cars that went over it. */
+export const mountainside = (x: number, z: number) =>
+  isOn("mountain") ? belowPass(x, z) : null;
+
+/** What cars can't get past on the mountain, if that's within reach. */
+export const rockNear = (x: number, y: number, z: number, reach: number) =>
+  isOn("mountain") ? nearestRock(x, y, z, reach) : null;
 
 type Direction = [x: number, y: number, z: number];
 const UP: Direction = [0, 1, 0];
@@ -332,7 +388,8 @@ function rampHeight(x: number, z: number) {
  * direction pointing straight out of it. On a ramp, also how far in it is from
  * the side that faces the road, and the way out of there.
  */
-export function surfaceAt(x: number, z: number) {
+export function surfaceAt(x: number, z: number): Surface | null {
+  if (isOn("mountain")) return passSurface(x, z);
   if (!isDrivable(x, z)) return null;
   const y = rampHeight(x, z);
   const { material } = nearestRoad(x, z);
@@ -398,10 +455,18 @@ export function wallAlong(
   y = 0,
 ) {
   let nearest = Infinity;
-  const standing = WALL_SIDES.filter((_, i) =>
-    isStanding(walls, i) && y < WALL_THINGS[i].height
-  ).flat();
-  for (const w of [...standing, ...y < ARCH_HEIGHT ? POST_SIDES : []]) {
+  const standing = isOn("mountain")
+    ? [
+      ...ROCKS,
+      ...LODGE_SIDES.filter(({ top }) => y < top),
+    ]
+    : [
+      ...WALL_SIDES.filter((_, i) =>
+        isStanding(walls, i) && y < WALL_THINGS[i].height
+      ).flat(),
+      ...y < ARCH_HEIGHT ? POST_SIDES : [],
+    ];
+  for (const w of standing) {
     const ex = w.x2 - w.x1;
     const ez = w.z2 - w.z1;
     const ax = w.x1 - x;
@@ -417,47 +482,62 @@ export function wallAlong(
 
 export const MAX_PLAYERS = 8;
 /** The way round: up one straight, left at the end, and back down the other. */
-const GUIDE = createGuide([
+const WHARF = createGuide([
   { x: -TURN_RADIUS, z: STRAIGHT_HALF + TURN_RADIUS, radius: TURN_RADIUS },
   { x: TURN_RADIUS, z: STRAIGHT_HALF + TURN_RADIUS, radius: TURN_RADIUS },
   { x: TURN_RADIUS, z: -STRAIGHT_HALF - TURN_RADIUS, radius: TURN_RADIUS },
   { x: -TURN_RADIUS, z: -STRAIGHT_HALF - TURN_RADIUS, radius: TURN_RADIUS },
 ]);
-export const LAP_LENGTH = GUIDE.length;
+let guide = WHARF;
+export let LAP_LENGTH = WHARF.length;
 
 /** How far round the lap something is, and how far to the right of the line. */
-export const besideTrack = GUIDE.beside;
+export const besideTrack = (x: number, z: number) => guide.beside(x, z);
 
 /** Metres along the centreline, in the direction of travel, from 0 to LAP_LENGTH. */
 export const progressAt = (x: number, z: number) => besideTrack(x, z).progress;
 
 /** The point on the centreline at some progress. Inverse of progressAt. */
 export function centreline(progress: number) {
-  const { x, y, z } = GUIDE.at(progress);
+  const { x, y, z } = guide.at(progress);
   return { x, y, z };
 }
 
 /** Which way is forward at some progress. */
-export const headingAt = (progress: number) => GUIDE.at(progress).heading;
+export const headingAt = (progress: number) => guide.at(progress).heading;
 
 /** The place this far to the right of the centreline. Inverse of besideTrack. */
 export function placeAt({ progress, aside }: Beside) {
-  const { x, z, heading } = GUIDE.at(progress);
+  const { x, y, z, heading } = guide.at(progress);
   const right = rightOf(heading);
-  return { x: x + right.x * aside, z: z + right.z * aside };
+  return { x: x + right.x * aside, y, z: z + right.z * aside };
+}
+
+/**
+ * How much road there is on both sides of the centreline, at most as much as
+ * usual, from here until this much further on.
+ */
+export function roomFrom(progress: number, ahead = 0) {
+  if (!isOn("mountain")) return TRACK_HALF_WIDTH;
+  let room = TRACK_HALF_WIDTH;
+  for (let on = 0; on <= ahead; on += 3) {
+    const { left, right } = edgesAt(progress + on);
+    room = Math.min(room, left.to, right.to);
+  }
+  return room;
 }
 
 /** Metres to the end of this straight, or 0 when turning. */
-export const distanceToBend = GUIDE.toBend;
+export const distanceToBend = (progress: number) => guide.toBend(progress);
 
 const STRAIGHT = 2 * STRAIGHT_HALF;
 /**
  * Where rounds can start: the progress of each start line. They're all on the
  * straights, with room for the whole grid behind them, clear of the pickups.
  */
-export const STARTS: readonly number[] = [
+const WHARF_STARTS: readonly number[] = [
   ...spread(28, STRAIGHT - 28),
-  ...spread(44, STRAIGHT - 28).map((along) => LAP_LENGTH / 2 + along),
+  ...spread(44, STRAIGHT - 28).map((along) => WHARF.length / 2 + along),
 ];
 
 /** Evenly spaced places, about 50 metres apart. */
@@ -468,6 +548,8 @@ function spread(first: number, last: number) {
     (_, i) => first + (last - first) * i / gaps,
   );
 }
+
+export let STARTS = WHARF_STARTS;
 
 /** The start line nearest to some progress, ahead or behind. */
 export function nearestStart(progress: number) {
@@ -482,12 +564,17 @@ export function nearestStart(progress: number) {
 const ROW_GAP = 6;
 const CAR_GAP = 3.7;
 
-/** Grid position for a player: two columns, front row first. */
+/** Grid position for a player: two columns, front row first. Uphill, nose up. */
 export function gridSlot(id: number, start = STARTS[0], size = 1) {
   const gap = Math.max(ROW_GAP, CAR_GAP * size);
   const progress = start - 4 - Math.floor(id / 2) * gap;
   const aside = id % 2 === 0 ? 2.5 : -2.5;
-  return { ...placeAt({ progress, aside }), heading: headingAt(progress) };
+  const { heading, slope } = guide.at(progress);
+  return {
+    ...placeAt({ progress, aside }),
+    heading,
+    pitch: 0 - Math.atan(slope),
+  };
 }
 
 /** Distance from the pickups to the turn before or after them. */
@@ -497,8 +584,8 @@ const PICKUP_ROWS = [
   // Further from the turn than the others, to leave room for a starting grid.
   34,
   STRAIGHT - TURN_GAP,
-  LAP_LENGTH / 2 + TURN_GAP,
-  LAP_LENGTH / 2 + STRAIGHT - TURN_GAP,
+  WHARF.length / 2 + TURN_GAP,
+  WHARF.length / 2 + STRAIGHT - TURN_GAP,
 ];
 /** Each row is four boxes side by side across the road. */
 const PICKUPS_ACROSS = [-5.25, -1.75, 1.75, 5.25];
@@ -522,8 +609,14 @@ const YARD_PICKUPS = [
   { x: -14.9, z: 23.9 },
   { x: 21.9, z: 16.9 },
 ];
-/** Where the pickups are. Only cars in the air reach those that are up high. */
-export const PICKUP_SPOTS: readonly { x: number; y: number; z: number }[] = [
+export interface PickupSpot {
+  x: number;
+  y: number;
+  z: number;
+  /** Only cars in the air reach it. */
+  isHigh: boolean;
+}
+const WHARF_PICKUPS: readonly PickupSpot[] = [
   ...PICKUP_ROWS.flatMap((progress) =>
     PICKUPS_ACROSS.map((aside) => ({ ...placeAt({ progress, aside }), y: 0 }))
   ),
@@ -538,4 +631,19 @@ export const PICKUP_SPOTS: readonly { x: number; y: number; z: number }[] = [
       z: end * (STRAIGHT_HALF + z),
     }))
   ),
-];
+].map((spot) => ({ ...spot, isHigh: spot.y > 0 }));
+export let PICKUP_SPOTS = WHARF_PICKUPS;
+
+/**
+ * Switch to another track. Rooms can be on different ones, and share all this,
+ * so call it before doing anything with a world: stepWorld does it too.
+ */
+export function useTrack(track: TrackName) {
+  if (track === inUse) return;
+  inUse = track;
+  const isPass = track === "mountain";
+  guide = isPass ? PASS : WHARF;
+  LAP_LENGTH = guide.length;
+  STARTS = isPass ? PASS_STARTS : WHARF_STARTS;
+  PICKUP_SPOTS = isPass ? PASS_PICKUPS : WHARF_PICKUPS;
+}

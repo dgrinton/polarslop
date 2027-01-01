@@ -5,7 +5,12 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { spotOn } from "../shared/body.ts";
 import { isAirborne, isStranded } from "../shared/sim.ts";
-import { isOverRoad, MAX_PLAYERS } from "../shared/track.ts";
+import {
+  heightAbove,
+  heightNear,
+  isOverRoad,
+  MAX_PLAYERS,
+} from "../shared/track.ts";
 import {
   aimGun,
   aimMortar,
@@ -25,12 +30,11 @@ import { scorch } from "./marks.ts";
 import { onMirror } from "./mirror.ts";
 import { objectPerItem } from "./objects.ts";
 import { fire, NOISE, smoke } from "./particles.ts";
-import { NOT_REFLECTED, scene } from "./scene.ts";
+import { lieOn, NOT_REFLECTED, scene } from "./scene.ts";
 import { showBite, showSplat } from "./snake.ts";
 import { addSpark, burst } from "./sparks.ts";
 import { createWeaponModel } from "./weapon_models.ts";
 
-const MUZZLE_HEIGHT = 0.7;
 /** How steeply shotguns fire down at the cars around them, in radians. */
 const SHOTGUN_DIP = 0.16;
 /** Length of the flame from each exhaust of a car that's getting a boost. */
@@ -123,7 +127,7 @@ export const plumeMaterial = new THREE.ShaderMaterial({
 
 export const updateMines = objectPerItem<Mine>(
   () => createWeaponModel("mine")!,
-  (object, { x, z }) => object.position.set(x, 0, z),
+  (object, { x, z }) => lieOn(object, x, z, 0),
 );
 
 // Pickups
@@ -282,7 +286,7 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
       const way = aimGun(world, racer, { x, y, z, heading });
       const hit = castRay(world, racer, { x, y, z, heading: way });
       const from = barrelsOf(pose);
-      const to = { x: hit.x, y: y + MUZZLE_HEIGHT, z: hit.z };
+      const to = { x: hit.x, y: hit.y, z: hit.z };
       lasers.push({ id, ...from, ...towards(from, to) });
     }
     if (weapon === "mortar" && isAlive(racer) && !isStranded(car)) {
@@ -292,7 +296,12 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
         y: 0,
         z: z + Math.cos(heading) * mortarDistance(car),
       };
-      mortarAims.push({ id, x: at.x, y: Math.max(0, at.y), z: at.z });
+      mortarAims.push({
+        id,
+        x: at.x,
+        y: Math.max(heightNear(at.x, at.z), at.y),
+        z: at.z,
+      });
     }
     if (racer.boost > 0) {
       EXHAUSTS.forEach((end, side) =>
@@ -445,10 +454,11 @@ function explode({ x, y, z }: THREE.Vector3Like) {
   }
   burst({ x, y: y + 0.3, z }, 45, 20);
   // In the air, or in the sea, there's no road to mark.
-  if (y > 2 || y < -1 || !isOverRoad(x, z)) return;
+  const above = heightAbove({ x, y, z });
+  if (above > 2 || above < -1 || !isOverRoad(x, z)) return;
   scorch(x, z);
   const { wave, material } = createWave();
-  wave.position.set(x, 0.12, z);
+  lieOn(wave, x, z, 0.12);
   play(wave, material, 0.4, (t) => {
     wave.scale.setScalar(1 + 6 * (1 - (1 - t) ** 2));
     material.opacity = 0.6 * (1 - t) ** 2;

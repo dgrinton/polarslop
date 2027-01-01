@@ -1,7 +1,7 @@
 /** Splashes where cars, iron balls and Faves fall into the sea, to see and hear. */
 // @ts-types="@types/three"
 import * as THREE from "three";
-import { SEA_LEVEL } from "../shared/track.ts";
+import { isOn, SEA_LEVEL } from "../shared/track.ts";
 import { glow, play } from "./effects.ts";
 import { spray } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
@@ -75,6 +75,8 @@ let falling = new Map<number, number>();
 export function emitSplashes(game: Prediction | null, alpha: number) {
   const before = falling;
   falling = new Map();
+  // There's no sea to fall into anywhere else.
+  if (!isOn("wharf")) return;
   const others = game?.inFlight(
     [...game.world.balls, ...game.world.faves],
     alpha,

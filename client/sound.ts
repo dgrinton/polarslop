@@ -1,4 +1,5 @@
 /** Decides what should be heard, and from where. */
+import { onRoad } from "../shared/track.ts";
 import {
   DT,
   hasFallen,
@@ -281,10 +282,10 @@ function playOneShots(
     if (isNew("shell", s.id)) synth?.mortar(heardFrom(s));
   }
   for (const s of world.slicks) {
-    if (isNew("slick", s.id)) synth?.oil(heardFrom({ ...s, y: 0 }));
+    if (isNew("slick", s.id)) synth?.oil(heardFrom(onRoad(s)));
   }
   for (const m of world.mines) {
-    if (isNew("mine", m.id)) synth?.mine(heardFrom({ ...m, y: 0 }));
+    if (isNew("mine", m.id)) synth?.mine(heardFrom(onRoad(m)));
   }
   for (const b of world.balls) {
     if (isNew("ball", b.id)) synth?.knock(heardFrom(b), 1);

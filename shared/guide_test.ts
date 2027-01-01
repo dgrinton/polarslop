@@ -35,6 +35,26 @@ Deno.test("the guide line finds places beside it again", () => {
   }
 });
 
+Deno.test("the guide line finds the nearest place from far away too", () => {
+  const places = [];
+  for (let p = 0; p < guide.length; p += 0.5) places.push(guide.at(p));
+  const xs = CORNERS.map((c) => c.x), zs = CORNERS.map((c) => c.z);
+  for (let x = Math.min(...xs) - 150; x < Math.max(...xs) + 150; x += 23) {
+    for (let z = Math.min(...zs) - 150; z < Math.max(...zs) + 150; z += 23) {
+      const { progress, aside } = guide.beside(x, z);
+      const at = guide.at(progress);
+      const nearest = Math.min(
+        ...places.map((p) => Math.hypot(p.x - x, p.z - z)),
+      );
+      assertAlmostEquals(Math.hypot(at.x - x, at.z - z), nearest, 0.1);
+      // And which side of it that is.
+      const right = rightOf(at.heading);
+      const across = (x - at.x) * right.x + (z - at.z) * right.z;
+      assertAlmostEquals(aside, across, 1e-6);
+    }
+  }
+});
+
 Deno.test("the guide line is as high as its corners, in their bends", () => {
   const heights = [];
   for (let p = 0; p < guide.length; p += 0.5) heights.push(guide.at(p).y);

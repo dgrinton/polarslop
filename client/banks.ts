@@ -11,7 +11,7 @@ import {
 } from "../shared/track.ts";
 import { Pacer, powder, spread } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
-import { scene } from "./scene.ts";
+import { wharf } from "./scene.ts";
 
 /** Against the wall, and how far out from it. Both vary along the way. */
 const HEIGHT = 0.65;
@@ -117,7 +117,7 @@ function buildBank({ length, place, widthAt, depth }: Bank) {
   }
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
-  scene.add(mesh);
+  wharf.add(mesh);
   return mesh;
 }
 

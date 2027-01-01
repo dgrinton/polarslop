@@ -22,9 +22,12 @@ import {
   besideTrack,
   distanceToBend,
   headingAt,
+  heightAbove,
+  heightNear,
   LAP_LENGTH,
   placeAt,
   progressAt,
+  roomFrom,
   TRACK_HALF_WIDTH,
 } from "./track.ts";
 import {
@@ -72,6 +75,8 @@ const SWAY_FROM = 4;
 /** Room to keep from the edge of the road, to clear the posts of arches. */
 const EDGE_MARGIN = 0.8;
 const MAX_ASIDE = TRACK_HALF_WIDTH - EDGE_MARGIN - WAVE - SNAKE_RADIUS;
+/** It moves over this long before the road gets narrower. */
+const NARROW_SIGHT = 30;
 
 /** The part at the front that hurts cars, once each time it reaches them. */
 const HEAD_LENGTH = 2;
@@ -146,7 +151,7 @@ export function launchSnake(world: World, racer: Racer, effects: Effect[]) {
     id: nextShotId(racer),
     owner: racer.id,
     x,
-    y: 0,
+    y: heightNear(x, z),
     z,
     progress,
     aside,
@@ -220,9 +225,13 @@ function move(world: World, snake: Snake) {
     snake.isClear ? undefined : snake.owner,
   );
   const to = prey ? besideTrack(prey.racer.car.x, prey.racer.car.z).aside : 0;
-  const change = Math.max(-MAX_ASIDE, Math.min(MAX_ASIDE, to)) - snake.aside;
-  const most = ASIDE_SPEED * DT;
-  snake.aside += Math.max(-most, Math.min(most, change));
+  const most = Math.max(
+    0,
+    MAX_ASIDE - TRACK_HALF_WIDTH + roomFrom(snake.progress, NARROW_SIGHT),
+  );
+  const change = Math.max(-most, Math.min(most, to)) - snake.aside;
+  const step = ASIDE_SPEED * DT;
+  snake.aside += Math.max(-step, Math.min(step, change));
   for (let i = before; i < Math.floor(snake.progress); i++) {
     snake.trail.unshift(snake.aside);
     snake.trail.pop();
@@ -257,7 +266,7 @@ function findTouch(snake: Snake, car: Car) {
 /** Shove a car to one side, and hurt it if that's what the head ran into. */
 function shove(world: World, snake: Snake, racer: Racer, effects: Effect[]) {
   const { car } = racer;
-  if (hasFallen(car) || car.y > 2 * SNAKE_RADIUS) return;
+  if (hasFallen(car) || heightAbove(car) > 2 * SNAKE_RADIUS) return;
   const gap = gapTo(snake.progress, progressAt(car.x, car.z));
   if (gap > CLEAR_AHEAD) {
     snake.bitten = snake.bitten.filter((id) => id !== racer.id);
@@ -308,10 +317,10 @@ const PIECE = 1.4;
 function splat(snake: Snake): Effect {
   const body = [];
   for (let behind = 0; behind <= looseLength(snake); behind += PIECE) {
-    const { x, z } = bodyAt(snake, behind);
-    body.push({ x, z });
+    const { x, y, z } = bodyAt(snake, behind);
+    body.push({ x, y, z });
   }
-  return { kind: "splat", id: snake.splatId, ...body[0], y: 0, body };
+  return { kind: "splat", id: snake.splatId, ...body[0], body };
 }
 
 export function stepSnakes(world: World, effects: Effect[]) {
@@ -320,9 +329,9 @@ export function stepSnakes(world: World, effects: Effect[]) {
   for (const snake of dying) {
     effects.push(splat(snake));
     if (snake.fuse === 0) continue;
-    const { x, z } = bodyAt(snake, 0);
-    effects.push(explode(world, { id: snake.boomId, x, y: 0, z }));
-    setOffMines(world, { x, y: 0, z }, MINE_BLAST_DISTANCE, effects);
+    const { x, y, z } = bodyAt(snake, 0);
+    effects.push(explode(world, { id: snake.boomId, x, y, z }));
+    setOffMines(world, { x, y, z }, MINE_BLAST_DISTANCE, effects);
   }
   for (const snake of world.snakes) {
     snake.age++;
@@ -330,7 +339,7 @@ export function stepSnakes(world: World, effects: Effect[]) {
     move(world, snake);
     snake.isClear ||= hasLeft(world, snake);
     // It goes right through a Fave.
-    const head = { ...bodyAt(snake, 0), y: 0 };
+    const head = bodyAt(snake, 0);
     if (snake.travelled > 1) blastFaves(world, head, SNAKE_RADIUS + LEG_REACH);
     for (const r of world.racers) {
       if (r.id === snake.owner && !snake.isClear) continue;

@@ -37,8 +37,12 @@ export interface Beside {
 
 /** Shorter than this, a straight or a bend isn't worth having. */
 const SHORTEST = 1e-6;
+/** The map is split into squares this wide, and this many either way. */
+const CELL = 8;
+const CELLS = 128;
 
-const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+const wrap = (angle: number) =>
+  angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
 
 /** To the right of a heading. */
 export const rightOf = (heading: number) => ({
@@ -106,30 +110,91 @@ export function createGuide(corners: readonly Corner[]) {
   const onLap = (progress: number) => ((progress % length) + length) % length;
   const pieceAt = (p: number) => pieces.findLast(({ from }) => p >= from)!;
 
+  const isFlat = heights.every(({ y }) => y === heights[0].y);
+  /** From each bend to the next: how far that is, and how steep. */
+  const climbs = heights.map(({ at, y }, i) => {
+    const next = heights[(i + 1) % count];
+    const gap = onLap(next.at - at) || length;
+    return { gap, slope: (next.y - y) / gap };
+  });
+  // Level at every top and bottom, and never steeper than it has to be.
+  const slopes = climbs.map(({ slope }, i) => {
+    const before = climbs[(i + count - 1) % count].slope;
+    return slope * before <= 0 ? 0 : 2 * slope * before / (slope + before);
+  });
+
+  /** How high the line is, and how much it climbs per metre. */
   function heightAt(p: number) {
-    const i = heights.findIndex(({ at }) => at > p);
-    const next = heights[Math.max(0, i)];
-    const last = heights[(Math.max(0, i) + count - 1) % count];
-    const gap = onLap(next.at - last.at) || length;
-    return last.y + (next.y - last.y) * onLap(p - last.at) / gap;
+    if (isFlat) return { y: heights[0].y, slope: 0 };
+    const i = (Math.max(0, heights.findIndex(({ at }) => at > p)) + count - 1) %
+      count;
+    const { at, y } = heights[i];
+    const { gap, slope } = climbs[i];
+    const t = onLap(p - at) / gap;
+    const [from, to] = [slopes[i] - slope, slopes[(i + 1) % count] - slope];
+    // A straight climb, bent to meet the slopes at both ends.
+    return {
+      y: y + gap * (slope * t + t * (1 - t) * (from * (1 - t) - to * t)),
+      slope: slope + from * (1 - t) * (1 - 3 * t) + to * t * (3 * t - 2),
+    };
+  }
+
+  /** How far something is from a piece of the line, and where beside it. */
+  function besidePiece(piece: Piece, x: number, z: number) {
+    const { along, aside } = piece.centre
+      ? besideBend(piece, piece.centre, x, z)
+      : besideStraight(piece, x, z);
+    const on = Math.max(0, Math.min(piece.length, along));
+    if (piece.centre && on !== along) {
+      return besideEnd(piece, piece.centre, on, x, z);
+    }
+    // Past its ends, it's further off than it is to the side.
+    return {
+      piece,
+      on,
+      aside,
+      away: Math.sqrt(aside ** 2 + (along - on) ** 2),
+    };
+  }
+
+  /** For each square of the map that was asked about: which pieces are near. */
+  const near = new Map<number, Piece[]>();
+  function piecesNear(x: number, z: number) {
+    const [i, j] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    if (Math.max(Math.abs(i), Math.abs(j)) >= CELLS) return pieces;
+    const key = i * 2 * CELLS + j;
+    let found = near.get(key);
+    if (!found) {
+      const all = pieces.map((p) =>
+        besidePiece(p, (i + 0.5) * CELL, (j + 0.5) * CELL)
+      );
+      // Anywhere in the square is up to half a diagonal from its middle.
+      const most = Math.min(...all.map((p) => p.away)) + 1.5 * CELL;
+      found = all.filter((p) => p.away <= most).map((p) => p.piece);
+      near.set(key, found);
+    }
+    return found;
   }
 
   return {
     /** Of a lap, in metres. */
     length,
 
+    /** How high the line is at some progress, and its slope. */
+    heightAt: (progress: number) => heightAt(onLap(progress)),
+
     /** The place on the line at some progress, and which way is forward there. */
     at(progress: number) {
       const p = onLap(progress);
       const { from, x, z, heading, centre } = pieceAt(p);
       const along = p - from;
-      const y = heightAt(p);
+      const rise = heightAt(p);
       if (!centre) {
         return {
           x: x + Math.sin(heading) * along,
-          y,
           z: z + Math.cos(heading) * along,
           heading,
+          ...rise,
         };
       }
       const { radius, way } = centre;
@@ -137,9 +202,9 @@ export function createGuide(corners: readonly Corner[]) {
       const right = rightOf(now);
       return {
         x: centre.x + right.x * radius * way,
-        y,
         z: centre.z + right.z * radius * way,
         heading: now,
+        ...rise,
       };
     },
 
@@ -147,13 +212,8 @@ export function createGuide(corners: readonly Corner[]) {
     beside(x: number, z: number): Beside {
       let best = { progress: 0, aside: 0 };
       let nearest = Infinity;
-      for (const piece of pieces) {
-        const { along, aside } = piece.centre
-          ? besideBend(piece, piece.centre, x, z)
-          : besideStraight(piece, x, z);
-        const on = Math.max(0, Math.min(piece.length, along));
-        // Past its ends, it's further off than it is to the side.
-        const away = Math.hypot(aside, along - on);
+      for (const piece of piecesNear(x, z)) {
+        const { on, aside, away } = besidePiece(piece, x, z);
         if (away >= nearest) continue;
         nearest = away;
         best = { progress: onLap(piece.from + on), aside };
@@ -175,13 +235,28 @@ export function createGuide(corners: readonly Corner[]) {
 }
 
 function besideStraight(piece: Piece, x: number, z: number) {
-  const { heading } = piece;
-  const right = rightOf(heading);
-  const [dx, dz] = [x - piece.x, z - piece.z];
-  return {
-    along: dx * Math.sin(heading) + dz * Math.cos(heading),
-    aside: dx * right.x + dz * right.z,
-  };
+  const sin = Math.sin(piece.heading);
+  const cos = Math.cos(piece.heading);
+  const dx = x - piece.x;
+  const dz = z - piece.z;
+  return { along: dx * sin + dz * cos, aside: dz * sin - dx * cos };
+}
+
+/** For places that a bend doesn't reach: how far they are from its end. */
+function besideEnd(
+  piece: Piece,
+  { x: cx, z: cz, radius, way }: NonNullable<Piece["centre"]>,
+  on: number,
+  x: number,
+  z: number,
+) {
+  const heading = piece.heading + way * on / radius;
+  const sin = Math.sin(heading);
+  const cos = Math.cos(heading);
+  const dx = x - cx + cos * radius * way;
+  const dz = z - cz - sin * radius * way;
+  const aside = dz * sin - dx * cos;
+  return { piece, on, aside, away: Math.sqrt(dx ** 2 + dz ** 2) };
 }
 
 function besideBend(
@@ -191,12 +266,13 @@ function besideBend(
   z: number,
 ) {
   // The heading of a car there, going round the same centre.
-  const [dx, dz] = [(x - cx) * way, (z - cz) * way];
+  const dx = (x - cx) * way;
+  const dz = (z - cz) * way;
   const turned = way * (Math.atan2(dz, -dx) - heading);
   // Counted from the middle of the bend, so that it's the shorter way round.
   const half = length / radius / 2;
   return {
     along: (half + wrap(turned - half)) * radius,
-    aside: way * (Math.hypot(dx, dz) - radius),
+    aside: way * (Math.sqrt(dx ** 2 + dz ** 2) - radius),
   };
 }

@@ -10,9 +10,10 @@ import {
   SNAKE_RADIUS,
   thicknessAt,
 } from "./snake.ts";
+import { heightAbove } from "./track.ts";
 import type { World } from "./world.ts";
 
-interface Place {
+export interface Place {
   x: number;
   y: number;
   z: number;
@@ -30,15 +31,15 @@ export interface Part {
 }
 
 function partsOf(snake: Snake, step: number) {
-  const parts: Part[] = [];
+  const parts: (Part & { y: number })[] = [];
   for (let behind = 0; behind <= looseLength(snake); behind += step) {
-    const { x, z } = bodyAt(snake, behind);
-    parts.push({ x, z, radius: thicknessAt(behind), of: snake });
+    const { x, y, z } = bodyAt(snake, behind);
+    parts.push({ x, y, z, radius: thicknessAt(behind), of: snake });
   }
   return parts;
 }
 
-/** Everything that a shot at this height could hit. */
+/** Everything that a shot this high above the road could hit. */
 export function fragileAt(world: World, height: number, step = STEP): Part[] {
   const faves = standingAt(world, height)
     .map((of) => ({ x: of.x, z: of.z, radius: LEG_REACH, of }));
@@ -52,7 +53,7 @@ export const touchesFragile = (
   { x, y, z }: Place,
   radius: number,
 ) =>
-  fragileAt(world, y).some((p) =>
+  fragileAt(world, heightAbove({ x, y, z })).some((p) =>
     Math.hypot(p.x - x, p.z - z) < p.radius + radius
   );
 
@@ -60,8 +61,8 @@ export const touchesFragile = (
 export function blastFragile(world: World, at: Place, distance: number) {
   blastFaves(world, at, distance);
   for (const snake of world.snakes) {
-    snake.isHit ||= partsOf(snake, STEP).some(({ x, z }) =>
-      Math.hypot(x - at.x, SNAKE_RADIUS - at.y, z - at.z) < distance
+    snake.isHit ||= partsOf(snake, STEP).some(({ x, y, z }) =>
+      Math.hypot(x - at.x, y + SNAKE_RADIUS - at.y, z - at.z) < distance
     );
   }
 }

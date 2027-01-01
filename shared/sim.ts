@@ -4,6 +4,7 @@
  *
  * Axes: y is up. Heading 0 faces +z and increases to the left.
  */
+import { VALLEY } from "./mountain.ts";
 import {
   axesOf,
   AXLE,
@@ -28,9 +29,13 @@ import {
   ALL_WALLS,
   ARCH_HEIGHT,
   gridSlot,
+  heightAbove,
+  heightNear,
+  isOn,
   isStanding,
   nearestOn,
   POSTS,
+  rockNear,
   SEA_LEVEL,
   type Standing,
   WALL_BOXES,
@@ -174,8 +179,11 @@ const BLAST_SPIN = 5.5; // radians per second
 const BACKFIRE_UP = 13;
 const BACKFIRE_LUCK = 0.6; // the part by which it may roll too far, or not enough
 
-/** Fallen cars stop here, out of sight below the sea. */
+/** Fallen cars stop here, out of sight below the sea... */
 export const SUNK_Y = SEA_LEVEL - 8;
+
+/** ...or the mountain. */
+const BURIED_Y = VALLEY - 10;
 
 /** How hard the engine pushes, at some speed in the direction it's pushing. */
 function enginePower(speed: number, boost: number) {
@@ -261,7 +269,7 @@ export function spawnCar(id = 0, start?: number, size = 1): Car {
   return {
     size,
     x: slot.x,
-    y: 0,
+    y: slot.y,
     z: slot.z,
     vx: 0,
     vy: 0,
@@ -270,7 +278,7 @@ export function spawnCar(id = 0, start?: number, size = 1): Car {
     yawRate: 0,
     steering: 0,
     wobble: 0,
-    pitch: 0,
+    pitch: slot.pitch,
     roll: 0,
     pitchRate: 0,
     rollRate: 0,
@@ -281,18 +289,18 @@ export function spawnCar(id = 0, start?: number, size = 1): Car {
 const PUSH_OFF = 12;
 
 /** Below road level: gone over the edge, with no way back. */
-export function hasFallen(car: Pick<Car, "y">) {
-  return car.y < -FALLEN_DEPTH;
+export function hasFallen(car: Pick<Car, "x" | "y" | "z">) {
+  return heightAbove(car) < -FALLEN_DEPTH;
 }
 
-/** In the sea, which is what puts a car out of the round. */
+/** In the sea, or that far down the mountain: out of the round. */
 export function isOut(car: Car) {
-  return car.y < SEA_LEVEL;
+  return heightAbove(car) < SEA_LEVEL;
 }
 
 export function isAirborne(car: Car) {
   return hasFallen(car) ||
-    car.y - (groundAt(car.x, car.z, ALL_WALLS)?.y ?? 0) >
+    car.y - (groundAt(car.x, car.z, ALL_WALLS)?.y ?? heightNear(car.x, car.z)) >
       AIRBORNE_HEIGHT * car.size;
 }
 
@@ -422,8 +430,9 @@ export function stepCar(
     drive(car, input, oiled, boost, damage, ground);
     stepBody(car, DT, ground);
   }
-  if (car.y < SUNK_Y) {
-    car.y = SUNK_Y;
+  const lowest = isOn("wharf") ? SUNK_Y : BURIED_Y;
+  if (car.y < lowest) {
+    car.y = lowest;
     car.vx = car.vy = car.vz = 0;
     car.yawRate = car.pitchRate = car.rollRate = 0;
   }
@@ -633,7 +642,7 @@ const solidsInWay = (
   { x, y, z }: Pick<Car, "x" | "y" | "z">,
   reach: number,
 ) => [
-  ...y < ARCH_HEIGHT ? POSTS : [],
+  ...isOn("wharf") && y < ARCH_HEIGHT ? POSTS : [],
   ...solidsNear(x, y, z, reach),
 ];
 
@@ -649,6 +658,8 @@ export function hitWalls(car: Mover, walls: Standing) {
   for (const box of solidsInWay(car, CAR_RADIUS * car.size)) {
     bounceOff(car, nearestOn(box, car.x, car.z));
   }
+  const rock = rockNear(car.x, car.y, car.z, CAR_RADIUS * car.size);
+  if (rock) bounceOut(car, rock);
 }
 
 /** The places where a car is up against something solid, within a margin. */
@@ -658,9 +669,27 @@ export function touchedWalls(
   margin: number,
 ) {
   const reach = CAR_RADIUS * car.size + margin;
-  return [...wallsInWay(car, walls), ...solidsInWay(car, reach)]
-    .map((box) => nearestOn(box, car.x, car.z))
+  const rock = rockNear(car.x, car.y, car.z, reach);
+  return [
+    ...[...wallsInWay(car, walls), ...solidsInWay(car, reach)]
+      .map((box) => nearestOn(box, car.x, car.z)),
+    ...rock ? [{ x: rock.x, z: rock.z }] : [],
+  ]
     .filter(({ x, z }) => Math.hypot(x - car.x, z - car.z) < reach);
+}
+
+/** Off the rock, and out of it for a car that was shoved in. */
+function bounceOut(
+  car: Mover,
+  { outX, outZ, distance }: NonNullable<ReturnType<typeof rockNear>>,
+) {
+  const deep = CAR_RADIUS * car.size - distance;
+  car.x += outX * deep;
+  car.z += outZ * deep;
+  const into = -(car.vx * outX + car.vz * outZ);
+  if (into <= 0) return;
+  car.vx += outX * into * (1 + WALL_BOUNCE);
+  car.vz += outZ * into * (1 + WALL_BOUNCE);
 }
 
 /** Given the nearest point of something solid. */

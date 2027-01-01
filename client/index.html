@@ -468,7 +468,8 @@
       align-items: center;
       justify-content: space-between;
     }
-    #teams {
+    #teams,
+    #tracks {
       display: flex;
       gap: 6px;
     }
@@ -955,6 +956,7 @@
         </div>
         <div class="host-only">
           <h3 class="advanced-only">Rules</h3>
+          <div class="row">Track <div id="tracks"></div></div>
           <div class="row">Teams <div id="teams"></div></div>
           <label class="row">Points to win (0: no end)
             <input id="goal" type="number" min="0"></label>
