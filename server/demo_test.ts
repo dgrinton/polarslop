@@ -1,7 +1,10 @@
 import { assert, assertEquals } from "@std/assert";
-import { Demo } from "../client/demo.ts";
+import { Demo, NOBODY } from "../client/demo.ts";
+import { COOLDOWN, LAUNCH_DELAY, LOCK_TICKS } from "../shared/missiles.ts";
+import { IDLE } from "../shared/sim.ts";
 import { LAP_LENGTH } from "../shared/track.ts";
 import { BLIND_TICKS } from "../shared/weapons.ts";
+import { leaderOf } from "../shared/world.ts";
 import { Game } from "./game.ts";
 
 /** The same every time, unlike Math.random. */
@@ -55,3 +58,29 @@ Deno.test("flashbangs also blind those who watch the bots", () => {
   }
   assert(blind > BLIND_TICKS - 5, `${blind}`);
 });
+
+for (const isSolo of [false, true]) {
+  const who = isSolo ? "one bot" : "the bots";
+  Deno.test(`those who watch ${who} can fire missiles without a wait`, () => {
+    const demo = new Demo(isSolo);
+    demo.tick();
+    const launches: number[] = [];
+    const gone: number[] = [];
+    const ours = () =>
+      demo.view.world.missiles.filter((m) => m.owner === NOBODY).length;
+    for (let i = 0; i < 60 * 60 && launches.length < 4; i++) {
+      const before = ours();
+      const leader = leaderOf(demo.view.world);
+      const aim = leader && { car: leader.id, right: 0, up: 0 };
+      demo.tick({ ...IDLE, aim, fire: true });
+      if (ours() > before) launches.push(i);
+      if (ours() < before) gone.push(i);
+    }
+    assertEquals(launches.length, 4);
+    // Some have to wait for the next round, but not all of them.
+    const waits = gone.slice(0, 3).map((t, i) => launches[i + 1] - t);
+    const least = LOCK_TICKS + LAUNCH_DELAY;
+    assert(Math.min(...waits) >= least - 2, `${waits}`);
+    assert(Math.min(...waits) < least + COOLDOWN / 2, `${waits}`);
+  });
+}

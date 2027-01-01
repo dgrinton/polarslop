@@ -495,6 +495,10 @@ export class Game {
       balls: [],
       locked: 0,
     });
+    const { watcher } = this.world;
+    if (watcher) {
+      Object.assign(watcher, { target: null, lock: 0, launching: 0 });
+    }
     this.#pickups?.reset();
     this.#testing = false;
     this.#stalemate = 0;

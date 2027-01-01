@@ -59,8 +59,9 @@ can't go on for ever. The host can change when that starts.
 
 To see how it's done, press "Watch the bots", or open
 <http://localhost:8000/?demo>. They play by themselves in your browser, so it
-doesn't take up a room. To watch just one bot lap the track, without weapons or
-rounds, press "Watch one bot drive alone", or open
+doesn't take up a room. You can fire missiles at them, like those who are out,
+but without waiting 5 seconds between them. To watch just one bot lap the track,
+without weapons or rounds, press "Watch one bot drive alone", or open
 <http://localhost:8000/?demo=solo>.
 
 |           | Keyboard          | Controller         | Phone          |

@@ -226,7 +226,7 @@ export function fireWeapon(world: World, racer: Racer, effects: Effect[]) {
 }
 
 /** An id no other shot has, that client and server agree on. */
-export function nextShotId(racer: Racer) {
+export function nextShotId(racer: Pick<Racer, "id" | "shots">) {
   return racer.shots++ * MAX_PLAYERS + racer.id;
 }
 

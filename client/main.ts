@@ -19,7 +19,7 @@ import {
   updateWeapons,
 } from "./effects.ts";
 import { updateColors } from "./colors.ts";
-import { Demo } from "./demo.ts";
+import { Demo, NOBODY } from "./demo.ts";
 import { Devices } from "./devices.ts";
 import { updateDebris } from "./debris.ts";
 import { updateBalls } from "./ball.ts";
@@ -136,8 +136,8 @@ function show(snapshot: Snapshot) {
 
 /** Between everyone who plays on this computer. */
 function shareDevices() {
-  if (!game?.me) return;
-  const [me, ...others] = game.locals.map((r) => r.id);
+  if (!game?.me && !demo) return;
+  const [me = NOBODY, ...others] = game?.locals.map((r) => r.id) ?? [];
   guests = others.length;
   devices.update(me, others, connectedPads());
   setMouseUser(devices.mouseUser);
@@ -197,10 +197,16 @@ WEAPON_NAMES.forEach((weapon, i) =>
 );
 onPress("KeyE", () => debug && send({ type: "boom" }));
 
+const isStopped = () => round?.phase === "lobby" || round?.phase === "finished";
+
+/** Of whoever is watching the bots. */
+function watcherInput(game: Prediction) {
+  if (isStopped()) return { ...IDLE };
+  return aimWith(NOBODY, readControls(devices.handsOf(NOBODY)), game, 1);
+}
+
 function inputOf(racer: Racer, game: Prediction): Input {
-  if (round?.phase === "lobby" || round?.phase === "finished") {
-    return { ...IDLE };
-  }
+  if (isStopped()) return { ...IDLE };
   const controls = readControls(devices.handsOf(racer.id));
   if (!isAlive(racer)) return aimWith(racer.id, controls, game, 1);
   const { throttle, right, handbrake, fire } = controls;
@@ -256,7 +262,7 @@ function frame(now: number) {
   const dt = paused ? 0 : elapsed;
   accumulator += dt;
   while (accumulator >= DT) {
-    if (demo) show(demo.tick());
+    if (demo) show(demo.tick(watcherInput(demo.view)));
     else {
       const [me, ...others] = game?.locals ?? [];
       const sent = me && game!.tick(

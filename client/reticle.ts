@@ -1,12 +1,13 @@
 /**
- * Targeting reticles of knocked-out players, drawn flat on the screen. Those of
+ * Targeting reticles of knocked-out players, and of whoever is watching the bots,
+ * drawn flat on the screen. Those of
  * the players on this computer are moved by the mouse, a finger, the driving
  * keys or a controller's stick. They're sent as an offset from the nearest car, so that others see it over the same
  * car whatever their delay or the shape of their window.
  */
 import { hasMissile, LOCK_RADIUS, LOCK_TICKS } from "../shared/missiles.ts";
 import { type Aim, DT, type Input } from "../shared/sim.ts";
-import { isAlive, type Racer } from "../shared/world.ts";
+import { isAlive, type Racer, type Watcher } from "../shared/world.ts";
 import { onScreen } from "./camera.ts";
 import type { Controls } from "./input.ts";
 import type { Prediction } from "./prediction.ts";
@@ -18,6 +19,7 @@ const LIMIT = 0.95;
 /** Aim at the middle of a car, not the road beneath it. */
 const CAR_MIDDLE = 0.6;
 const LOCKED_COLOR = "#ff2020";
+const WATCHER_COLOR = "#ffffff";
 /**
  * In half screen heights. Smaller than LOCK_RADIUS, so locking on is more
  * forgiving than it looks.
@@ -133,12 +135,17 @@ export function updateReticles(game: Prediction | null, alpha: number) {
     return viewAt(key, shape, place);
   };
 
-  for (const r of game?.racers ?? []) {
+  const { racers = [], watcher } = game?.world ?? {};
+  for (const r of watcher ? [...racers, watcher] : racers) {
     const place = placeOf(game!, r, alpha);
     if (!place) continue;
     const view = show(`aim${r.id}`, AIMING, place);
     const progress = r.lock / LOCK_TICKS;
-    view.style.stroke = progress >= 1 ? LOCKED_COLOR : cssColor(r.id);
+    view.style.stroke = progress >= 1
+      ? LOCKED_COLOR
+      : r === watcher
+      ? WATCHER_COLOR
+      : cssColor(r.id);
     // Closes in on the outer ring while locking on.
     view.children[1].setAttribute("r", String(progress));
   }
@@ -162,7 +169,8 @@ export function updateReticles(game: Prediction | null, alpha: number) {
 function targeted({ world }: Prediction) {
   const ids = new Set([
     ...world.missiles.filter((m) => m.blind === 0).map((m) => m.target),
-    ...world.racers.filter((r) => r.launching > 0).map((r) => r.target),
+    ...[...world.racers, world.watcher].filter((r) => r && r.launching > 0)
+      .map((r) => r!.target),
   ]);
   return world.racers.filter((r) => ids.has(r.id) && isAlive(r))
     .map((r) => r.id);
@@ -174,11 +182,13 @@ interface Place {
   up: number;
 }
 
-function placeOf(game: Prediction, r: Racer, alpha: number) {
+function placeOf(game: Prediction, r: Racer | Watcher, alpha: number) {
   const fired = r.launching > 0 || r.cooldown > 0 ||
     hasMissile(game.world, r);
   const { locked, deathMissiles } = game.world;
-  if (isAlive(r) || locked > 0 || fired || !deathMissiles) return null;
+  if (locked > 0 || fired || !deathMissiles) return null;
+  if (!("car" in r)) return placeOfOurs(r.id);
+  if (isAlive(r)) return null;
   if (game.locals.includes(r)) return placeOfOurs(r.id);
   const { aim } = r.input;
   const target = game.racers.find((c) => c.id === aim?.car && isAlive(c));

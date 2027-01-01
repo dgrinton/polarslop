@@ -212,6 +212,12 @@ export const RULE_LIMITS: Record<keyof Rules, Limits> = {
   size: [50, 200],
 };
 
+/** Someone without a car, who watches the bots and fires missiles at them. */
+export type Watcher = Pick<
+  Racer,
+  "id" | "input" | "shots" | "target" | "lock" | "launching" | "cooldown"
+>;
+
 /** R lets the server attach its own data to each racer. */
 export interface World<R extends Racer = Racer> {
   racers: R[];
@@ -230,6 +236,8 @@ export interface World<R extends Racer = Racer> {
   rules: Rules;
   /** Those who are out can fire missiles. */
   deathMissiles: boolean;
+  /** Only in the demo. */
+  watcher?: Watcher;
   /** Ticks left of the countdown, during which nobody can drive or shoot. */
   locked: number;
 }

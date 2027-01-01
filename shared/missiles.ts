@@ -1,6 +1,6 @@
 /** Revenge for knocked-out players: lock on to a car, then launch a missile. */
 import { touchesFragile } from "./fragile.ts";
-import { type Car, DT, hasFallen, TOP_SPEED } from "./sim.ts";
+import { type Car, DT, hasFallen, IDLE, TOP_SPEED } from "./sim.ts";
 import {
   centreline,
   isDrivable,
@@ -27,6 +27,7 @@ import {
   MAX_IN_VIEW,
   type Missile,
   type Racer,
+  type Watcher,
   type World,
 } from "./world.ts";
 
@@ -97,27 +98,43 @@ const CLOSED = 0.3;
 const EDGE_MARGIN = 0.9;
 const FUSE_TICKS = 15 * 60;
 
+/** Their shots count up from far below 0, so that no car's ever have their ids. */
+const WATCHER_SHOTS = -1e9;
+export const createWatcher = (id: number): Watcher => ({
+  id,
+  input: { ...IDLE },
+  shots: WATCHER_SHOTS,
+  target: null,
+  lock: 0,
+  launching: 0,
+  cooldown: 0,
+});
+
 /** Players can't aim again until their missile is gone. */
-export const hasMissile = (world: World, { id }: Racer) =>
+export const hasMissile = (world: World, { id }: Pick<Racer, "id">) =>
   world.missiles.some((m) => m.owner === id);
 
 const isInReach = (world: World, target: Racer) =>
   isAlive(target) && fromLeader(world, target) <= MAX_IN_VIEW + LOCK_LEEWAY;
 
-/** Let everyone who's out aim, and fire once locked on. */
+/** Let everyone who's out aim, or is watching, and fire once locked on. */
 export function stepTargeting(world: World) {
-  for (const r of world.racers) {
+  const { racers, watcher } = world;
+  for (const r of watcher ? [...racers, watcher] : racers) {
     if (r.launching > 0) prepareLaunch(world, r);
     else aim(world, r);
   }
 }
 
-function aim(world: World, r: Racer) {
-  if (isAlive(r)) r.cooldown = FIRST_COOLDOWN;
-  else if (hasMissile(world, r)) r.cooldown = COOLDOWN;
-  else if (r.cooldown > 0) r.cooldown--;
+function aim(world: World, r: Racer | Watcher) {
+  const isDriving = "car" in r && isAlive(r);
+  if (isDriving) r.cooldown = FIRST_COOLDOWN;
+  else if (hasMissile(world, r)) {
+    // Those who are watching only have to wait until it's gone.
+    r.cooldown = r === world.watcher ? 1 : COOLDOWN;
+  } else if (r.cooldown > 0) r.cooldown--;
   const { aim, fire } = r.input;
-  const target = world.deathMissiles && !isAlive(r) &&
+  const target = world.deathMissiles && !isDriving &&
       world.locked === 0 && aim &&
       r.cooldown === 0 &&
       Math.hypot(aim.right, aim.up) < LOCK_RADIUS
@@ -138,7 +155,7 @@ function aim(world: World, r: Racer) {
  * Count down to the launch. It's off if the target's knocked out, or leaves the
  * screen.
  */
-function prepareLaunch(world: World, r: Racer) {
+function prepareLaunch(world: World, r: Racer | Watcher) {
   const target = world.racers.find((t) =>
     t.id === r.target && isInReach(world, t)
   );
@@ -150,7 +167,11 @@ function prepareLaunch(world: World, r: Racer) {
   r.lock = 0;
 }
 
-function launch(world: World, racer: Racer, { id, car }: Racer) {
+function launch(
+  world: World,
+  racer: Racer | Watcher,
+  { id, car }: Racer,
+) {
   const view = viewOf(world);
   if (!view) return;
   const { sideways, up } = placeOf(racer.id);
@@ -176,7 +197,7 @@ const heightAt = (gap: number) =>
 
 /** Someone's place in the formation, in metres. */
 function placeOf(owner: number) {
-  const [sideways, up] = FORMATION[owner % FORMATION.length];
+  const [sideways, up] = FORMATION.at(owner % FORMATION.length)!;
   return { sideways: sideways * SPACING.sideways, up: up * SPACING.up };
 }
 

@@ -13,6 +13,8 @@ import {
   isAlive,
   MAX_HEALTH,
   type Racer,
+  type Watcher,
+  type World,
 } from "../shared/world.ts";
 import { offScreen } from "./camera.ts";
 import { connectedPads } from "./gamepad.ts";
@@ -111,16 +113,28 @@ function banner(game: Prediction, round: Round) {
   return performance.now() < goUntil ? "GO!" : "";
 }
 
+/** How a missile is getting on. Empty before locking on to a car. */
+function missileHint(world: World, r: Racer | Watcher) {
+  if (hasMissile(world, r)) return "Missile away!";
+  if (r.launching > 0) return `Launching in ${Math.ceil(r.launching / 60)}…`;
+  if (r.lock >= LOCK_TICKS) return "Locked on: fire!";
+  return r.lock > 0 ? "Locking on…" : "";
+}
+
+const watcherHint = ({ world }: Prediction, watcher: Watcher) =>
+  missileHint(world, watcher) ||
+  (isTouch()
+    ? "Drag the target over a car to fire a missile at it"
+    : "Hold the target over a car to fire a missile at it");
+
 /** What a knocked-out player should do next. */
 function aimingHint({ world }: Prediction, me: Racer) {
-  if (hasMissile(world, me)) return "Missile away!";
-  if (me.launching > 0) return `Launching in ${Math.ceil(me.launching / 60)}…`;
+  const progress = missileHint(world, me);
+  if (progress) return progress;
   if (!world.deathMissiles) return "You're out until the next round";
   if (me.cooldown > 0) {
     return `You're out. Missile ready in ${Math.ceil(me.cooldown / 60)}…`;
   }
-  if (me.lock >= LOCK_TICKS) return "Locked on: fire!";
-  if (me.lock > 0) return "Locking on…";
   return isTouch() && me.owner === null
     ? "You're out. Drag the target over a car, and hold it there"
     : "You're out. Hold the target over a car (mouse, driving keys or stick)";
@@ -156,6 +170,7 @@ export function updateHud(
   paused: boolean,
 ) {
   const me = game?.me;
+  const watcher = game?.world.watcher;
   const driver = game && driverOf(game);
   const locals = game?.locals ?? [];
   const isRacing = game && round && game.world.locked === 0 &&
@@ -169,7 +184,7 @@ export function updateHud(
     const { vx, vz } = driver.car;
     speedEl.textContent = `${Math.round(Math.hypot(vx, vz) * 3.6)} km/h`;
   }
-  document.body.classList.toggle("aiming", !!me && !isAlive(me));
+  document.body.classList.toggle("aiming", !!watcher || !!me && !isAlive(me));
   fireEl.classList.toggle(
     "empty",
     !!me && isAlive(me) && !me.weapon,
@@ -183,7 +198,9 @@ export function updateHud(
     ]
       .filter(Boolean).join(" · ") || (isTouch() && me ? BOOST_HINT : "")
     : isRacing
-    ? lines(game, locals, (r) => hintFor(game, r, round))
+    ? watcher
+      ? watcherHint(game, watcher)
+      : lines(game, locals, (r) => hintFor(game, r, round))
     : "";
   if (hintEl.textContent !== hint) hintEl.textContent = hint;
   padHelpEl.hidden = connectedPads().length === 0;
