@@ -8,6 +8,8 @@ import {
   type Snapshot,
 } from "../shared/protocol.ts";
 import {
+  type Car,
+  carAt,
   hasFallen,
   IDLE,
   type Input,
@@ -23,6 +25,7 @@ import {
 } from "../shared/scoring.ts";
 import {
   ALL_WALLS,
+  comeBackAt,
   END_WALLS,
   MAX_PLAYERS,
   nearestStart,
@@ -83,6 +86,8 @@ export const STALEMATE_TICKS = 5 * 60;
 
 /** Mines and oil this close to a car's starting place are removed. */
 const CLEAR_AROUND_START = 5;
+/** While practicing, cars don't come back closer to others than this. */
+const CLEAR_OF_CARS = 7;
 
 const MAX_QUEUE = 30;
 /** Ticks without input before letting go of a player's controls. */
@@ -669,7 +674,7 @@ export class Game {
       const stuck = !isAlive(p) || isStranded(p.car);
       p.deadTicks = stuck ? p.deadTicks + 1 : 0;
       if (p.wantsKill) p.health = 0;
-      if (p.deadTicks > RESPAWN_TICKS) this.#respawn(p);
+      if (p.deadTicks > RESPAWN_TICKS) this.#respawn(p, this.#backOnRoad(p));
       if (p.wantsBoom) this.#boomBeside(p);
       p.wantsKill = p.wantsBoom = false;
     }
@@ -679,8 +684,23 @@ export class Game {
     return spawnCar(slot, this.start, this.world.rules.size / 100);
   }
 
-  #respawn(p: Player) {
-    p.car = this.#newCar(p.slot);
+  /** Near where it went off the road, or was wrecked. */
+  #backOnRoad(p: Player) {
+    const size = this.world.rules.size / 100;
+    // That's counted until it falls, so it's from when it was last on the road.
+    const spot = comeBackAt(
+      p.distance,
+      ({ x, z }) =>
+        this.players.every(({ car }) =>
+          car === p.car ||
+          Math.hypot(car.x - x, car.z - z) > CLEAR_OF_CARS * Math.max(1, size)
+        ),
+    );
+    return carAt(spot, size);
+  }
+
+  #respawn(p: Player, car: Car = this.#newCar(p.slot)) {
+    p.car = car;
     p.spawned = this.#tick;
     const { x, z } = p.car;
     const clear = (hazard: { x: number; z: number }) =>

@@ -129,10 +129,7 @@ Deno.test("a car that respawns nearby is shown there at once", () => {
   const client = new FakeClient(game, () => IDLE, () => 2);
   const { player, prediction } = client;
   run(game, [client], 60);
-  const { x, z } = player.car;
-  // Out of action, a few metres from its place on the grid.
-  Object.assign(player.car, { x: x + 2, z: z + 3 });
-  run(game, [client], 60);
+  // Out of action, so it comes back a few metres away.
   for (let i = 0; i < 600; i++) prediction.smooth(1 / 60);
   prediction.teleported.clear();
   let jumps = 0;
@@ -140,8 +137,8 @@ Deno.test("a car that respawns nearby is shown there at once", () => {
   run(game, [client], 300, () => {
     if (!prediction.teleported.delete(player.id)) return;
     const shown = prediction.pose(player.id, 1);
-    assertAlmostEquals(shown.x, x, 0.1);
-    assertAlmostEquals(shown.z, z, 0.1);
+    assertAlmostEquals(shown.x, player.car.x, 0.1);
+    assertAlmostEquals(shown.z, player.car.z, 0.1);
     jumps++;
   });
   assertEquals(jumps, 1);

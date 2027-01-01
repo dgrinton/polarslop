@@ -81,11 +81,13 @@ import {
   LAP_LENGTH,
   MAX_PLAYERS,
   nearestStart,
+  placeAt,
   progressAt,
   SEA_LEVEL,
   STARTS,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
+  TRACK_NAMES,
   type TrackName,
   TURN_RADIUS,
   useTrack,
@@ -836,6 +838,46 @@ Deno.test("one person alone can drive freely", () => {
   p.health = 0;
   run(game, 120);
   assertEquals(p.health, MAX_HEALTH);
+});
+
+Deno.test("someone practicing comes back near where they fell off", () => {
+  for (const track of TRACK_NAMES) {
+    // There, nothing falls off.
+    if (track === "speedway") continue;
+    const game = new Game({ pickups: false });
+    game.world.track = track;
+    useTrack(track);
+    const p = game.join()!;
+    run(game, COUNTDOWN_TICKS + 5);
+    for (let at = 30; at < LAP_LENGTH; at += 90) {
+      Object.assign(p.car, spawnCar(), placeAt({ progress: at, aside: 0 }), {
+        heading: headingAt(at),
+      });
+      p.distance = at;
+      // Off the road, and a long way down.
+      const spot = placeAt({ progress: at, aside: 0 });
+      p.car.y = spot.y - 30;
+      const { spawned } = p;
+      until(game, () => p.spawned !== spawned);
+      const back = (at - progressAt(p.car.x, p.car.z) + LAP_LENGTH) %
+        LAP_LENGTH;
+      assert(back > 5 && back < 130, `${track}: ${back} m back from ${at}`);
+      const { spawned: since } = p;
+      run(game, 120);
+      assertEquals(p.spawned, since, `${track}: fell off again from ${at}`);
+    }
+  }
+});
+
+Deno.test("people who practice together don't come back inside each other", () => {
+  const game = new Game({ pickups: false, minPlayers: Infinity });
+  const [a, b] = [game.join()!, game.join()!];
+  run(game, COUNTDOWN_TICKS + 5);
+  a.health = b.health = 0;
+  a.distance = b.distance = 100;
+  const spawned = game.players.map((p) => p.spawned);
+  until(game, () => game.players.every((p, i) => p.spawned !== spawned[i]));
+  assert(Math.hypot(a.car.x - b.car.x, a.car.z - b.car.z) > 5);
 });
 
 Deno.test("nobody moves or shoots during the countdown", () => {

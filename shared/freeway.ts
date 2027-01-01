@@ -637,12 +637,21 @@ const GRID_LENGTH = 32;
 const GRID_AHEAD = 8;
 /** With a gap ahead, they also need this much to get up to speed. */
 const RUN_UP = 90;
-/** And there has to be this much road on both sides. */
+
+/** Whether a car that starts there can get up to speed for the next gap. */
+export function canJumpFrom(start: number) {
+  for (let on = 0; on <= RUN_UP; on += 2) {
+    if (gapAt(start + on)) return false;
+  }
+  return true;
+}
+
+/** And there has to be this much road on both sides of the grid. */
 const GRID_ROOM = 5;
 function hasRoom(start: number) {
-  for (let on = -GRID_LENGTH; on <= RUN_UP; on += 2) {
+  if (!canJumpFrom(start)) return false;
+  for (let on = -GRID_LENGTH; on <= GRID_AHEAD; on += 2) {
     if (gapAt(start + on)) return false;
-    if (on > GRID_AHEAD) continue;
     const { left, right } = clearAt(start + on);
     if (Math.min(left, right) < GRID_ROOM) return false;
   }

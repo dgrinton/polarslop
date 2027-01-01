@@ -284,7 +284,11 @@ export interface Car extends Body {
 }
 
 export function spawnCar(id = 0, start?: number, size = 1): Car {
-  const slot = gridSlot(id, start, size);
+  return carAt(gridSlot(id, start, size), size);
+}
+
+/** One that stands still there. */
+export function carAt(slot: ReturnType<typeof gridSlot>, size = 1): Car {
   return {
     size,
     x: slot.x,

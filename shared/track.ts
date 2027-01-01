@@ -12,6 +12,7 @@
 import type { Surface } from "./body.ts";
 import {
   belowFreeway,
+  canJumpFrom,
   clearAt,
   FREEWAY,
   FREEWAY_PICKUPS,
@@ -691,13 +692,37 @@ const CAR_GAP = 3.7;
 export function gridSlot(id: number, start = STARTS[0], size = 1) {
   const gap = Math.max(ROW_GAP, CAR_GAP * size);
   const progress = start - 4 - Math.floor(id / 2) * gap;
-  const aside = id % 2 === 0 ? 2.5 : -2.5;
-  const { heading, slope } = guide.at(progress);
-  return {
-    ...placeAt({ progress, aside }),
-    heading,
-    pitch: 0 - Math.atan(slope),
-  };
+  return facingOn({ progress, aside: id % 2 === 0 ? 2.5 : -2.5 });
+}
+
+/** Where a car stands that's there, and faces the way round. */
+function facingOn(at: Beside) {
+  const { heading, slope } = guide.at(at.progress);
+  return { ...placeAt(at), heading, pitch: 0 - Math.atan(slope) };
+}
+
+/** Cars come back this far before the place where they went off the road. */
+const COME_BACK = 10;
+/** They need this much road on both sides, from here to this far ahead. */
+const COME_BACK_ROOM = 3.5;
+const COME_BACK_AHEAD = 12;
+
+/**
+ * Where to put a car back on the road, after it went off at some progress. It's
+ * in the middle, a little before that, or further if there's no room there.
+ */
+export function comeBackAt(
+  progress: number,
+  isFree: (place: { x: number; z: number }) => boolean,
+) {
+  for (let back = COME_BACK; back < LAP_LENGTH; back += 2) {
+    const at = ((progress - back) % LAP_LENGTH + LAP_LENGTH) % LAP_LENGTH;
+    if (roomFrom(at, COME_BACK_AHEAD) < COME_BACK_ROOM) continue;
+    if (isOn("freeway") && !canJumpFrom(at)) continue;
+    const spot = facingOn({ progress: at, aside: 0 });
+    if (isFree(spot)) return spot;
+  }
+  return gridSlot(0, nearestStart(progress));
 }
 
 /** Distance from the pickups to the turn before or after them. */
