@@ -1,10 +1,8 @@
 /** What a car leaves behind for a moment when it blinks. */
 // @ts-types="@types/three"
 import * as THREE from "three";
-// @ts-types="@types/three/addons/math/ConvexHull.js"
-import { ConvexHull } from "three/addons/math/ConvexHull.js";
-import { CENTRE_HEIGHT, HULL, spotOn } from "../shared/body.ts";
 import type { Effect } from "../shared/world.ts";
+import { createWholeCar, PIVOT } from "./car_parts.ts";
 import { play } from "./effects.ts";
 import { NOT_REFLECTED } from "./scene.ts";
 
@@ -12,46 +10,61 @@ type Blink = Extract<Effect, { kind: "blink" }>;
 
 /** How long its far end takes to get to the car, while its near end stays. */
 const STRETCH_SECONDS = 0.3;
-/** How long its near end then takes to catch up. */
-const FOLLOW_SECONDS = 0.15;
-const SECONDS = STRETCH_SECONDS + FOLLOW_SECONDS;
-/** A little bigger than the car, to cover all of it. */
-const MARGIN = 1.2;
+/** How long all of it then stays. */
+const LINGER_SECONDS = 0.25;
+/** How long its near end takes to catch up after that. */
+const FOLLOW_SECONDS = 0.3;
+const SECONDS = STRETCH_SECONDS + LINGER_SECONDS + FOLLOW_SECONDS;
+/** A little bigger than the car, so as not to flicker where it's the same. */
+const MARGIN = 1.04;
 /** With less than this between its ends, there's nothing to stretch. */
 const SHORTEST = 0.05;
 
+/** How many cars it shows, from where it was to where it went. */
+const CARS = 5;
 /**
- * Inverts how green everything behind it is. Inverting all of the colours would
- * turn the ice brown, but this makes it violet.
+ * What they can look like, in any order. Each inverts some of the red, green
+ * and blue of what's behind it: 1 for all of it, 0 for none. On the ice, which
+ * is nearly white, that gives the colors named.
  */
+const COLORS = [
+  [0, 1, 1], // red
+  [0, 0, 1], // yellow
+  [1, 0, 1], // green
+  [1, 0, 0], // cyan
+  [1, 1, 0], // blue
+  [0, 1, 0], // violet
+];
+/** How much of that is left on the sides that are turned away from the sky. */
+const SHADE = 0.6;
+
+const vertexShader = `
+  varying vec3 vInverted;
+  void main() {
+    #ifdef USE_INSTANCING_COLOR
+      vec3 up = normalize(mat3(instanceMatrix) * normal);
+      vInverted = instanceColor * mix(${SHADE}, 1.0, up.y * 0.5 + 0.5);
+    #endif
+    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix *
+      vec4(position, 1.0);
+  }`;
+/** Drawn first, so that only the nearest side of them inverts anything. */
+const depthMaterial = new THREE.ShaderMaterial({
+  vertexShader,
+  fragmentShader: "void main() {}",
+  colorWrite: false,
+  transparent: true,
+  side: THREE.DoubleSide,
+});
 const createMaterial = () =>
   new THREE.ShaderMaterial({
-    uniforms: {
-      /** From one end to the other, as the shape was made. */
-      way: { value: new THREE.Vector3(0, 0, 1) },
-      /** The same, but as it is now. */
-      end: { value: new THREE.Vector3(0, 0, 1) },
-      /** How much of it is gone again, from 0 to 1. */
-      gone: { value: 0 },
-    },
-    vertexShader: `
-      attribute float isFar;
-      uniform vec3 way;
-      uniform vec3 end;
-      varying float vAlong;
-      void main() {
-        vec3 at = position + (end - way) * isFar;
-        vAlong = dot(at, end) / max(dot(end, end), 0.01);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
-      }`,
+    vertexShader,
     fragmentShader: `
-      uniform float gone;
-      varying float vAlong;
+      varying vec3 vInverted;
       void main() {
-        if (gone > 0.0 && vAlong < gone) discard;
-        gl_FragColor = vec4(0.0, 1.0, 0.0, 1.0);
+        gl_FragColor = vec4(vInverted, 1.0);
       }`,
-    // Green, times what isn't there yet, and what is there of the others.
+    // These colors, times what isn't there yet, and what is there of the rest.
     blending: THREE.CustomBlending,
     blendSrc: THREE.OneMinusDstColorFactor,
     blendDst: THREE.OneMinusSrcColorFactor,
@@ -59,62 +72,74 @@ const createMaterial = () =>
     blendDstAlpha: THREE.OneFactor,
     transparent: true,
     depthWrite: false,
-    // Only once for each pixel, or the back would undo the front.
-    side: THREE.FrontSide,
+    depthFunc: THREE.EqualDepth,
+    side: THREE.DoubleSide,
   });
+const carShape = createWholeCar().translate(0, -PIVOT, 0);
+/** So small that it doesn't show. */
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
-/** Around a car at both ends, relative to where it started. */
-function createHull(blink: Blink, way: THREE.Vector3) {
-  const { heading, pitch, roll } = blink;
-  const car = { x: 0, y: 0, z: 0, heading, pitch, roll };
-  const near = HULL.map(([x, y, z]) => {
-    const spot = { x, y: y + CENTRE_HEIGHT, z };
-    const { size } = blink;
-    // Bigger around its middle, which is higher up in a bigger car.
-    const at = spotOn({ ...car, size: size * MARGIN }, spot);
-    at.y -= CENTRE_HEIGHT * size * (MARGIN - 1);
-    return new THREE.Vector3(at.x, at.y, at.z);
+/** A different color for each car, as far as they go. */
+function pickColors() {
+  const left = [...COLORS];
+  return Array.from({ length: CARS }, () => {
+    if (left.length === 0) left.push(...COLORS);
+    return left.splice(Math.floor(Math.random() * left.length), 1)[0];
   });
-  const far = new Set(near.map((p) => p.clone().add(way)));
-  const positions: number[] = [];
-  const isFar: number[] = [];
-  for (const face of new ConvexHull().setFromPoints([...near, ...far]).faces) {
-    let edge = face.edge;
-    do {
-      const { point } = edge.head();
-      positions.push(point.x, point.y, point.z);
-      isFar.push(far.has(point) ? 1 : 0);
-      edge = edge.next;
-    } while (edge !== face.edge);
-  }
-  return new THREE.BufferGeometry()
-    .setAttribute("position", new THREE.Float32BufferAttribute(positions, 3))
-    .setAttribute("isFar", new THREE.Float32BufferAttribute(isFar, 1));
 }
 
 function createBlink(blink: Blink) {
-  const { x, y, z, toX, toY, toZ, vx, vz } = blink;
+  const { x, y, z, toX, toY, toZ, vx, vz, size } = blink;
   const material = createMaterial();
-  const { way, end, gone } = material.uniforms;
-  /** To where the car is by then, or it would be left behind at speed. */
-  const reach = (to: THREE.Vector3, seconds: number) =>
-    to.set(toX + vx * seconds - x, toY - y, toZ + vz * seconds - z);
-  const geometry = createHull(blink, reach(way.value, STRETCH_SECONDS));
-  material.addEventListener("dispose", () => geometry.dispose());
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.set(x, y, z);
-  mesh.layers.set(NOT_REFLECTED);
-  // After smoke and the like, so that it inverts those too.
-  mesh.renderOrder = 1;
-  // It gets longer than it was made.
-  mesh.frustumCulled = false;
+  const cars = new THREE.InstancedMesh(carShape, material, CARS);
+  const depths = new THREE.InstancedMesh(carShape, depthMaterial, CARS);
+  depths.instanceMatrix = cars.instanceMatrix;
+  pickColors().forEach(([r, g, b], i) =>
+    cars.setColorAt(i, new THREE.Color(r, g, b))
+  );
+  material.addEventListener("dispose", () => {
+    cars.dispose();
+    depths.dispose();
+  });
+  const root = new THREE.Group().add(depths, cars);
+  // After smoke and the like, so that they invert those too.
+  depths.renderOrder = 1;
+  cars.renderOrder = 2;
+  for (const mesh of [depths, cars]) {
+    mesh.layers.set(NOT_REFLECTED);
+    mesh.frustumCulled = false;
+  }
+
+  const start = new THREE.Vector3(x, y, z);
+  // To where the car is by then, or it would be left behind at speed.
+  const end = new THREE.Vector3(
+    toX + vx * STRETCH_SECONDS,
+    toY,
+    toZ + vz * STRETCH_SECONDS,
+  );
+  const turn = new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(blink.pitch, blink.heading, blink.roll, "YXZ"),
+  );
+  const scale = new THREE.Vector3().setScalar(size * MARGIN);
+  const places = Array.from({ length: CARS }, (_, i) => {
+    const at = start.clone().lerp(end, i / (CARS - 1));
+    at.y += PIVOT * size;
+    return new THREE.Matrix4().compose(at, turn, scale);
+  });
   return {
-    mesh,
+    root,
     material,
+    /** Each appears as the far end gets there, until the near end does. */
     update(seconds: number) {
-      reach(end.value, Math.max(seconds, STRETCH_SECONDS))
-        .multiplyScalar(Math.min(1, seconds / STRETCH_SECONDS));
-      gone.value = Math.max(0, seconds - STRETCH_SECONDS) / FOLLOW_SECONDS;
+      const reached = seconds / STRETCH_SECONDS;
+      const gone = (seconds - STRETCH_SECONDS - LINGER_SECONDS) /
+        FOLLOW_SECONDS;
+      places.forEach((place, i) => {
+        const along = i / (CARS - 1);
+        const isThere = along <= reached && along >= gone;
+        cars.setMatrixAt(i, isThere ? place : NOWHERE);
+      });
+      cars.instanceMatrix.needsUpdate = true;
     },
   };
 }
@@ -124,11 +149,11 @@ export const createBlinkSample = () =>
   createBlink({
     ...{ kind: "blink", id: 0, x: 0, y: 0, z: 0, toX: 0, toY: 0, toZ: 1 },
     ...{ vx: 0, vz: 0, heading: 0, pitch: 0, roll: 0, size: 1 },
-  }).mesh;
+  }).root;
 
 export function showBlink(blink: Blink) {
   const { x, y, z, toX, toY, toZ } = blink;
   if (Math.hypot(toX - x, toY - y, toZ - z) < SHORTEST) return;
-  const { mesh, material, update } = createBlink(blink);
-  play(mesh, material, SECONDS, (t) => update(t * SECONDS));
+  const { root, material, update } = createBlink(blink);
+  play(root, material, SECONDS, (t) => update(t * SECONDS));
 }

@@ -481,6 +481,20 @@ export function createBody(kind: Kind) {
   };
 }
 
+/** Everything in one shape, wheels too, for when it's all in one color. */
+export function createWholeCar() {
+  const wheels = [-1, 1].flatMap((side) =>
+    [-1, 1].map((end) =>
+      WHEEL.clone().rotateY(side < 0 ? Math.PI : 0)
+        .translate(side * WHEEL_X, WHEEL_RADIUS, end * WHEEL_Z)
+    )
+  );
+  return mergeGeometries([
+    ...KINDS.map((kind) => WHOLE[kind].geometry),
+    ...wheels,
+  ]);
+}
+
 /** A panel by itself, around its own middle. */
 function loosePiece(panel: Panel) {
   const shapes: Shapes = SHAPES[panel];
