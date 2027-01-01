@@ -5,8 +5,39 @@
  */
 import { type createGuide, rightOf } from "./guide.ts";
 
-/** From the middle of the road to its edges. It's narrower than in the city. */
-export const HALF_LANE = 5.6;
+/** From the middle of the road to its edges, on average. See WIDTHS. */
+const HALF_LANE = 5.6;
+/**
+ * The same at these places, in metres along the lap. It's wide where cars can
+ * pass each other, in the hairpins and at the shrine, and narrow in between.
+ */
+const WIDTHS: readonly { at: number; half: number }[] = [
+  { at: 1500, half: 5.4 },
+  // The village street.
+  { at: 1545, half: 4.3 },
+  { at: 1600, half: 4.3 },
+  { at: 1635, half: 7.8 },
+  // Up the hairpins.
+  { at: 1665, half: 5 },
+  { at: 1700, half: 8 },
+  { at: 1755, half: 8 },
+  { at: 1787, half: 4.3 },
+  { at: 1820, half: 8 },
+  { at: 1875, half: 8 },
+  { at: 1915, half: 5 },
+  { at: 1965, half: 4.2 },
+  // In front of the shrine.
+  { at: 2005, half: 10 },
+  { at: 2045, half: 10 },
+  // Down the other side.
+  { at: 2085, half: 4.4 },
+  { at: 2125, half: 7.6 },
+  { at: 2152, half: 4.3 },
+  { at: 2182, half: 7.6 },
+  { at: 2214, half: 4.3 },
+  { at: 2250, half: 7.4 },
+  { at: 2300, half: 4.8 },
+];
 /** How high the walls of the banks are, and how far down the drops go at once. */
 export const BANK = 2.2;
 export const DROP = 3.2;
@@ -19,48 +50,40 @@ const CHANGING = 12;
 
 /** South of this line the city ends, and from the next on it's all country. */
 export const CITY_END = -322;
-const COUNTRY = -385;
+const COUNTRY = -362;
 
 /** Hills and hollows beside the road: where, how high, and how far they reach. */
 const SHAPES = [
-  // Above the hairpins, and round the top.
-  { x: -160, z: -715, y: 112, wide: 80 },
-  { x: -250, z: -715, y: 118, wide: 80 },
-  { x: -345, z: -745, y: 116, wide: 90 },
-  { x: -40, z: -690, y: 72, wide: 60 },
-  { x: -470, z: -660, y: 104, wide: 70 },
-  { x: -450, z: -585, y: 84, wide: 45 },
+  // Above the hairpins, and behind the shrine.
+  { x: -60, z: -590, y: 62, wide: 60 },
+  { x: -150, z: -610, y: 78, wide: 70 },
+  { x: -250, z: -670, y: 84, wide: 75 },
+  { x: -350, z: -610, y: 66, wide: 65 },
+  { x: -40, z: -515, y: 34, wide: 45 },
   // Out over the valley from the way down.
-  { x: -365, z: -610, y: 44, wide: 50 },
-  { x: -355, z: -545, y: 30, wide: 50 },
-  { x: -385, z: -500, y: 34, wide: 40 },
-  { x: -500, z: -530, y: 70, wide: 45 },
-  { x: -500, z: -455, y: 22, wide: 70 },
-  { x: -480, z: -400, y: 6, wide: 60 },
-  { x: -370, z: -430, y: 12, wide: 55 },
-  // Between the hairpins.
-  { x: -40, z: -610, y: 30, wide: 50 },
-  { x: -365, z: -580, y: 24, wide: 30 },
+  { x: -370, z: -530, y: 46, wide: 45 },
+  { x: -385, z: -450, y: 34, wide: 50 },
+  { x: -340, z: -385, y: 12, wide: 45 },
+  { x: -245, z: -505, y: 20, wide: 35 },
+  { x: -235, z: -440, y: 2, wide: 45 },
   // The valley, with terraces up its sides.
-  { x: -130, z: -420, y: -8, wide: 90 },
-  { x: -200, z: -470, y: -6, wide: 90 },
-  { x: -270, z: -500, y: 0, wide: 60 },
-  { x: -300, z: -430, y: -4, wide: 80 },
-  { x: 30, z: -400, y: 4, wide: 60 },
-  { x: 90, z: -450, y: 16, wide: 80 },
-  { x: 10, z: -520, y: 14, wide: 70 },
+  { x: -125, z: -385, y: -5, wide: 75 },
+  { x: -195, z: -390, y: -4, wide: 60 },
+  { x: 25, z: -400, y: 0, wide: 70 },
+  { x: 70, z: -470, y: 10, wide: 70 },
+  { x: -25, z: -465, y: 12, wide: 40 },
 ];
 /** The same for each bit of the road: the land leads up to it. */
 const ROAD_WIDE = 7;
 
 /** Level ground next to the road at the top, for the shrine. */
-export const SHRINE = { x: -336, z: -716, y: 82.3, radius: 31 };
+export const SHRINE = { x: -264, z: -599, y: 44.3, radius: 30 };
 
 /** Rice grows in these places, in steps this high. */
 export const PADDIES = [
-  { x: -135, z: -425, radius: 85 },
-  { x: 65, z: -440, radius: 88 },
-  { x: -235, z: -425, radius: 55 },
+  { x: -130, z: -392, radius: 72 },
+  { x: 26, z: -400, radius: 52 },
+  { x: -215, z: -410, radius: 42 },
 ];
 export const TERRACE = 1.7;
 /** How much of each step is flat. */
@@ -85,9 +108,19 @@ export const paddyAt = (x: number, z: number) =>
     ),
   );
 
+/** From one of the widths to the next. */
+function laneAt(progress: number) {
+  const next = WIDTHS.findIndex(({ at }) => at > progress);
+  if (next === 0) return WIDTHS[0].half;
+  if (next < 0) return WIDTHS[WIDTHS.length - 1].half;
+  const [a, b] = [WIDTHS[next - 1], WIDTHS[next]];
+  return mix(a.half, b.half, smooth(a.at, b.at, progress));
+}
+
 export function createCountryside(
   line: ReturnType<typeof createGuide>,
-  halfRoad: number,
+  /** From the middle of the road to its edges, outside the country. */
+  halfRoad: (progress: number) => number,
   street: number,
 ) {
   const metres = Math.ceil(line.length);
@@ -167,7 +200,7 @@ export function createCountryside(
   const partAt = (progress: number) =>
     smooth(0, NARROWING, Math.min(progress - from, to - progress));
   const halfAt = (progress: number) =>
-    mix(halfRoad, HALF_LANE, partAt(progress));
+    mix(halfRoad(progress), laneAt(progress), partAt(progress));
   /** How much the edges move out per metre. */
   const halfChange = (
     progress: number,

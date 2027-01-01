@@ -85,8 +85,16 @@ export function createSideRoad(
 
   return {
     ...plan,
+    half: SIDE_HALF,
     clear,
+    /** It never meets the freeway again. */
+    clearUntil: Infinity,
     mouth,
+    /** The part of the lap next to where they meet. */
+    mouths: [{
+      from: Math.min(at, at + way * mouth),
+      to: Math.max(at, at + way * mouth),
+    }],
     headingAt: (along: number) =>
       heading + turnWay * Math.min(along, BEND) / RADIUS,
 

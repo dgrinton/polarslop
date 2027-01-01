@@ -13,6 +13,7 @@ import {
   halfRoadAt,
   HOLES,
   isClosedOff,
+  isRamp,
   PARAPET_HEIGHT,
   parapetsAt,
   STREET,
@@ -21,6 +22,7 @@ import {
 import { Boxes, pictures, type Place, Quads, SIGN_FONT } from "./boxes.ts";
 import { buildCountryside, POLE_GAP, POLES_FROM } from "./countryside.ts";
 import { seeThrough } from "./kit.ts";
+import { isMirrored } from "./mirror.ts";
 import { DRAWN_NOISE, noisePicture } from "./noise_picture.ts";
 import { ROAD_COLORS, scene } from "./scene.ts";
 import { buildSideRoads } from "./side_roads.ts";
@@ -37,7 +39,7 @@ const PARAPET_WIDTH = 0.35;
 /** Out of town, it only stands on them when it's this far off the ground. */
 const PIERS_FROM = 4;
 /** What the road looks like, for its shader. */
-const ASPHALT = 0, CONCRETE = 1, PLATES = 2, RAMP = 3, LANE = 4;
+const ASPHALT = 0, CONCRETE = 1, PLATES = 2, RAMP = 3, LANE = 4, SLIP = 5;
 
 const CONCRETE_COLOR = 0x8d929c;
 const GIRDER = 0x5f7f78;
@@ -64,7 +66,11 @@ function lookAt(progress: number) {
   const work = WORKS.find((w) =>
     Math.abs(offFrom(w.at, progress)) < w.length / 2 + w.ramp
   );
-  if (!work) return COUNTRYSIDE.partAt(progress) > 0.5 ? LANE : ASPHALT;
+  if (!work) {
+    if (COUNTRYSIDE.partAt(progress) > 0.5) return LANE;
+    const isNarrow = isRamp(progress) || COUNTRYSIDE.has(progress);
+    return isNarrow ? SLIP : ASPHALT;
+  }
   return (work.left ?? 0) < 0 && (work.right ?? 0) < 0 ? PLATES : CONCRETE;
 }
 
@@ -104,18 +110,20 @@ function roadMaterial() {
         float fine = noise(vFlat * 3.0);
         vec3 road;
         float blur = fwidth(along) + 0.02;
-        float lane = step(3.5, vRoad.z);
+        // A single lane on the ramps, with nothing down the middle.
+        float slip = step(4.5, vRoad.z);
+        float lane = step(3.5, vRoad.z) - slip;
         if (vRoad.z < 0.5 || vRoad.z > 2.5) {
           road = ${glsl(ROAD_COLORS.asphalt)} *
             (0.68 + 0.2 * rough + 0.1 * fine);
           float edge = 1.0 - smoothstep(0.08, 0.13, abs(abs(aside) - 6.3));
           float dash = (1.0 - smoothstep(0.08, 0.13, abs(aside))) *
             step(mod(along, 12.0), 5.0);
-          road = mix(road, vec3(0.82), 0.85 * max(edge, dash * (1.0 - lane)));
+          road = mix(road, vec3(0.82), 0.85 * max(edge, dash * (1.0 - lane - slip)));
           // No overtaking in the mountains.
           float middle = 1.0 - smoothstep(0.08, 0.13, abs(aside));
           road = mix(road, ${glsl(0xd99a2b)}, 0.85 * lane * middle);
-          if (vRoad.z > 2.5 && lane < 0.5) {
+          if (vRoad.z > 2.5 && vRoad.z < 3.5) {
             // Arrows up the ramp.
             float arrow = mod(along + abs(aside) * 0.55, 6.0);
             float mark = smoothstep(0.0, blur, arrow) *
@@ -268,19 +276,20 @@ function buildParapets() {
       if (!parapetsAt(metre)[side] || COUNTRYSIDE.has(metre)) continue;
       if (isClosedOff({ progress: metre + 0.5, aside: way })) continue;
       const [p, q] = [metre, Math.min(metre + 1, LAP)];
-      const shape: [aside: number, up: number][] = [
-        [HALF_ROAD, 0],
-        [HALF_ROAD + 0.1, PARAPET_HEIGHT],
-        [HALF_ROAD + PARAPET_WIDTH, PARAPET_HEIGHT],
-        [HALF_ROAD + PARAPET_WIDTH, -DECK],
+      const [near, far] = [halfRoadAt(p), halfRoadAt(q)];
+      const shape: [out: number, up: number][] = [
+        [0, 0],
+        [0.1, PARAPET_HEIGHT],
+        [PARAPET_WIDTH, PARAPET_HEIGHT],
+        [PARAPET_WIDTH, -DECK],
       ];
       for (let i = 1; i < shape.length; i++) {
         const [[a, low], [b, high]] = [shape[i - 1], shape[i]];
         quads.add([
-          at(p, way * a, low),
-          at(q, way * a, low),
-          at(q, way * b, high),
-          at(p, way * b, high),
+          at(p, way * (near + a), low),
+          at(q, way * (far + a), low),
+          at(q, way * (far + b), high),
+          at(p, way * (near + b), high),
         ]);
       }
     }
@@ -326,7 +335,7 @@ function buildFrames() {
     if (isClosedOff({ progress, aside: -1 })) continue;
     if (COUNTRYSIDE.partAt(progress) > 0.2) continue;
     const post = (aside: number, up: number) => at(progress, aside, up);
-    const foot = -HALF_ROAD - 0.6;
+    const foot = -halfRoadAt(progress) - 0.6;
     const pole = [0.16, LAMP_HEIGHT + DECK, 0.16] as Place;
     solid.add(pole, post(foot, (LAMP_HEIGHT - DECK) / 2), GIRDER, { heading });
     solid.add([2.4, 0.12, 0.14], post(foot + 1.1, LAMP_HEIGHT), GIRDER, {
@@ -455,7 +464,9 @@ const GANTRIES = [
   { progress: 690, board: 2 },
   { progress: 852, board: 3 },
   { progress: 1068, board: 1 },
-  { progress: 1280, board: 0 },
+  { progress: 1280, board: 4 },
+  { progress: 1374, board: 5 },
+  { progress: 2415, board: 6 },
 ];
 const BOARD = { wide: 9, high: 3.1, up: 10 };
 
@@ -491,12 +502,43 @@ function buildGantries(solid: Boxes) {
       ctx.font = "900 62px sans-serif";
       ctx.fillText("NO ROAD - JUMP!", 0, 54, 540);
     },
+    (ctx) => {
+      ctx.fillStyle = "#15120c";
+      ctx.fillRect(-300, -102, 600, 204);
+      ctx.fillStyle = "#ff5a3c";
+      ctx.font = `900 88px ${SIGN_FONT}`;
+      ctx.fillText("本線 通行止", 0, -34, 570);
+      ctx.font = "900 54px sans-serif";
+      ctx.fillText("FREEWAY CLOSED - EXIT", 0, 54, 560);
+    },
+    (ctx) => {
+      ctx.fillStyle = "#0b6b43";
+      ctx.fillRect(-300, -102, 600, 204);
+      ctx.strokeStyle = ctx.fillStyle = "#f4fff8";
+      ctx.lineWidth = 7;
+      ctx.strokeRect(-290, -92, 580, 184);
+      // The arrow points the way it goes, also when everything is mirrored.
+      const way = isMirrored() ? -1 : 1;
+      ctx.font = `900 82px ${SIGN_FONT}`;
+      ctx.fillText("出口 白熊村", -60 * way, -26, 420);
+      ctx.font = "700 44px sans-serif";
+      ctx.fillText("EXIT  Shirokuma", -60 * way, 50, 420);
+      ctx.lineWidth = 24;
+      ctx.beginPath();
+      ctx.moveTo(180 * way, 45);
+      ctx.lineTo(255 * way, -40);
+      ctx.moveTo(195 * way, -45);
+      ctx.lineTo(260 * way, -45);
+      ctx.lineTo(260 * way, 20);
+      ctx.stroke();
+    },
+    green("東京方面 入口", "Tokyo  Entrance", "C1"),
   ]);
   const boards = new Quads();
   const { wide, high, up } = BOARD;
   for (const { progress, board } of GANTRIES) {
     const { heading } = FREEWAY.at(progress);
-    const post = HALF_ROAD + 0.9;
+    const post = halfRoadAt(progress) + 0.9;
     for (const aside of [-post, post]) {
       const pole = up + high / 2 + DECK;
       solid.add(

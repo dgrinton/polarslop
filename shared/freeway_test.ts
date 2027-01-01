@@ -2,6 +2,7 @@ import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Game } from "../server/game.ts";
 import { CAR_WIDTH } from "./body.ts";
 import {
+  BYPASS,
   clearAt,
   CLIFFS,
   COUNTRYSIDE,
@@ -207,6 +208,36 @@ onFreeway("closed roads meet the freeway, and are as high as it there", () => {
         assert(y > STREET + 5);
       }
     }
+  }
+});
+
+onFreeway("the closed freeway goes from the off-ramp to the on-ramp", () => {
+  const { length, half, innerAt, mouths } = BYPASS;
+  for (let along = 1; along < length; along += 3) {
+    const inner = innerAt(along);
+    for (const out of [inner + 0.1, half - 0.1]) {
+      if (out < inner) continue;
+      const { x, y, z } = BYPASS.place({ along, out });
+      const spot = BYPASS.beside(x, z)!;
+      assertAlmostEquals(spot.along, along, 1e-6);
+      assertAlmostEquals(spot.out, out, 1e-6);
+      assertAlmostEquals(surfaceAt(x, z)!.y, y, 0.01);
+    }
+  }
+  for (const { from, to } of mouths) {
+    for (let progress = from + 3; progress < to - 3; progress++) {
+      const edge = deckAt(progress).left.to;
+      assert(isClosedOff({ progress, aside: -edge }));
+      assert(parapetsAt(progress).left, `open at ${progress}`);
+      // No step from one to the other.
+      const past = placeAt({ progress, aside: -edge - 0.01 });
+      assertAlmostEquals(surfaceAt(past.x, past.z)!.y, past.y, 0.05);
+    }
+    // Those who don't take the ramp end up against the barriers.
+    const car = carAt((from + to) / 2, 0, Math.PI / 4, 15);
+    for (let i = 0; i < 120; i++) stepCar(car, { ...IDLE, throttle: 1 });
+    const { progress, aside } = besideTrack(car.x, car.z);
+    assert(-aside < deckAt(progress).left.to, `through at ${from}`);
   }
 });
 

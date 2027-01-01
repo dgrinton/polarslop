@@ -2,7 +2,8 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { CITY_END } from "../shared/countryside.ts";
-import { FREEWAY, SIDE_ROADS, STREET } from "../shared/freeway.ts";
+import { CLOSED_ROADS, FREEWAY, STREET } from "../shared/freeway.ts";
+import { SIDE_HALF } from "../shared/side_road.ts";
 import {
   Boxes,
   luck,
@@ -275,9 +276,10 @@ export function buildTokyo() {
       if (far < CLEAR) continue;
       const isOutside = [i, j].some((n) => n < -2 * BLOCKS || n >= 2 * BLOCKS);
       if (isOutside && far > NIGHT_FOG.far) continue;
-      const isInWay = SIDE_ROADS.some((road) => {
+      const isInWay = CLOSED_ROADS.some((road) => {
         const spot = road.beside(x, z);
-        return spot && Math.abs(spot.out) < SIDE_CLEAR &&
+        return spot &&
+          Math.abs(spot.out) < SIDE_CLEAR + road.half - SIDE_HALF &&
           spot.along < road.length + SIDE_CLEAR;
       });
       if (isInWay) continue;

@@ -39,7 +39,7 @@ const RAIL = 0xd5dade;
 
 /** The land is drawn in squares this wide near the road, and wider further off. */
 const SQUARE = 4;
-const NEAR_LAND = { west: -540, east: 170, south: -790 };
+const NEAR_LAND = { west: -430, east: 130, south: -690 };
 const WIDENING = 1.22;
 const LAND_ENDS = 620;
 /** The steps of the rice fields need smaller squares. */
@@ -568,16 +568,16 @@ const clearOf = (x: number, z: number, others: Place[], far: number) =>
   others.every(([a, , b]) => Math.hypot(a - x, b - z) > far);
 
 /** Along the road through the rice fields, and up to where it gets steep. */
-const VILLAGE = { from: 1575, to: 1800, houses: 46 };
+const VILLAGE = { from: 1515, to: 1690, houses: 34 };
 function addVillage(builder: Builder) {
   const houses: Place[] = [];
   for (let n = 0; n < 400 && houses.length < VILLAGE.houses; n++) {
     const progress = VILLAGE.from +
       (VILLAGE.to - VILLAGE.from) * luck(n, 11);
     const way = luck(n, 12) < 0.5 ? -1 : 1;
-    const out = 11 + 34 * luck(n, 13) ** 1.5;
+    const out = 8.5 + 26 * luck(n, 13) ** 1.5;
     const { x, z } = beside(progress, way, out);
-    if (offRoad(x, z) < 10 || !clearOf(x, z, houses, 14)) continue;
+    if (offRoad(x, z) < 8 || !clearOf(x, z, houses, 12.5)) continue;
     const y = groundAt(x, z);
     const near = [[-4, -4], [4, -4], [-4, 4], [4, 4]].map(([a, b]) =>
       groundAt(x + a, z + b)
@@ -588,7 +588,7 @@ function addVillage(builder: Builder) {
     addHouse(builder.at(houses.at(-1)!, heading + 0.3 * luck(n, 15)), n);
   }
   // Paper lanterns on lines across the road.
-  for (let progress = 1592; progress < 1790; progress += 33) {
+  for (let progress = 1528; progress < 1690; progress += 18) {
     const { x, y, z, heading } = FREEWAY.at(progress);
     const site = builder.at([x, y, z], heading);
     const half = halfRoadAt(progress) + 0.9;
@@ -724,7 +724,7 @@ function addShrine(builder: Builder) {
 }
 
 /** Big gates over the road: on the way into the country, and to the shrine. */
-const GATES = [1530, 2385, 2498];
+const GATES = [1488, 1962, 1974, 1986, 2066];
 function addGates(builder: Builder) {
   for (const progress of GATES) {
     const { x, y, z, heading } = FREEWAY.at(progress);
@@ -733,9 +733,9 @@ function addGates(builder: Builder) {
     addTorii(site, 2 * halfRoadAt(progress) + 2.2, 13.5);
   }
   // And one that stands in the water.
-  const [x, z] = [-118, -432];
+  const [x, z] = [-158, -392];
   addTorii(builder.at([x, groundAt(x, z) - 0.5, z], 0.5), 9, 10);
-  for (let progress = 2390; progress < 2500; progress += 12) {
+  for (let progress = 1990; progress < 2064; progress += 8) {
     for (const way of [-1, 1]) {
       if (COUNTRYSIDE.bankAt(progress, way < 0 ? "left" : "right") < 1) {
         continue;
@@ -788,11 +788,15 @@ function groundBelow(site: Site, half: number) {
 
 /** Boards with arrows round the tightest bends, and mirrors to see past them. */
 const TIGHT = [
-  { from: 1908, to: 1965, way: -1, point: 1 },
-  { from: 2145, to: 2173, way: 1, point: -1 },
-  { from: 2530, to: 2570, way: 1, point: -1 },
-  { from: 2590, to: 2604, way: -1, point: 1 },
-  { from: 2685, to: 2725, way: 1, point: -1 },
+  // Down the off-ramp.
+  { from: 1394, to: 1422, way: -1, point: 1 },
+  { from: 1700, to: 1755, way: -1, point: 1 },
+  { from: 1820, to: 1875, way: 1, point: -1 },
+  { from: 2056, to: 2092, way: 1, point: -1 },
+  { from: 2112, to: 2140, way: -1, point: 1 },
+  { from: 2161, to: 2193, way: 1, point: -1 },
+  // At the bottom of the on-ramp.
+  { from: 2426, to: 2447, way: 1, point: -1 },
 ];
 function buildArrows(builder: Builder) {
   const boards = new Quads();
@@ -828,6 +832,8 @@ function buildArrows(builder: Builder) {
       ], part(point < 0 ? 0 : 1));
     }
     const middle = (from + to) / 2;
+    // There's nothing to stand on beside the ramps.
+    if (!COUNTRYSIDE.has(middle)) continue;
     const spot = beside(middle, way, 1.6);
     const base = groundAt(spot.x, spot.z);
     const site = builder.at([spot.x, base, spot.z], headingAt(middle - 12));
@@ -842,11 +848,11 @@ function buildArrows(builder: Builder) {
 }
 
 /** Lamps on wooden poles, with wires from one to the next. */
-export const POLE_GAP = 42;
-export const POLES_FROM = 1515;
+export const POLE_GAP = 30;
+export const POLES_FROM = 1478;
 function addPoles(builder: Builder) {
   let last: Place | null = null;
-  for (let p = POLES_FROM; p < 3040; p += POLE_GAP) {
+  for (let p = POLES_FROM; p < 2325; p += POLE_GAP) {
     // Wires never hang over the road.
     const { x, z } = beside(p, -1, 2.6);
     const road = FREEWAY.at(p);
@@ -892,9 +898,9 @@ function addFarming(builder: Builder) {
 }
 
 /** One in each square of this size at most, where there's room. */
-const TREE_GAP = 8;
+const TREE_GAP = 7;
 /** They keep this far from the edge of the road. */
-const TREES_FROM = 7.5;
+const TREES_FROM = 6;
 function buildTrees(houses: Place[]) {
   const cedars = new Copies();
   const cherries = new Copies();
@@ -917,7 +923,7 @@ function buildTrees(houses: Place[]) {
         cherries.add([x, y - 0.2, z], { size: [high, high, high], heading });
         continue;
       }
-      const isThin = z > -470;
+      const isThin = z > -455;
       if (luck(i, j, 5) < (isThin ? 0.75 : 0.28 + out / 400)) continue;
       if (luck(i, j, 6) < (isThin ? 0.45 : 0.04)) {
         const high = 8 * size;
@@ -934,11 +940,11 @@ function buildTrees(houses: Place[]) {
 
 /** What the signs at the side of the road say. */
 const SIGNS = [
-  { progress: 1500, way: 1, text: ["白熊村", "Shirokuma Village"] },
-  { progress: 1815, way: 1, text: ["急カーブ", "STEEP & WINDING"] },
-  { progress: 2375, way: 1, text: ["氷熊神社", "Ice Bear Shrine"] },
-  { progress: 2514, way: 1, text: ["猿に注意", "SNOW MONKEYS"] },
-  { progress: 2960, way: -1, text: ["東京", "Tokyo 5 km"] },
+  { progress: 1506, way: -1, text: ["白熊村", "Shirokuma Village"] },
+  { progress: 1672, way: 1, text: ["急カーブ", "STEEP & WINDING"] },
+  { progress: 1948, way: 1, text: ["氷熊神社", "Ice Bear Shrine"] },
+  { progress: 2080, way: 1, text: ["猿に注意", "SNOW MONKEYS"] },
+  { progress: 2272, way: -1, text: ["東京", "Tokyo 5 km"] },
 ];
 function buildSigns(builder: Builder) {
   const boards = new Quads();

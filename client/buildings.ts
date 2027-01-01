@@ -1,7 +1,7 @@
 /** The buildings of Tokyo, in a few shapes, and the bridges between them. */
 // @ts-types="@types/three"
 import * as THREE from "three";
-import { FREEWAY, SIDE_ROADS, STREET } from "../shared/freeway.ts";
+import { CLOSED_ROADS, FREEWAY, STREET } from "../shared/freeway.ts";
 import { Boxes, luck, type Place } from "./boxes.ts";
 import { seeThrough } from "./kit.ts";
 import { NOT_REFLECTED } from "./scene.ts";
@@ -789,7 +789,7 @@ export class Buildings {
 /** Whether a bridge there is clear of the freeway, and of closed roads. */
 function isClear(x: number, z: number) {
   if (Math.abs(FREEWAY.beside(x, z).aside) < BRIDGE_CLEAR) return false;
-  return SIDE_ROADS.every((road) => {
+  return CLOSED_ROADS.every((road) => {
     const spot = road.beside(x, z);
     return !spot || Math.abs(spot.out) > BRIDGE_CLEAR ||
       spot.along > road.length + BRIDGE_CLEAR;

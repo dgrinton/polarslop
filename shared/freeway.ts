@@ -13,13 +13,14 @@ import {
   type Height,
   rightOf,
 } from "./guide.ts";
+import { createBypass } from "./bypass.ts";
 import { BANK, createCountryside } from "./countryside.ts";
 import type { MaterialName } from "./materials.ts";
 import { upFrom } from "./mountain.ts";
-import { createSideRoad, SIDE_HALF, type SideRoadPlan } from "./side_road.ts";
+import { createSideRoad, type SideRoadPlan } from "./side_road.ts";
 
 /** Going round to the left, more or less. */
-const CORNERS: readonly Corner[] = [
+const IN_CITY: readonly Corner[] = [
   { x: -160, z: 230, radius: 60 },
   { x: 10, z: 250, radius: 55 },
   { x: 90, z: 150, radius: 45 },
@@ -27,32 +28,34 @@ const CORNERS: readonly Corner[] = [
   { x: 250, z: -60, radius: 70 },
   { x: 120, z: -90, radius: 45 },
   { x: 110, z: -240, radius: 50 },
-  { x: -60, z: -262.7, radius: 48 },
+  // The off-ramp.
+  { x: -40.76, z: -260.13, radius: 20 },
+];
+const CORNERS: readonly Corner[] = [
+  ...IN_CITY,
   // Out of the city, and through the rice fields.
-  { x: -30, z: -400, radius: 60 },
-  { x: -90, z: -540, radius: 45 },
+  { x: -30, z: -400, radius: 42 },
+  { x: -105, z: -452, radius: 50 },
   // Up the mountain, with two hairpins.
-  { x: -210, z: -520, radius: 60 },
-  { x: -322, z: -560, radius: 19 },
-  { x: -318, z: -600, radius: 19 },
-  { x: -200, z: -585, radius: 60 },
-  { x: -88, z: -610, radius: 19 },
-  { x: -92, z: -650, radius: 19 },
-  { x: -230, z: -640, radius: 60 },
+  { x: -196, z: -446, radius: 18 },
+  { x: -198, z: -486, radius: 18 },
+  { x: -104, z: -494, radius: 18 },
+  { x: -106, z: -534, radius: 18 },
+  { x: -196, z: -530, radius: 45 },
   // Past the shrine at the top, and down the other side.
-  { x: -330, z: -680, radius: 45 },
-  { x: -430, z: -640, radius: 32 },
-  { x: -390, z: -560, radius: 28 },
-  { x: -470, z: -510, radius: 26 },
-  { x: -400, z: -440, radius: 28 },
-  { x: -440, z: -370, radius: 28 },
-  { x: -330, z: -350, radius: 45 },
-  { x: -240, z: -350, radius: 40 },
-  { x: -160, z: -200, radius: 123 },
+  { x: -262, z: -562, radius: 40 },
+  { x: -322, z: -536, radius: 24 },
+  { x: -274, z: -486, radius: 22 },
+  { x: -330, z: -444, radius: 22 },
+  { x: -272, z: -410, radius: 24 },
+  { x: -215, z: -345, radius: 26 },
+  // The on-ramp: a sharp turn at the bottom, and it joins at an angle.
+  { x: -210.9, z: -232.6, radius: 18 },
+  { x: -160, z: -181.7, radius: 30 },
 ];
 /** Level at each top and bottom. Also level where cars jump, and land. */
 const HEIGHTS: readonly Height[] = [
-  { at: 35, y: 1 },
+  { at: 35, y: 10 },
   { at: 165, y: 18 },
   { at: 300, y: 18 },
   { at: 500, y: 0 },
@@ -63,19 +66,22 @@ const HEIGHTS: readonly Height[] = [
   { at: 925, y: 17 },
   { at: 1030, y: 26 },
   { at: 1205, y: 22 },
-  { at: 1350, y: 4 },
-  { at: 1385, y: 2 },
-  { at: 1470, y: 3 },
+  { at: 1350, y: 11 },
+  // Down the off-ramp.
+  { at: 1404, y: 11 },
+  { at: 1458, y: -0.5 },
   { at: 1560, y: 0 },
-  { at: 1690, y: 3 },
-  { at: 1930, y: 31 },
-  { at: 2165, y: 57 },
-  { at: 2420, y: 80 },
-  { at: 2490, y: 80 },
-  { at: 2660, y: 56 },
-  { at: 2900, y: 15 },
-  { at: 3010, y: 5 },
-  { at: 3130, y: 2 },
+  { at: 1630, y: 2 },
+  { at: 1740, y: 11 },
+  { at: 1860, y: 26 },
+  { at: 1995, y: 42 },
+  { at: 2050, y: 42 },
+  { at: 2180, y: 24 },
+  { at: 2310, y: 3 },
+  { at: 2400, y: -3 },
+  // Up the on-ramp.
+  { at: 2430, y: -3 },
+  { at: 2489, y: 9.5 },
 ];
 const LINE = createGuide(CORNERS, HEIGHTS);
 
@@ -95,8 +101,22 @@ const STREET_LIP = 3;
 const OUT_IN_CITY = 6;
 const OUT_IN_COUNTRY = 2.2;
 
+/** Where the off-ramp leaves the freeway. The on-ramp joins it at the start. */
+const FORK = 1386;
+/** The same as HALF_ROAD for the ramps, and how long they take to narrow. */
+const HALF_RAMP = 3.75;
+const RAMP_NARROWS = 20;
+/** From the middle to the edges, if there were no country road. */
+function halfInCity(progress: number) {
+  const on = Math.min(progress - FORK, LINE.length - progress);
+  return HALF_ROAD + (HALF_RAMP - HALF_ROAD) * eased(on / RAMP_NARROWS).part;
+}
+
 /** The part of the lap that's out of town. */
-export const COUNTRYSIDE = createCountryside(LINE, HALF_ROAD, STREET);
+export const COUNTRYSIDE = createCountryside(LINE, halfInCity, STREET);
+/** Whether it's one of the ramps, between the freeway and the country. */
+export const isRamp = (progress: number) =>
+  progress > FORK && !COUNTRYSIDE.has(progress);
 
 /** Where all of the road is missing: cars go up a ramp, and have to jump. */
 export interface Gap {
@@ -150,13 +170,13 @@ export const CLIFFS: readonly {
   to: number;
   side: "left" | "right";
 }[] = [
-  { from: 1845, to: 1880, side: "left" },
-  // Round the second hairpin.
-  { from: 2176, to: 2202, side: "right" },
+  // Round the first hairpin.
+  { from: 1702, to: 1728, side: "left" },
+  // Where it's narrow, before the shrine.
+  { from: 1928, to: 1954, side: "left" },
   // On the way down.
-  { from: 2606, to: 2640, side: "left" },
-  { from: 2786, to: 2818, side: "left" },
-  { from: 2838, to: 2866, side: "right" },
+  { from: 2112, to: 2138, side: "left" },
+  { from: 2193, to: 2216, side: "right" },
 ];
 
 /** Where there's nothing in part of the road, but it goes on beside that. */
@@ -174,7 +194,7 @@ export const HOLES: readonly Hole[] = [
   // All the way to the edge.
   { at: 1336, length: 16, from: -HALF_ROAD - 1, to: -1.2 },
 ];
-/** Roads that are closed. They meet the freeway where it's straight. */
+/** Other roads, which are closed. They meet the freeway where it's straight. */
 const SIDE_ROADS_PLAN: readonly SideRoadPlan[] = [
   { at: 80, way: -1, side: "right", length: 320, y: 12 },
   { at: 95, way: 1, side: "left", length: 120, y: 9, isCutOff: true },
@@ -185,9 +205,13 @@ const SIDE_ROADS_PLAN: readonly SideRoadPlan[] = [
 export const SIDE_ROADS = SIDE_ROADS_PLAN.map((plan) =>
   createSideRoad(plan, LINE, HALF_ROAD)
 );
+/** The freeway itself, from the off-ramp to the on-ramp. */
+export const BYPASS = createBypass(IN_CITY, LINE, FORK, HALF_ROAD, halfInCity);
+export const CLOSED_ROADS = [...SIDE_ROADS, BYPASS];
+export type ClosedRoad = typeof CLOSED_ROADS[number];
 /** Whether there are barriers in place of the parapet, at a closed road. */
 export const isClosedOff = (at: Beside) =>
-  SIDE_ROADS.some((road) => road.isMouth(at));
+  CLOSED_ROADS.some((road) => road.isMouth(at));
 
 /** Bots begin to move over this long before a hole. */
 const HOLE_RAMP = 24;
@@ -393,12 +417,12 @@ export function nearestOnFreeway(x: number, z: number) {
 }
 
 /** The closed road that's there, for what has been thrown over the barriers. */
-function sideRoadAt(x: number, z: number, { aside }: Beside) {
-  if (Math.abs(aside) <= HALF_ROAD) return null;
-  for (const road of SIDE_ROADS) {
+function closedRoadAt(x: number, z: number, { progress, aside }: Beside) {
+  if (Math.abs(aside) <= halfRoadAt(progress)) return null;
+  for (const road of CLOSED_ROADS) {
     const spot = road.beside(x, z);
     if (!spot || spot.along > road.length) continue;
-    if (Math.abs(spot.out) <= SIDE_HALF) return { road, ...spot };
+    if (Math.abs(spot.out) <= road.half) return { road, ...spot };
   }
   return null;
 }
@@ -406,13 +430,13 @@ function sideRoadAt(x: number, z: number, { aside }: Beside) {
 /** Whether a car can be there without falling. */
 export function isOnFreeway(x: number, z: number) {
   const at = LINE.beside(x, z);
-  return nearestDeck(at).distance <= LEEWAY || sideRoadAt(x, z, at) !== null;
+  return nearestDeck(at).distance <= LEEWAY || closedRoadAt(x, z, at) !== null;
 }
 
 /** How high the road is, at the nearest place on the line if there's none. */
 export function freewayHeight(x: number, z: number) {
   const at = LINE.beside(x, z);
-  const side = sideRoadAt(x, z, at);
+  const side = closedRoadAt(x, z, at);
   return side ? side.road.heightAt(side) : heightAt(at.progress).y;
 }
 
@@ -457,7 +481,7 @@ export const freewayDepth = (x: number, z: number) =>
 /** The road, or null where there's nothing under it but the street. */
 export function freewaySurface(x: number, z: number): Surface | null {
   const at = LINE.beside(x, z);
-  const side = sideRoadAt(x, z, at);
+  const side = closedRoadAt(x, z, at);
   if (side) {
     const { road, along, out } = side;
     const y = road.heightAt(side);
@@ -541,20 +565,21 @@ function nearestOnSide(
   reach: number,
   at: Beside,
 ) {
-  const side = sideRoadAt(x, z, at);
+  const side = closedRoadAt(x, z, at);
   if (!side) return null;
   const { road, along, out } = side;
-  const distance = SIDE_HALF - Math.abs(out);
+  const distance = road.half - Math.abs(out);
   // There's none towards the freeway until it's clear of that.
-  if (distance >= reach || out < 0 && along < road.clear) return null;
+  const isOpen = out < 0 && (along < road.clear || along > road.clearUntil);
+  if (distance >= reach || isOpen) return null;
   if (y > road.heightAt(side) + PARAPET_HEIGHT) return null;
-  const wall = road.place({ along, out: Math.sign(out) * SIDE_HALF });
+  const wall = road.place({ along, out: Math.sign(out) * road.half });
   const middle = road.place({ along, out: 0 });
   return {
     x: wall.x,
     z: wall.z,
-    outX: (middle.x - wall.x) / SIDE_HALF,
-    outZ: (middle.z - wall.z) / SIDE_HALF,
+    outX: (middle.x - wall.x) / road.half,
+    outZ: (middle.z - wall.z) / road.half,
     distance,
   };
 }
@@ -603,8 +628,8 @@ export const PARAPET_LINES = (() => {
 
 /** Rows of pickups across the road: how far round the lap each one is. */
 const ROWS = [
-  ...[140, 300, 552, 722, 1010, 1260, 1405],
-  ...[1560, 1790, 2030, 2270, 2460, 2640, 2850, 3060],
+  ...[140, 300, 552, 722, 1010, 1260, 1440],
+  ...[1535, 1635, 1728, 1848, 2025, 2125, 2250, 2380],
 ];
 /** Parts of the way to the edge. */
 const ACROSS = [-0.75, -0.25, 0.25, 0.75];

@@ -5,11 +5,11 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import {
+  CLOSED_ROADS,
   COUNTRYSIDE,
   FREEWAY,
   freewayPlace,
   GAPS,
-  SIDE_ROADS,
   STREET,
 } from "../shared/freeway.ts";
 import { luck, pictures, type Place, Quads, SIGN_FONT } from "./boxes.ts";
@@ -626,7 +626,7 @@ export class Screens {
 /** Whether a hologram there is clear of cranes and closed roads. */
 function isFree(progress: number, aside: number) {
   const { x, z } = freewayPlace({ progress, aside });
-  const isByRoad = SIDE_ROADS.some((road) => {
+  const isByRoad = CLOSED_ROADS.some((road) => {
     const spot = road.beside(x, z);
     return spot && Math.abs(spot.out) < HOLOGRAM.wide &&
       spot.along < road.length + HOLOGRAM.wide;

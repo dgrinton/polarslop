@@ -10,10 +10,12 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CAR_LENGTH, CAR_WIDTH } from "../shared/body.ts";
 import {
+  BYPASS,
   deckAt,
   FREEWAY,
   GAPS,
   HALF_ROAD,
+  halfRoadAt,
   HOLES,
   SIDE_ROADS,
   WORKS,
@@ -310,6 +312,18 @@ function findFreewaySpots() {
     const first = Math.min(at, end) - 3;
     const aside = out * (HALF_ROAD - 0.9);
     add({ kind: "sign", face: "closed", progress: first, aside });
+  }
+  for (const { from, to } of BYPASS.mouths) {
+    for (let p = from; p < to; p += 3) {
+      add({ kind: "cone", progress: p, aside: IN - halfRoadAt(p) });
+    }
+  }
+  // Everyone has to take the off-ramp.
+  const [{ from, to }] = BYPASS.mouths;
+  for (const part of [0.2, 0.5, 0.8]) {
+    const progress = from + (to - from) * part;
+    const aside = 1.3 - halfRoadAt(progress);
+    add({ kind: "sign", face: "right", progress, aside });
   }
   return spots;
 }
