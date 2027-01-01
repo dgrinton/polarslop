@@ -463,10 +463,11 @@ function shown(
     before.call(material, shader, renderer);
     shader.uniforms.time = time;
     shader.uniforms.way = way;
+    // Flat, as chance() makes noise of the slightest difference between pixels.
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nattribute vec3 extras;\nvarying vec3 vExtras;",
+        "#include <common>\nattribute vec3 extras;\nflat varying vec3 vExtras;",
       )
       .replace(
         "#include <begin_vertex>",
@@ -478,7 +479,7 @@ function shown(
         `#include <common>
         uniform float time;
         uniform float way;
-        varying vec3 vExtras;
+        flat varying vec3 vExtras;
         float chance(vec2 at) {
           return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
         }`,

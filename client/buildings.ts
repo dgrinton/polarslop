@@ -248,10 +248,11 @@ function material(time: { value: number }, isRound = false) {
   made.onBeforeCompile = (shader, renderer) => {
     before.call(made, shader, renderer);
     shader.uniforms.time = time;
+    // Flat, as luck() makes noise of the slightest difference between pixels.
     const passed = (flat: string) => `
       varying vec3 vSpot;
       varying vec3 vLocal;
-      varying vec3 vFacing;
+      ${flat} vec3 vFacing;
       ${flat} vec3 vHalf;
       ${flat} vec4 vStyle;`;
     shader.vertexShader = shader.vertexShader
