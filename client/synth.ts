@@ -1,4 +1,5 @@
 /** Makes every sound from scratch, with Web Audio. Knows nothing of the game. */
+import { RATE as BIONIC_RATE, recordBionic } from "./bionic.ts";
 import { ENGINE_TYPES, LOOP_RPMS, RATE, recordLoop, rpmAt } from "./engine.ts";
 
 /** How something sounds from where we are. */
@@ -54,6 +55,8 @@ const ECHO_SECONDS = 1.8;
 const DUCKED = 0.35;
 const DUCK_SECONDS = 0.5;
 
+const BLINK_LEVEL = 1.6;
+
 /** What a car can crash into, or scrape along. */
 export type Rubbed = "wall" | "ground" | "car";
 /** How high it rings, and how loud that and the thump are. */
@@ -89,6 +92,7 @@ export class Synth {
   readonly #engines: GainNode;
   /** Play music into this. It has its own volume, on top of that of everything. */
   readonly music: GainNode;
+  #blink: AudioBuffer | null = null;
   /** By type, for each of LOOP_RPMS: pulling, and not. */
   readonly #loops = new Map<number, AudioBuffer[][]>();
 
@@ -438,20 +442,24 @@ export class Synth {
     this.#hiss(place, 1.2, 0.4, "highpass", [4200, 3000], { attack: 0.03 });
   }
 
-  /** Air rushing in where a car was, and a zap as it's somewhere else. */
+  /** As if in slow motion: see bionic.ts. */
   blink(place: Place) {
-    for (const detune of [1, 1.5, 2.02]) {
-      this.#tone(place, 0.4, 0.3, "sawtooth", [
-        190 * detune * vary(0.02),
-        1900 * detune,
-      ], { attack: 0.02 });
+    const source = this.#ctx.createBufferSource();
+    source.buffer = this.#recordBlink();
+    source.playbackRate.value = vary(0.03);
+    const gain = this.#ctx.createGain();
+    gain.gain.value = BLINK_LEVEL;
+    source.connect(gain).connect(this.#output(place).gain);
+    source.start();
+  }
+
+  #recordBlink() {
+    if (!this.#blink) {
+      const samples = recordBionic();
+      this.#blink = this.#ctx.createBuffer(1, samples.length, BIONIC_RATE);
+      this.#blink.copyToChannel(samples, 0);
     }
-    this.#hiss(place, 1.2, 0.3, "bandpass", [500, 6000], {
-      attack: 0.05,
-      q: 2,
-    });
-    this.#tone(place, 1.3, 0.3, "sine", [230, 40], { delay: 0.24 });
-    this.#hiss(place, 1, 0.12, "highpass", [3500, 1800], { delay: 0.24 });
+    return this.#blink;
   }
 
   mortar(place: Place) {
@@ -561,8 +569,8 @@ export class Synth {
   }
 
   /**
-   * Record a little of what engines need. Call it every frame, or the first
-   * engines make the game stop for a moment.
+   * Record a little of what engines and blinks need. Call it every frame, or the
+   * first ones make the game stop for a moment.
    */
   prepare() {
     for (const type of ENGINE_TYPES.keys()) {
@@ -572,6 +580,7 @@ export class Synth {
         return;
       }
     }
+    this.#recordBlink();
   }
 
   /** There are a few types. Engines of the same type can be detuned. */
