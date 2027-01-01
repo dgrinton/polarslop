@@ -4,7 +4,7 @@ import * as THREE from "three";
 // @ts-types="@types/three/addons/objects/Reflector.js"
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { BENDS, ROAD } from "../shared/track.ts";
-import { camera, scene } from "./scene.ts";
+import { camera, wharf } from "./scene.ts";
 
 /** How much the ice reflects when seen from right above, and at a glance. */
 const STRENGTH = 0.32;
@@ -96,7 +96,7 @@ ice.position.y = HEIGHT;
 // Under everything else that's see-through.
 ice.renderOrder = -1;
 ice.getReflectionCamera(camera).layers.set(0);
-scene.add(ice);
+wharf.add(ice);
 
 function resize() {
   const scale = Math.min(devicePixelRatio, 2) * RESOLUTION;

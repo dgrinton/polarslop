@@ -22,6 +22,7 @@ import {
   BENDS,
   centreline,
   headingAt,
+  heightNear,
   isOverRoad,
   LANDING,
   LANE_HALF_LENGTH,
@@ -33,6 +34,7 @@ import {
   SEA_LEVEL,
   STARTS,
   STRAIGHT_HALF,
+  surfaceAt,
   TRACK_HALF_WIDTH,
   TURN_RADIUS,
   WALLS,
@@ -40,6 +42,11 @@ import {
 import { JETTY_FLOORS, QUAY } from "../shared/wharf.ts";
 
 export const scene = new THREE.Scene();
+/** Everything that's only there on the wharf. */
+export const wharf = new THREE.Group();
+scene.add(wharf);
+/** For shaders: whether that's where we are. */
+export const onWharf = { value: true };
 /** The sky, and what everything fades into between these distances. */
 const FOG_COLOR = 0x6d8a9e;
 const FOG_NEAR = 22;
@@ -102,9 +109,13 @@ scene.add(sun, sun.target);
 const SUN = new THREE.Vector3(40, 80, 25);
 
 /** Shadows only cover the area around the group. */
-export function moveSun(x: number, z: number) {
+export function moveSun(x: number, y: number, z: number) {
   // Coarse steps, so shadow edges don't shimmer while driving.
-  sun.target.position.set(Math.round(x / 10) * 10, 0, Math.round(z / 10) * 10);
+  sun.target.position.set(
+    Math.round(x / 10) * 10,
+    Math.round(y / 10) * 10,
+    Math.round(z / 10) * 10,
+  );
   sun.position.copy(sun.target.position).add(SUN);
 }
 
@@ -153,7 +164,7 @@ function addMerged(meshes: ReturnType<typeof mesh>[]) {
     });
     const all = mesh(mergeGeometries(shapes), 0xffffff);
     all.material = solid(0xffffff, roughness, true);
-    scene.add(all);
+    wharf.add(all);
   }
 }
 
@@ -193,7 +204,7 @@ export function buildEdgeLine(wall: number) {
     0.01,
     z - dx * side * EDGE_LINE / 2,
   );
-  scene.add(line);
+  wharf.add(line);
   return line;
 }
 
@@ -293,7 +304,7 @@ function buildSeaShadow() {
   shadow.position.copy(SUN).multiplyScalar(SEA_LEVEL / SUN.y);
   shadow.position.y += 0.05;
   shadow.layers.set(NOT_REFLECTED);
-  scene.add(shadow);
+  wharf.add(shadow);
 }
 
 /** Many copies of one shape, which is much quicker than separate objects. */
@@ -305,7 +316,7 @@ function drawTogether(
   const all = new THREE.InstancedMesh(geometry, material, places.length);
   places.forEach((place, i) => all.setMatrixAt(i, place));
   all.layers.set(NOT_REFLECTED);
-  scene.add(all);
+  wharf.add(all);
 }
 
 /** Where the side lane and the landing strip start and end. */
@@ -315,9 +326,10 @@ const STRIPS = [[-LANE_HALF_LENGTH, LANE_HALF_LENGTH], [
 ]];
 
 /** Only the ice reflects things: see ice.ts. */
-const ROAD_COLORS: Record<MaterialName, number> = {
+export const ROAD_COLORS: Record<MaterialName, number> = {
   ice: 0xc4e2ee,
   snow: 0xf4f8fa,
+  asphalt: 0x59626b,
   concrete: 0x98a3a9,
 };
 
@@ -327,7 +339,7 @@ function buildTrack() {
   sea.position.y = SEA_LEVEL;
   // Or those of cars and boxes would show, as the road doesn't stop them.
   sea.receiveShadow = false;
-  scene.add(sea);
+  wharf.add(sea);
 
   const parts: ReturnType<typeof mesh>[] = [];
 
@@ -431,11 +443,31 @@ const startLine = mesh(
 );
 scene.add(startLine);
 
+const UP = new THREE.Vector3(0, 1, 0);
+const turned = new THREE.Quaternion();
+const tilt = new THREE.Vector3();
+
+/** Lay something flat down this far above the road, on whatever slope it has. */
+export function lieOn(
+  object: THREE.Object3D,
+  x: number,
+  z: number,
+  height: number,
+  heading = 0,
+) {
+  const ground = surfaceAt(x, z);
+  object.position.set(x, (ground?.y ?? heightNear(x, z)) + height, z);
+  object.quaternion.setFromAxisAngle(UP, heading);
+  // Paint and oil only lie on the level part of the wharf.
+  if (!ground || onWharf.value) return;
+  tilt.set(...ground.normal);
+  object.quaternion.premultiply(turned.setFromUnitVectors(UP, tilt));
+}
+
 /** Move the start line to some progress along the lap. */
 export function placeStartLine(start: number) {
   const { x, z } = centreline(start);
-  startLine.position.set(x, 0.015, z);
-  startLine.rotation.y = headingAt(start);
+  lieOn(startLine, x, z, 0.015, headingAt(start));
 }
 placeStartLine(STARTS[0]);
 

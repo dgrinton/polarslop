@@ -11,7 +11,8 @@ import { type Effect, isAlive } from "../shared/world.ts";
 import { play } from "./effects.ts";
 import { powder, smoke, spread } from "./particles.ts";
 import type { Pose as CarPose, Prediction } from "./prediction.ts";
-import { NOT_REFLECTED, scene } from "./scene.ts";
+import { lieOn, NOT_REFLECTED, scene } from "./scene.ts";
+import { heightAbove } from "../shared/track.ts";
 
 /** Off white, like something that has been left out in the snow. */
 const BONE = 0xefe9dc;
@@ -315,11 +316,11 @@ export function updateFaves(
       }
       model.strike(fave.vy > 0 ? RISING : FALLING, part, false);
       // It missed the road, and is on its way into the sea.
-      if (fave.y < 0) continue;
+      if (heightAbove(fave) < 0) continue;
       // Where it's going to come down, for whoever is there.
       const landing = landingOf(fave);
       const mark = nextMark();
-      mark.position.set(landing.x, 0.03, landing.z);
+      lieOn(mark, landing.x, landing.z, 0.03);
       const pulse = 1 + 0.08 * Math.sin(performance.now() / 1000 * MARK_PULSE);
       mark.scale.setScalar(pulse);
     }

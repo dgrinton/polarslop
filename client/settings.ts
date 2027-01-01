@@ -8,7 +8,7 @@ import {
   MAX_GOAL,
   MAX_SUDDEN_DEATH,
 } from "../shared/scoring.ts";
-import { MAX_PLAYERS } from "../shared/track.ts";
+import { MAX_PLAYERS, TRACK_NAMES, type TrackName } from "../shared/track.ts";
 import { type Weapon, WEAPON_NAMES } from "../shared/weapons.ts";
 import { RULE_LIMITS, type Rules, USUAL_RULES } from "../shared/world.ts";
 
@@ -18,6 +18,7 @@ export interface Settings {
   goal: number;
   suddenDeath: number;
   mirror: boolean;
+  track: TrackName;
   endWalls: boolean;
   deathMissiles: boolean;
   /** Not those that are allowed, so that new weapons will be. */
@@ -47,6 +48,7 @@ export function parseSettings(text: string | null): Settings | null {
       suddenDeath = DEFAULT_SUDDEN_DEATH,
       rules: { damage, knockback, size = USUAL_RULES.size } = USUAL_RULES,
       endWalls = false,
+      track = "wharf",
       deathMissiles = true,
       banned = [],
     } = JSON.parse(text ?? "");
@@ -55,7 +57,7 @@ export function parseSettings(text: string | null): Settings | null {
       isAllowed("damage", damage) && isAllowed("knockback", knockback) &&
       isAllowed("size", size) &&
       TEAM_COUNTS.includes(teams) && typeof mirror === "boolean" &&
-      typeof endWalls === "boolean" &&
+      typeof endWalls === "boolean" && TRACK_NAMES.includes(track) &&
       typeof deathMissiles === "boolean" && Array.isArray(banned) &&
       banned.every((w) => WEAPON_NAMES.includes(w));
     const rules = { damage, knockback, size };
@@ -66,6 +68,7 @@ export function parseSettings(text: string | null): Settings | null {
         goal,
         suddenDeath,
         mirror,
+        track,
         endWalls,
         deathMissiles,
         banned,
@@ -102,6 +105,7 @@ export function setUp(
     goal,
     suddenDeath,
     mirror,
+    track,
     endWalls,
     deathMissiles,
     banned,
@@ -119,6 +123,7 @@ export function setUp(
     { type: "teams", count: teams },
     { type: "goal", points: goal },
     { type: "suddenDeath", rounds: suddenDeath },
+    { type: "track", track },
     { type: "mirror", on: mirror },
     { type: "endWalls", on: endWalls },
     { type: "deathMissiles", on: deathMissiles },

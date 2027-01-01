@@ -17,8 +17,16 @@ import {
   joltCar,
   type Mover,
 } from "./sim.ts";
-import { nearestRoad, SEA_LEVEL, surfaceAt, wallAlong } from "./track.ts";
-import { groundAt } from "./wharf.ts";
+import {
+  heightAbove,
+  heightNear,
+  isOn,
+  nearestRoad,
+  SEA_LEVEL,
+  surfaceAt,
+  wallAlong,
+} from "./track.ts";
+import { groundAt, groundBelow } from "./wharf.ts";
 import { nextShotId } from "./weapons.ts";
 import type { Racer, World } from "./world.ts";
 
@@ -34,8 +42,9 @@ const MIN_BOUNCE_SPEED = 3;
 const GAP = 0.4;
 /** With more than this many about, the oldest one goes. */
 export const MAX_BALLS = 8;
-/** It's gone once it's all the way under water. */
+/** It's gone once it's all the way under water, or most of the way down. */
 const GONE_Y = SEA_LEVEL - 2 * BALL_RADIUS;
+const GONE_DOWN = -40;
 
 /** x, y and z are where it touches the ground. */
 export interface Ball extends Mover {
@@ -52,7 +61,9 @@ function dropSpot({ walls }: World, car: Car) {
   if (wallAlong(walls, car.x, car.z, dx * far, dz * far, car.y) <= 1) {
     return null;
   }
-  return { x: car.x + dx * away, y: car.y, z: car.z + dz * away };
+  const x = car.x + dx * away;
+  const z = car.z + dz * away;
+  return { x, y: heightNear(x, z) + heightAbove(car), z };
 }
 
 export const canDropBall = (world: World, car: Car) =>
@@ -73,7 +84,7 @@ export function dropBall(world: World, racer: Racer) {
 function tipOver(ball: Ball) {
   const edge = nearestRoad(ball.x, ball.z);
   if (edge.distance === 0 || edge.distance >= BALL_RADIUS) return;
-  const top = surfaceAt(edge.x, edge.z)?.y ?? 0;
+  const top = surfaceAt(edge.x, edge.z)?.y ?? heightNear(edge.x, edge.z);
   const up = ball.y + BALL_RADIUS - top;
   const away = Math.hypot(edge.distance, up);
   // Once its middle is below the road, it only has to get clear of the side.
@@ -99,9 +110,12 @@ function roll(ball: Ball, { walls }: World) {
   ball.x += ball.vx * DT;
   ball.y += ball.vy * DT;
   ball.z += ball.vz * DT;
-  if (hasFallen(ball)) return tipOver(ball);
+  const isGone = hasFallen(ball);
+  if (isGone && isOn("wharf")) return tipOver(ball);
   const at: Vec = [ball.x, ball.y, ball.z];
-  const touch = touching((x, z) => groundAt(x, z, walls), at);
+  const ground = (x: number, z: number) =>
+    isGone ? groundBelow(x, z) : groundAt(x, z, walls);
+  const touch = touching(ground, at);
   if (touch) {
     const { depth, normal } = touch;
     const into = -dot([ball.vx, ball.vy, ball.vz], normal);
@@ -177,5 +191,6 @@ export function stepBalls(world: World) {
     // Those who have just blinked go through it, as they do through cars.
     for (const r of racers) if (r.blinking === 0) hitCar(ball, r.car);
   });
-  world.balls = balls.filter((b) => b.y > GONE_Y);
+  const gone = isOn("wharf") ? GONE_Y : GONE_DOWN;
+  world.balls = balls.filter((b) => heightAbove(b) > gone);
 }

@@ -14,6 +14,8 @@ import {
 } from "./body.ts";
 import { type Car, DT, hasFallen, isAirborne } from "./sim.ts";
 import {
+  heightAbove,
+  heightNear,
   isDrivable,
   nearestRoad,
   type Standing,
@@ -124,10 +126,11 @@ function findEdge(
   walls: Standing,
 ) {
   const speed = Math.hypot(vx, vz);
+  const above = heightAbove({ x, y, z });
   let seconds = LOOK_AHEAD + ROOM_LEFT / Math.max(1, speed);
   if (height > 0.5) {
     // In the air, all that matters is where it comes down.
-    seconds = (vy + Math.sqrt(vy ** 2 + 2 * GRAVITY * Math.max(0, y))) /
+    seconds = (vy + Math.sqrt(vy ** 2 + 2 * GRAVITY * Math.max(0, above))) /
       GRAVITY;
     if (isDrivable(x + vx * seconds, z + vz * seconds)) return null;
   }
@@ -135,7 +138,8 @@ function findEdge(
     const t = seconds * i / LOOKS;
     const at = { x: x + vx * t, z: z + vz * t };
     // Ramps are there to be jumped from.
-    if ((surfaceAt(at.x, at.z)?.y ?? 0) > 0) return null;
+    const ground = surfaceAt(at.x, at.z);
+    if (ground && ground.y > heightNear(at.x, at.z)) return null;
     if (isDrivable(at.x, at.z)) continue;
     const isStopped = wallAlong(walls, x, z, at.x - x, at.z - z, y) <= 1;
     return isStopped ? null : at;
@@ -162,7 +166,7 @@ function findOverhang(car: Car, walls: Standing) {
 function planLanding(car: Car, walls: Standing): Vec | null {
   const { x, y, z, vx, vy, vz } = car;
   if (groundAt(x, z, walls) && !isAirborne(car)) return null;
-  const drop = Math.max(0, vy ** 2 + 2 * GRAVITY * y);
+  const drop = Math.max(0, vy ** 2 + 2 * GRAVITY * heightAbove({ x, y, z }));
   const seconds = Math.max(DT, (vy + Math.sqrt(drop)) / GRAVITY);
   const at = { x: x + vx * seconds, z: z + vz * seconds };
   const road = nearestRoad(at.x, at.z);
@@ -192,7 +196,7 @@ function planPush(car: Car, height: number, walls: Standing): Vec | null {
   const back = car.vx * bx + car.vz * bz;
   const wanted = (isOver || overhang ? RETURN_SPEED : 0) - back;
   const push = Math.max(0, Math.min(PUSH * DT, wanted));
-  const needsLift = isOver && car.y < 1 && car.vy < RISE_SPEED;
+  const needsLift = isOver && heightAbove(car) < 1 && car.vy < RISE_SPEED;
   if (push === 0 && !needsLift) return null;
   return [bx * push, needsLift ? LIFT * DT : 0, bz * push];
 }

@@ -4,9 +4,9 @@
  */
 // @ts-types="@types/three"
 import * as THREE from "three";
-import { axesOf, CENTRE_HEIGHT, type Vec } from "../shared/body.ts";
+import { axesOf, CENTRE_HEIGHT, dot, type Vec } from "../shared/body.ts";
 import { type Car, isAirborne, isFlipped } from "../shared/sim.ts";
-import { isOverRoad, surfaceAt } from "../shared/track.ts";
+import { heightNear, isOverRoad, surfaceAt } from "../shared/track.ts";
 import { isAlive } from "../shared/world.ts";
 import type { Prediction } from "./prediction.ts";
 import { NOT_REFLECTED, scene } from "./scene.ts";
@@ -145,7 +145,12 @@ function draw({ index, fromEdge, toEdge, oily, share }: Piece) {
   const strength = share *
     (ICE_STRENGTH + (OIL_STRENGTH - ICE_STRENGTH) * oily);
   [...fromEdge, ...toEdge].forEach(({ x, z }, i) => {
-    positions.setXYZ(first + i, x, HEIGHT + (surfaceAt(x, z)?.y ?? 0), z);
+    positions.setXYZ(
+      first + i,
+      x,
+      HEIGHT + (surfaceAt(x, z)?.y ?? heightNear(x, z)),
+      z,
+    );
     colors.setXYZW(first + i, color.r, color.g, color.b, strength);
     times.setXY(first + i, now, SECONDS);
   });
@@ -153,6 +158,13 @@ function draw({ index, fromEdge, toEdge, oily, share }: Piece) {
     a.addUpdateRange(first * a.itemSize, CORNERS * a.itemSize);
     a.needsUpdate = true;
   }
+}
+
+/** How much the slope can change along a piece: the cosine. */
+const SAME_SLOPE = 0.9999;
+function isOnePlane(a: Point, b: Point) {
+  const [one, other] = [surfaceAt(a.x, a.z), surfaceAt(b.x, b.z)];
+  return !!one && !!other && dot(one.normal, other.normal) > SAME_SLOPE;
 }
 
 /** Carry a wheel's trail on to where it is now. */
@@ -183,8 +195,7 @@ function extend(
     Math.abs(share - last.share) < ALIKE_SHARE &&
     Math.hypot(to.x - last.from.x, to.z - last.from.z) < PIECE_LENGTH &&
     // Bend at the bottom of a ramp.
-    surfaceAt(to.x, to.z)?.normal ===
-      surfaceAt(last.from.x, last.from.z)?.normal;
+    isOnePlane(to, last.from);
   const from = canGrow ? last.from : { x: end.x, z: end.z };
   const heading = Math.atan2(to.x - from.x, to.z - from.z);
   const aside = {

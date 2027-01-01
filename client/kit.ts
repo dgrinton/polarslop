@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Position } from "./car_parts.ts";
 import { onMirror } from "./mirror.ts";
-import { scene } from "./scene.ts";
+import { wharf } from "./scene.ts";
 
 const WIDTH = 1024;
 const HEIGHT = 512;
@@ -315,7 +315,7 @@ export class Kit {
     };
     add(this.#solid, solidMaterial, true);
     add(this.#lit, litMaterial, false);
-    scene.add(group);
+    wharf.add(group);
     return group;
   }
 }

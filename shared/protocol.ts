@@ -1,4 +1,5 @@
 /** Messages between client and server, as JSON over a WebSocket. */
+import { TRACK_NAMES, type TrackName } from "./track.ts";
 import { type Weapon, WEAPON_NAMES } from "./weapons.ts";
 import { MAX_GOAL, MAX_SUDDEN_DEATH, type Rounds } from "./scoring.ts";
 import type { Aim, Input } from "./sim.ts";
@@ -42,6 +43,8 @@ export type ClientMessage =
   | { type: "suddenDeath"; rounds: number }
   /** From the host, in the lobby: how strong weapons or how big cars are. */
   | { type: "rule"; rule: keyof Rules; percent: number }
+  /** From the host, in the lobby: where to play. */
+  | { type: "track"; track: TrackName }
   /** From the host, in the lobby: swap left and right on the track, or not. */
   | { type: "mirror"; on: boolean }
   /** From the host, in the lobby: always wall in the ends, or leave it to chance. */
@@ -218,6 +221,11 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   }
   if (m?.type === "pause") {
     return typeof m.on === "boolean" ? { type: "pause", on: m.on } : null;
+  }
+  if (m?.type === "track") {
+    return TRACK_NAMES.includes(m.track)
+      ? { type: "track", track: m.track }
+      : null;
   }
   if (m?.type === "endWalls") {
     return typeof m.on === "boolean" ? { type: "endWalls", on: m.on } : null;

@@ -1,12 +1,12 @@
 /** What lies on the road: oil, and scorch marks from explosions and lasers. */
 // @ts-types="@types/three"
 import * as THREE from "three";
-import { isOverRoad, ROAD } from "../shared/track.ts";
+import { heightNear, isOverRoad, ROAD } from "../shared/track.ts";
 import { LASER_RADIUS, SLICK_RADIUS } from "../shared/weapons.ts";
 import type { Slick } from "../shared/world.ts";
 import { objectPerItem } from "./objects.ts";
 import { NOISE, Pacer, smoke, spread } from "./particles.ts";
-import { NOT_REFLECTED, scene, THROUGH_FOG } from "./scene.ts";
+import { lieOn, NOT_REFLECTED, onWharf, scene, THROUGH_FOG } from "./scene.ts";
 
 /** For the shader: whether a place is on any of the road's rectangles. */
 const ON_ROAD = ROAD.map(({ x1, z1, x2, z2 }) => {
@@ -28,6 +28,7 @@ const slickMaterial = new THREE.MeshStandardMaterial({
  * road. The sheen depends only on the place, so it carries on where they overlap.
  */
 slickMaterial.onBeforeCompile = (shader) => {
+  shader.uniforms.onWharf = onWharf;
   shader.vertexShader = shader.vertexShader
     .replace(
       "#include <common>",
@@ -43,6 +44,7 @@ slickMaterial.onBeforeCompile = (shader) => {
     .replace(
       "#include <common>",
       `#include <common>
+      uniform bool onWharf;
       varying vec2 vRoad;
       varying vec2 vOut;
       ${NOISE}`,
@@ -50,7 +52,7 @@ slickMaterial.onBeforeCompile = (shader) => {
     .replace(
       "#include <clipping_planes_fragment>",
       `#include <clipping_planes_fragment>
-      if (!(${ON_ROAD})) discard;
+      if (onWharf && !(${ON_ROAD})) discard;
       float ragged = noise(normalize(vOut) * 2.2 + vRoad * 0.35);
       if (length(vOut) > 0.82 + 0.18 * ragged) discard;`,
     )
@@ -73,7 +75,7 @@ export function createSlick() {
 export const updateSlicks = objectPerItem<Slick>(
   createSlick,
   (object, { x, z, ticks }) => {
-    object.position.set(x, 0.03, z);
+    lieOn(object, x, z, 0.03);
     // Dries up over its last second.
     object.scale.setScalar(Math.min(1, ticks / 60));
   },
@@ -106,6 +108,7 @@ const scorchMesh = new THREE.InstancedMesh(
   new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    uniforms: { onWharf },
     vertexShader: `
       attribute float age;
       varying float vAge;
@@ -123,13 +126,14 @@ const scorchMesh = new THREE.InstancedMesh(
         gl_Position = projectionMatrix * seen;
       }`,
     fragmentShader: `
+      uniform bool onWharf;
       varying float vAge;
       varying vec2 vAt;
       varying vec2 vRoad;
       varying float vClear;
       ${NOISE}
       void main() {
-        if (!(${ON_ROAD})) discard;
+        if (onWharf && !(${ON_ROAD})) discard;
         float away = length(vAt);
         // Streaks thrown outwards, round a burnt middle.
         float streaks = noise(normalize(vAt) * 7.0 + vRoad * 0.05);
@@ -168,8 +172,7 @@ export function updateScorches(dt: number) {
   const all = [...left, ...scorches];
   scorchMesh.count = all.length;
   all.forEach((s, i) => {
-    mark.position.set(s.x, 0.025, s.z);
-    mark.rotation.y = s.turn;
+    lieOn(mark, s.x, s.z, 0.025, s.turn);
     mark.scale.setScalar(SCORCH_RADIUS * s.size);
     mark.updateMatrix();
     scorchMesh.setMatrixAt(i, mark.matrix);
@@ -215,7 +218,7 @@ const burnMesh = new THREE.InstancedMesh(
   new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { hot: { value: new THREE.Color(0x18f0a0) } },
+    uniforms: { onWharf, hot: { value: new THREE.Color(0x18f0a0) } },
     vertexShader: `
       attribute vec2 burn;
       varying float vAge;
@@ -237,6 +240,7 @@ const burnMesh = new THREE.InstancedMesh(
       }`,
     fragmentShader: `
       uniform vec3 hot;
+      uniform bool onWharf;
       varying float vAge;
       varying float vLength;
       varying vec2 vAt;
@@ -244,7 +248,7 @@ const burnMesh = new THREE.InstancedMesh(
       varying float vClear;
       ${NOISE}
       void main() {
-        if (!(${ON_ROAD})) discard;
+        if (onWharf && !(${ON_ROAD})) discard;
         float rough = clouds(vRoad * 1.6);
         float ends = smoothstep(0.0, 2.5, vAt.y) *
           smoothstep(0.0, 0.8, vLength - vAt.y);
@@ -312,7 +316,7 @@ function smoulder({ x, z, wayX, wayZ, length, age }: Burn, dt: number) {
     if (!isOverRoad(at.x, at.z)) continue;
     smoke.add({
       ...at,
-      y: 0.15,
+      y: heightNear(at.x, at.z) + 0.15,
       vx: spread(0.8),
       vz: spread(0.8),
       size: 0.5 + Math.random() * 0.6,
@@ -330,8 +334,7 @@ export function updateBurns(dt: number) {
   burnMesh.count = burns.length;
   burns.forEach(({ x, z, wayX, wayZ, length, age }, i) => {
     // Just below the round ones.
-    mark.position.set(x, 0.024, z);
-    mark.rotation.y = Math.atan2(wayX, wayZ);
+    lieOn(mark, x, z, 0.024, Math.atan2(wayX, wayZ));
     mark.scale.set(BURN_WIDTH, 1, length);
     mark.updateMatrix();
     burnMesh.setMatrixAt(i, mark.matrix);

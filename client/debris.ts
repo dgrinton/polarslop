@@ -6,11 +6,12 @@ import type { Car } from "../shared/sim.ts";
 import {
   ALL_WALLS,
   isDrivable,
+  isOn,
   SEA_LEVEL,
   type Standing,
   wallAlong,
 } from "../shared/track.ts";
-import { groundAt } from "../shared/wharf.ts";
+import { groundAt, groundBelow } from "../shared/wharf.ts";
 import { looseCoat } from "./car_model.ts";
 import { LOOSE, type Panel } from "./car_parts.ts";
 import type { Prediction } from "./prediction.ts";
@@ -230,7 +231,8 @@ function move(p: Piece, walls: Standing | undefined, dt: number) {
     turn.premultiply(step.setFromAxisAngle(axis, rate * dt)).normalize();
   }
 
-  const ground = groundAt(position.x, position.z, walls ?? ALL_WALLS);
+  const ground = groundAt(position.x, position.z, walls ?? ALL_WALLS) ??
+    groundBelow(position.x, position.z);
   if (!ground) return;
   const up = upwards(turn);
   const reach = Math.abs(up.x) * half.x + Math.abs(up.y) * half.y +
@@ -249,7 +251,7 @@ function move(p: Piece, walls: Standing | undefined, dt: number) {
 }
 
 const isOver = ({ age, position }: Piece, seconds: number) =>
-  age >= seconds || position.y < SEA_LEVEL - 1;
+  age >= seconds || isOn("wharf") && position.y < SEA_LEVEL - 1;
 const sizeOf = ({ age }: Piece, seconds: number) =>
   Math.max(0.001, Math.min(1, (seconds - age) / SHRINK_SECONDS));
 

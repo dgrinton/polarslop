@@ -10,7 +10,7 @@ import { MAX_PLAYERS, ROAD, surfaceAt } from "../shared/track.ts";
 import { isAlive, MAX_HEALTH, type Racer } from "../shared/world.ts";
 import { PIVOT } from "./car_parts.ts";
 import type { Pose, Prediction } from "./prediction.ts";
-import { camera, NOT_REFLECTED, scene, THROUGH_FOG } from "./scene.ts";
+import { camera, NOT_REFLECTED, onWharf, scene, THROUGH_FOG } from "./scene.ts";
 
 type Kind = "off" | "head" | "tail" | "brake";
 interface Look {
@@ -207,6 +207,7 @@ const beams = new THREE.InstancedMesh(
   new THREE.ShaderMaterial({
     ...SEE_THROUGH,
     uniforms: {
+      onWharf,
       color: { value: LOOKS.head.color },
       road: {
         value: ROAD.map(({ x1, z1, x2, z2 }) =>
@@ -237,6 +238,7 @@ const beams = new THREE.InstancedMesh(
       }`,
     fragmentShader: `
       uniform vec3 color;
+      uniform bool onWharf;
       uniform vec4 road[${ROAD.length}];
       varying vec2 vAt;
       varying vec2 vWorld;
@@ -244,7 +246,7 @@ const beams = new THREE.InstancedMesh(
       varying float vBright;
       void main() {
         // There's nothing to light up beyond the edge.
-        bool lit = false;
+        bool lit = !onWharf;
         for (int i = 0; i < ${ROAD.length}; i++) {
           vec4 r = road[i];
           lit = lit || (vWorld.x >= r.x && vWorld.y >= r.y &&

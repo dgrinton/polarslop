@@ -6,7 +6,7 @@ import { createCarModel, looseCoat, SPARE_CARS } from "./car_model.ts";
 import { LOOSE, type Panel, PIVOT } from "./car_parts.ts";
 import { leaveScorches } from "./marks.ts";
 import { fire, Pacer, plume, spread } from "./particles.ts";
-import { scene } from "./scene.ts";
+import { wharf } from "./scene.ts";
 
 interface Wreck {
   /** Which straight, how far to its left, and how far along. */
@@ -111,7 +111,7 @@ const EMBER = new THREE.Color(0xff5a0c);
 const FLAME = new THREE.Color(0xffa524);
 
 const group = new THREE.Group();
-scene.add(group);
+wharf.add(group);
 
 function lay(wreck: Wreck, index: number) {
   const { side, aside, z, heading, lies, health, color } = wreck;

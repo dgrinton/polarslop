@@ -74,6 +74,7 @@ export class Prediction {
     faves: [],
     snakes: [],
     balls: [],
+    track: "wharf",
     walls: ALL_WALLS,
     rules: USUAL_RULES,
     deathMissiles: true,

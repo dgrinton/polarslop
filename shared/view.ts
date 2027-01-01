@@ -2,7 +2,7 @@
  * Where the camera that everyone shares wants to be. client/camera.ts draws from
  * there, and missiles.ts launches from just behind it.
  */
-import { centreline, nearestRoad } from "./track.ts";
+import { centreline, heightNear, nearestRoad } from "./track.ts";
 import {
   isAlive,
   leaderOf,
@@ -119,7 +119,7 @@ export function followed<R extends Racer>({ racers }: World<R>) {
 /** The nearest place to a car that's within view of the leader. */
 function keepUp({ x, y, z }: Point, first: Point) {
   // Don't follow them down when they fall.
-  y = Math.max(0, y);
+  y = Math.max(heightNear(x, z), y);
   const away = Math.hypot(x - first.x, z - first.z);
   const part = Math.min(1, MAX_IN_VIEW / Math.max(away, 1e-6));
   return {

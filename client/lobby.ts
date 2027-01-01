@@ -9,7 +9,7 @@ import {
   type Snapshot,
   TEAM_COUNTS,
 } from "../shared/protocol.ts";
-import { MAX_PLAYERS } from "../shared/track.ts";
+import { MAX_PLAYERS, TRACK_NAMES, type TrackName } from "../shared/track.ts";
 import { WEAPON_NAMES } from "../shared/weapons.ts";
 import { RULE_LIMITS, type Rules, USUAL_RULES } from "../shared/world.ts";
 import {
@@ -167,6 +167,18 @@ deathMissilesEl.addEventListener("change", () => {
   change({ type: "deathMissiles", on: deathMissilesEl.checked });
   shown = "";
 });
+
+const TRACK_LABELS: Record<TrackName, string> = {
+  wharf: "Wharf",
+  mountain: "Mountain",
+};
+const trackButtons = TRACK_NAMES.map((track) => {
+  const button = document.createElement("button");
+  button.textContent = TRACK_LABELS[track];
+  button.addEventListener("click", () => change({ type: "track", track }));
+  return button;
+});
+el("tracks").append(...trackButtons);
 
 endWallsEl.addEventListener("change", () => {
   change({ type: "endWalls", on: endWallsEl.checked });
@@ -372,7 +384,7 @@ export function updateLobby(
   lobbyEl.hidden = !game || !(isLobby || hasResults || isOpen);
   if (!game || lobbyEl.hidden) return;
 
-  const { rules, deathMissiles } = game.world;
+  const { rules, deathMissiles, track } = game.world;
   const { endWalls, banned } = options;
   const isHost = !!game.me && host === game.id;
   const { locals } = game;
@@ -399,6 +411,7 @@ export function updateLobby(
     goal,
     rounds,
     isMirrored(),
+    track,
     rules,
     endWalls,
     deathMissiles,
@@ -414,6 +427,7 @@ export function updateLobby(
       goal,
       suddenDeath: rounds.suddenDeath,
       mirror: isMirrored(),
+      track,
       endWalls,
       deathMissiles,
       banned,
@@ -520,6 +534,9 @@ export function updateLobby(
   countButtons.forEach((button, i) => {
     button.ariaPressed = String(TEAM_COUNTS[i] === teamCount);
   });
+  trackButtons.forEach((button, i) => {
+    button.ariaPressed = String(TRACK_NAMES[i] === track);
+  });
   addEl.disabled = players.length >= MAX_PLAYERS;
   addGuestEl.hidden = hasResults;
   // They can take a bot's place.
@@ -542,6 +559,7 @@ export function updateLobby(
       : ""
     : !isHost
     ? `${
+      `${TRACK_LABELS[track]}. ` +
       settingsText(goal, rounds.suddenDeath, rules, options) +
       (deathMissiles ? "" : " No death missiles.")
     } Waiting for ${hostName} to start the game.`

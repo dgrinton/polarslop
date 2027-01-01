@@ -7,7 +7,6 @@ import { PICKUP_SPOTS } from "../shared/track.ts";
 import { giveWeapon, type Weapon, WEAPON_NAMES } from "../shared/weapons.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
 
-const BOXES: Pickup[] = PICKUP_SPOTS.map((spot, id) => ({ id, ...spot }));
 /**
  * Wide enough that a car can't slip between two boxes. Big cars reach further,
  * but small ones don't reach less.
@@ -39,7 +38,8 @@ export class Pickups {
   /** On the track right now. */
   get available(): Pickup[] {
     if (this.#weapons.length === 0) return [];
-    return BOXES.filter((p) => !this.#returning.has(p.id));
+    return PICKUP_SPOTS.map(({ x, y, z }, id) => ({ id, x, y, z }))
+      .filter((p) => !this.#returning.has(p.id));
   }
 
   reset() {
@@ -56,7 +56,7 @@ export class Pickups {
       let found: Pickup | null = null;
       let nearest = REACH * Math.max(1, r.car.size);
       for (const p of this.available) {
-        if (p.y === 0 && isAirborne(r.car)) continue;
+        if (!PICKUP_SPOTS[p.id].isHigh && isAirborne(r.car)) continue;
         const { x, y, z } = r.car;
         const distance = Math.hypot(p.x - x, p.y - y, p.z - z);
         if (distance < nearest) [found, nearest] = [p, distance];

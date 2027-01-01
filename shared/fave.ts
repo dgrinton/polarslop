@@ -18,7 +18,7 @@ import {
   type Mover,
   TOP_SPEED,
 } from "./sim.ts";
-import { SEA_LEVEL, surfaceAt } from "./track.ts";
+import { heightAbove, heightNear, SEA_LEVEL, surfaceAt } from "./track.ts";
 import { hurt, knockbackOf, nextShotId, widthOf } from "./weapons.ts";
 import { type Effect, isAlive, type Racer, type World } from "./world.ts";
 
@@ -129,8 +129,16 @@ export function launchFave(world: World, racer: Racer, effects: Effect[]) {
 }
 
 /** Seconds until it's back on the ground, from where it is in the air. */
-export const timeToLand = ({ y, vy }: Fave) =>
-  (vy + Math.sqrt(vy ** 2 + 2 * GRAVITY * Math.max(0, y))) / GRAVITY;
+export function timeToLand({ x, y, z, vx, vy, vz }: Fave) {
+  let seconds = 0;
+  // On a slope, it depends on where that is, so go round a few times.
+  for (let i = 0; i < 3; i++) {
+    const up = y - heightNear(x + vx * seconds, z + vz * seconds);
+    seconds = (vy + Math.sqrt(vy ** 2 + 2 * GRAVITY * Math.max(0, up))) /
+      GRAVITY;
+  }
+  return seconds;
+}
 
 /** Where it'll come down, if nothing changes. */
 export function landingOf(fave: Fave) {
@@ -239,13 +247,13 @@ function fly(world: World, fave: Fave, effects: Effect[]) {
   if (target && !hasFallen(target.car) && left > LAST_LOOK) {
     aimAt(fave, target.car, left, STEER * DT);
   }
-  const before = fave.y;
+  const before = heightAbove(fave);
   fave.vy -= GRAVITY * DT;
   fave.x += fave.vx * DT;
   fave.y += fave.vy * DT;
   fave.z += fave.vz * DT;
   const top = surfaceAt(fave.x, fave.z)?.y;
-  if (fave.vy >= 0 || fave.y > (top ?? 0)) return;
+  if (fave.vy >= 0 || fave.y > (top ?? heightNear(fave.x, fave.z))) return;
   // Past the edge there's nothing to stand on, and then it's too late.
   if (top === undefined || before < 0) {
     fave.target = null;
@@ -297,10 +305,11 @@ function bounceCar(fave: Fave, car: Car) {
 export const isStandingStill = ({ rider, isJumping }: Fave) =>
   rider === null && !isJumping;
 
-/** Those a shot can hit at some height: any one of those takes it down. */
+/** Those a shot this high above the road can hit: any takes it down. */
 export const standingAt = ({ faves }: World, height: number) =>
   faves.filter((f) =>
-    isStandingStill(f) && height >= f.y && height <= f.y + FAVE_HEIGHT
+    isStandingStill(f) && height >= heightAbove(f) &&
+    height <= heightAbove(f) + FAVE_HEIGHT
   );
 
 /** Take down those that a blast reaches. */
@@ -334,6 +343,6 @@ export function stepFaves(world: World, effects: Effect[]) {
     if (isHit) effects.push({ kind: "break", id: breakId, x, y, z });
   }
   world.faves = world.faves.filter((f) =>
-    !f.isHit && f.ticks > 0 && f.y > SEA_LEVEL - FAVE_HEIGHT
+    !f.isHit && f.ticks > 0 && heightAbove(f) > SEA_LEVEL - FAVE_HEIGHT
   );
 }
