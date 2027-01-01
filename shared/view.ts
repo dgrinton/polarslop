@@ -129,6 +129,12 @@ function keepUp({ x, y, z }: Point, first: Point) {
   };
 }
 
+/**
+ * Cars have to fit on a screen of this shape, as width over height. So everyone
+ * with a wider one is just as close, and sees more to the sides.
+ */
+export const FIT_ASPECT = 4 / 3;
+
 /** Where to be to see these cars, on a screen this many times as wide as high. */
 export function follow(
   cars: Point[],
@@ -138,7 +144,7 @@ export function follow(
 ) {
   const edge = Math.tan(FIELD_OF_VIEW * Math.PI / 360);
   const lens = {
-    across: edge * aspect * MARGIN,
+    across: edge * Math.min(aspect, FIT_ASPECT) * MARGIN,
     up: edge * MARGIN,
     down: edge * BOTTOM_MARGIN,
   };
@@ -157,9 +163,6 @@ export function viewHeading(racers: Racer[]) {
   return Math.atan2(to.x - from.x, to.z - from.z);
 }
 
-/** Screens differ, but the simulation has to pick one. */
-const USUAL_ASPECT = 16 / 9;
-
 /** Where the camera is and which way it faces, or null with nobody to follow. */
 export function viewOf(world: World) {
   const racers = followed(world);
@@ -167,5 +170,5 @@ export function viewOf(world: World) {
   if (!leader) return null;
   const heading = viewHeading(racers);
   const cars = racers.map((r) => r.car);
-  return { ...follow(cars, leader.car, heading, USUAL_ASPECT).at, heading };
+  return { ...follow(cars, leader.car, heading, FIT_ASPECT).at, heading };
 }
