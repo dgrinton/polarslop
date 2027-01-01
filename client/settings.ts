@@ -19,6 +19,7 @@ export interface Settings {
   suddenDeath: number;
   mirror: boolean;
   track: TrackName;
+  icy: boolean;
   endWalls: boolean;
   deathMissiles: boolean;
   /** Not those that are allowed, so that new weapons will be. */
@@ -49,6 +50,7 @@ export function parseSettings(text: string | null): Settings | null {
       rules: { damage, knockback, size = USUAL_RULES.size } = USUAL_RULES,
       endWalls = false,
       track = "wharf",
+      icy = false,
       deathMissiles = true,
       banned = [],
     } = JSON.parse(text ?? "");
@@ -58,6 +60,7 @@ export function parseSettings(text: string | null): Settings | null {
       isAllowed("size", size) &&
       TEAM_COUNTS.includes(teams) && typeof mirror === "boolean" &&
       typeof endWalls === "boolean" && TRACK_NAMES.includes(track) &&
+      typeof icy === "boolean" &&
       typeof deathMissiles === "boolean" && Array.isArray(banned) &&
       banned.every((w) => WEAPON_NAMES.includes(w));
     const rules = { damage, knockback, size };
@@ -69,6 +72,7 @@ export function parseSettings(text: string | null): Settings | null {
         suddenDeath,
         mirror,
         track,
+        icy,
         endWalls,
         deathMissiles,
         banned,
@@ -106,6 +110,7 @@ export function setUp(
     suddenDeath,
     mirror,
     track,
+    icy,
     endWalls,
     deathMissiles,
     banned,
@@ -124,6 +129,7 @@ export function setUp(
     { type: "goal", points: goal },
     { type: "suddenDeath", rounds: suddenDeath },
     { type: "track", track },
+    { type: "icy", on: icy },
     { type: "mirror", on: mirror },
     { type: "endWalls", on: endWalls },
     { type: "deathMissiles", on: deathMissiles },

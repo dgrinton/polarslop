@@ -135,6 +135,7 @@ export class Game {
     snakes: [],
     balls: [],
     track: "wharf",
+    icy: false,
     walls: ALL_WALLS,
     rules: USUAL_RULES,
     deathMissiles: true,
@@ -202,7 +203,7 @@ export class Game {
   }
 
   get pickups() {
-    useTrack(this.world.track);
+    useTrack(this.world.track, this.world.icy);
     return this.#pickups?.available ?? [];
   }
 
@@ -228,7 +229,7 @@ export class Game {
   }
 
   #enter(name: string): Player | null {
-    useTrack(this.world.track);
+    useTrack(this.world.track, this.world.icy);
     let id = 0;
     while (this.players.some((p) => p.id === id)) id++;
     if (id >= MAX_PLAYERS) return null;
@@ -329,7 +330,7 @@ export class Game {
   }
 
   receive(player: Player, message: ClientMessage) {
-    useTrack(this.world.track);
+    useTrack(this.world.track, this.world.icy);
     if (message.type === "input") {
       if (message.seq <= player.received) return;
       player.received = message.seq;
@@ -364,6 +365,11 @@ export class Game {
     } else if (message.type === "track") {
       if (player === this.host && this.round.phase === "lobby") {
         this.#goTo(message.track);
+      }
+    } else if (message.type === "icy") {
+      if (player === this.host && this.round.phase === "lobby") {
+        this.world.icy = message.on;
+        this.#goTo(this.world.track);
       }
     } else if (message.type === "mirror") {
       if (player === this.host && this.round.phase === "lobby") {
@@ -419,7 +425,7 @@ export class Game {
 
   /** Start the game, or another one after it's finished. */
   play() {
-    useTrack(this.world.track);
+    useTrack(this.world.track, this.world.icy);
     if (this.#isStopped) this.#reset();
   }
 
@@ -434,7 +440,7 @@ export class Game {
   }
 
   tick() {
-    useTrack(this.world.track);
+    useTrack(this.world.track, this.world.icy);
     this.#tick++;
     if (this.isPaused) {
       // Inputs that were on their way still count as received.
@@ -464,7 +470,7 @@ export class Game {
   /** Move everyone to another track. */
   #goTo(track: TrackName) {
     this.world.track = track;
-    useTrack(track);
+    useTrack(track, this.world.icy);
     this.#clear();
     this.#lineUp();
   }

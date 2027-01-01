@@ -75,6 +75,7 @@ export class Prediction {
     snakes: [],
     balls: [],
     track: "wharf",
+    icy: false,
     walls: ALL_WALLS,
     rules: USUAL_RULES,
     deathMissiles: true,

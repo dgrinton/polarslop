@@ -9,6 +9,7 @@ import {
   centreline,
   headingAt,
   heightNear,
+  isIcy,
   LAP_LENGTH,
   roadEdges,
   surfaceAt,
@@ -145,7 +146,8 @@ interface Lines {
   middle: Point[];
   lanes: Point[][];
 }
-const lines = new Map<TrackName, Lines>();
+/** For each track, and for the speedway with ice on it. */
+const lines = new Map<string, Lines>();
 
 /**
  * The line at some progress round the lap: the quick one, or the middle of the
@@ -156,7 +158,7 @@ export function lineAt(
   progress: number,
   which: "quick" | "middle" | number = "quick",
 ): Point {
-  const track = trackInUse();
+  const track = trackInUse() + (isIcy() ? " with ice" : "");
   let all = lines.get(track);
   if (!all) {
     all = {

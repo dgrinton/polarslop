@@ -33,6 +33,7 @@ import { MAX_GUESTS } from "../shared/protocol.ts";
 import { isMirrored } from "./mirror.ts";
 import type { Prediction } from "./prediction.ts";
 import { rememberSettings } from "./settings.ts";
+import { THUMBNAILS } from "./thumbnails.ts";
 import { cssColor, playerDot, TEAM_NAMES, teamColor } from "./colors.ts";
 
 const el = (id: string) => document.getElementById(id)!;
@@ -53,6 +54,8 @@ const knockbackEl = el("knockback") as HTMLInputElement;
 const sizeEl = el("size") as HTMLInputElement;
 const mirrorEl = el("mirror") as HTMLInputElement;
 const endWallsEl = el("end-walls") as HTMLInputElement;
+const icyEl = el("icy") as HTMLInputElement;
+const trackPanelEl = el("track-panel");
 const allWeaponsEl = el("all-weapons");
 const deathMissilesEl = el("death-missiles") as HTMLInputElement;
 const advancedEl = el("advanced");
@@ -173,13 +176,44 @@ const TRACK_LABELS: Record<TrackName, string> = {
   mountain: "Mountain",
   speedway: "Speedway",
 };
-const trackButtons = TRACK_NAMES.map((track) => {
+/** A picture of each, to choose from. */
+const trackCards = TRACK_NAMES.map((track) => {
   const button = document.createElement("button");
-  button.textContent = TRACK_LABELS[track];
+  button.type = "button";
+  const picture = document.createElement("img");
+  picture.alt = "";
+  const label = document.createElement("span");
+  button.append(picture, label);
   button.addEventListener("click", () => change({ type: "track", track }));
-  return button;
+  return { track, button, picture, label };
 });
-el("tracks").append(...trackButtons);
+el("tracks").append(...trackCards.map(({ button }) => button));
+/** Each of these settings is only for the track that it names. */
+const trackOptions = [
+  ...trackPanelEl.querySelectorAll<HTMLElement>("[data-track]"),
+];
+
+/** Others only get to see which track it is. */
+function showTracks(current: TrackName, icy: boolean, isHost: boolean) {
+  trackPanelEl.hidden = !isLobby;
+  for (const { track, button, picture, label } of trackCards) {
+    const isFrozen = track === "speedway" && icy;
+    const source = THUMBNAILS[isFrozen ? "icySpeedway" : track];
+    if (picture.src !== source) picture.src = source;
+    label.textContent = (isFrozen ? "Icy " : "") + TRACK_LABELS[track];
+    button.ariaPressed = String(track === current);
+    button.disabled = !isHost;
+    button.hidden = !isHost && track !== current;
+  }
+  for (const option of trackOptions) {
+    option.hidden = option.dataset.track !== current;
+  }
+}
+
+icyEl.addEventListener("change", () => {
+  change({ type: "icy", on: icyEl.checked });
+  shown = "";
+});
 
 endWallsEl.addEventListener("change", () => {
   change({ type: "endWalls", on: endWallsEl.checked });
@@ -263,7 +297,7 @@ const settingsText = (
   goal: number,
   suddenDeath: number,
   rules: Rules,
-  { endWalls, banned }: Options,
+  { banned }: Options,
 ) =>
   (goal > 0 ? `First to ${goal} points.` : "No end.") +
   (suddenDeath > 0 ? ` Sudden death after ${suddenDeath} rounds.` : "") +
@@ -272,8 +306,7 @@ const settingsText = (
     ? ` Knockback ${rules.knockback}%.`
     : "") +
   (rules.size !== USUAL_RULES.size ? ` Car size ${rules.size}%.` : "") +
-  weaponsText(banned) + (endWalls ? " Walled ends." : "") +
-  (isMirrored() ? " Mirror mode." : "");
+  weaponsText(banned) + (isMirrored() ? " Mirror mode." : "");
 
 interface Score {
   name: string;
@@ -399,7 +432,7 @@ export function updateLobby(
   lobbyEl.hidden = !game || !(isLobby || hasResults || isOpen);
   if (!game || lobbyEl.hidden) return;
 
-  const { rules, deathMissiles, track } = game.world;
+  const { rules, deathMissiles, track, icy } = game.world;
   const { endWalls, banned } = options;
   const isHost = !!game.me && host === game.id;
   const { locals } = game;
@@ -427,6 +460,7 @@ export function updateLobby(
     rounds,
     isMirrored(),
     track,
+    icy,
     rules,
     endWalls,
     deathMissiles,
@@ -443,6 +477,7 @@ export function updateLobby(
       suddenDeath: rounds.suddenDeath,
       mirror: isMirrored(),
       track,
+      icy,
       endWalls,
       deathMissiles,
       banned,
@@ -532,12 +567,14 @@ export function updateLobby(
   }
   mirrorEl.checked = isMirrored();
   endWallsEl.checked = endWalls;
+  icyEl.checked = icy;
+  showTracks(track, icy, isHost);
   deathMissilesEl.checked = deathMissiles;
   // So that nothing hidden comes as a surprise.
   const isUsual = rounds.suddenDeath === DEFAULT_SUDDEN_DEATH &&
     Object.entries(USUAL_RULES).every(([rule, percent]) =>
       rules[rule as keyof Rules] === percent
-    ) && !isMirrored() && !endWalls && deathMissiles && banned.length === 0;
+    ) && deathMissiles && banned.length === 0;
   advancedEl.textContent = isAdvanced
     ? "Hide advanced options"
     : `Advanced options${isUsual ? "" : " (changed)"}…`;
@@ -548,9 +585,6 @@ export function updateLobby(
   allWeaponsEl.textContent = banned.length === 0 ? "Select none" : "Select all";
   countButtons.forEach((button, i) => {
     button.ariaPressed = String(TEAM_COUNTS[i] === teamCount);
-  });
-  trackButtons.forEach((button, i) => {
-    button.ariaPressed = String(TRACK_NAMES[i] === track);
   });
   addEl.disabled = players.length >= MAX_PLAYERS;
   addGuestEl.hidden = hasResults;
@@ -574,7 +608,7 @@ export function updateLobby(
       : ""
     : !isHost
     ? `${
-      `${TRACK_LABELS[track]}. ` +
+      (track === "wharf" && endWalls ? "Walled ends. " : "") +
       settingsText(goal, rounds.suddenDeath, rules, options) +
       (deathMissiles ? "" : " No death missiles.")
     } Waiting for ${hostName} to start the game.`

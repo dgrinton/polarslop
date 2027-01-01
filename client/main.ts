@@ -134,7 +134,7 @@ function show(snapshot: Snapshot) {
   shareDevices();
   setMirrored(snapshot.mirror);
   // First, as all the rest depends on it.
-  useTrack(snapshot.world.track);
+  useTrack(snapshot.world.track, snapshot.world.icy);
   showTrack(snapshot.world.track);
   placeStartLine(snapshot.start);
   showWalls(snapshot.world.walls);

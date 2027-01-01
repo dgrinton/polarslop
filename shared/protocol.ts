@@ -45,6 +45,8 @@ export type ClientMessage =
   | { type: "rule"; rule: keyof Rules; percent: number }
   /** From the host, in the lobby: where to play. */
   | { type: "track"; track: TrackName }
+  /** From the host, in the lobby: whether the speedway is frozen over. */
+  | { type: "icy"; on: boolean }
   /** From the host, in the lobby: swap left and right on the track, or not. */
   | { type: "mirror"; on: boolean }
   /** From the host, in the lobby: always wall in the ends, or leave it to chance. */
@@ -218,6 +220,9 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   }
   if (m?.type === "mirror") {
     return typeof m.on === "boolean" ? { type: "mirror", on: m.on } : null;
+  }
+  if (m?.type === "icy") {
+    return typeof m.on === "boolean" ? { type: "icy", on: m.on } : null;
   }
   if (m?.type === "pause") {
     return typeof m.on === "boolean" ? { type: "pause", on: m.on } : null;

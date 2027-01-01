@@ -1,11 +1,13 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Game } from "../server/game.ts";
 import { dot, type Vec } from "./body.ts";
+import { MATERIALS } from "./materials.ts";
 import {
   type Car,
   CAR_RADIUS,
   IDLE,
   isFlipped,
+  isOut,
   spawnCar,
   stepCar,
   TOP_SPEED,
@@ -14,8 +16,11 @@ import { HALF_WIDTH } from "./speedway.ts";
 import {
   besideTrack,
   distanceToBend,
+  hasSea,
   headingAt,
   heightNear,
+  isIcy,
+  isOverRoad,
   LAP_LENGTH,
   PICKUP_SPOTS,
   placeAt,
@@ -135,6 +140,30 @@ onSpeedway("there's grass in the middle, all level", () => {
   assertEquals(surfaceAt(0, 0)!.material, "grass");
   assertEquals(surfaceAt(0, 0)!.y, 0);
   assertEquals(surfaceAt(...at(317))!.material, "asphalt");
+});
+
+onSpeedway("the speedway can freeze over, and no other track", () => {
+  const middle = at(317);
+  const grip = MATERIALS[surfaceAt(...middle)!.material].grip;
+  useTrack("speedway", true);
+  assertEquals(surfaceAt(...middle)!.material, "ice");
+  assertEquals(surfaceAt(0, 0), null);
+  assertEquals(hasSea(), true);
+  assert(MATERIALS.ice.grip < grip);
+  useTrack("mountain", true);
+  assert(!isIcy());
+  useTrack("speedway");
+  assertEquals(surfaceAt(...middle)!.material, "asphalt");
+});
+
+onSpeedway("cars that slide off the ice end up in the sea", () => {
+  useTrack("speedway", true);
+  for (const progress of [60, 317, 700]) {
+    const car = carAt(progress, 0, 20, Math.PI / 2);
+    for (let i = 0; i < 60 * 6 && !isOut(car); i++) stepCar(car, IDLE);
+    assert(isOut(car), `${car.y}`);
+  }
+  for (const { x, z } of PICKUP_SPOTS) assert(isOverRoad(x, z));
 });
 
 onSpeedway("rounds start on the straights, and boxes are on the ground", () => {

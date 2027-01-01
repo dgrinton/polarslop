@@ -1,7 +1,7 @@
 /** Falling snow. Only for show. */
 // @ts-types="@types/three"
 import * as THREE from "three";
-import { isOn } from "../shared/track.ts";
+import { isIcy, isOn } from "../shared/track.ts";
 import { camera, NOT_REFLECTED, scene } from "./scene.ts";
 
 const FLAKES = 5000;
@@ -80,7 +80,7 @@ scene.add(snow);
 
 /** Call once the camera is in place. */
 export function updateSnow(dt: number) {
-  snow.visible = !isOn("speedway");
+  snow.visible = !isOn("speedway") || isIcy();
   if (!snow.visible) return;
   const { middle, fallen, seconds } = material.uniforms;
   seconds.value += dt;

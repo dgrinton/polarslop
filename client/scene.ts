@@ -101,16 +101,19 @@ export function hideInFog(meshes: (THREE.Mesh | THREE.InstancedMesh)[]) {
   }
 }
 
-/** On the speedway it's a clear day. */
-const SKY = new THREE.Color(0x9cc3e2);
-const CLOUDS = new THREE.Color(FOG_COLOR);
-export function showWeather(isClear: boolean) {
-  const color = isClear ? SKY : CLOUDS;
+/** The colour of the sky, and how far off the fog starts and ends. */
+const WEATHER = {
+  snowy: { sky: new THREE.Color(FOG_COLOR), near: FOG_NEAR, far: FOG_FAR },
+  clear: { sky: new THREE.Color(0x9cc3e2), near: 90, far: 480 },
+  /** It snows, but the other side of the speedway can still be seen. */
+  overcast: { sky: new THREE.Color(0xa9bdca), near: 50, far: 360 },
+};
+export function showWeather(kind: keyof typeof WEATHER) {
+  const { sky, near, far } = WEATHER[kind];
   const fog = scene.fog as THREE.Fog;
-  if (fog.color.equals(color)) return;
-  fog.color.copy(color);
-  (scene.background as THREE.Color).copy(color);
-  [fog.near, fog.far] = isClear ? [90, 480] : [FOG_NEAR, FOG_FAR];
+  fog.color.copy(sky);
+  (scene.background as THREE.Color).copy(sky);
+  [fog.near, fog.far] = [near, far];
 }
 
 /** How much the last frame took to draw. */

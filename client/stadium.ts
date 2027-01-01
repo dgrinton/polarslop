@@ -21,7 +21,7 @@ const ADVERT_HEIGHT = 1.8;
 const ROWS = 14;
 const ROW_DEPTH = 1;
 const ROW_RISE = 0.62;
-const BACK = FRONT + 0.6 + ROWS * ROW_DEPTH;
+export const BACK = FRONT + 0.6 + ROWS * ROW_DEPTH;
 const TOP = FRONT_HEIGHT - 0.9 + ROWS * ROW_RISE;
 /** The roof, over the stands on the straights. */
 const ROOF = TOP + 5.5;
@@ -377,7 +377,7 @@ function buildFloodlights() {
 }
 
 /** On the grass in the middle. It's only paint, as cars can get there. */
-function buildGrassSign() {
+export function buildGrassSign() {
   const { ctx, texture } = pictureOf(1024, 192);
   onMirror((mirrored) => {
     ctx.clearRect(0, 0, 1024, 192);
@@ -393,6 +393,7 @@ function buildGrassSign() {
     }),
   );
   sign.position.y = 0.04;
+  sign.layers.set(NOT_REFLECTED);
   return sign;
 }
 
@@ -403,7 +404,6 @@ export function buildStadium() {
     buildCrowd(),
     ...buildSigns(),
     ...buildFloodlights(),
-    buildGrassSign(),
   ];
   for (const mesh of all) mesh.layers.set(NOT_REFLECTED);
   return all;

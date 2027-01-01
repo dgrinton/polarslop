@@ -235,6 +235,8 @@ export interface World<R extends Racer = Racer> {
   balls: Ball[];
   /** Where it all happens. */
   track: TrackName;
+  /** Whether the speedway is frozen over. Other tracks don't change. */
+  icy: boolean;
   /** Which walls are standing. Changes every round. */
   walls: Standing;
   rules: Rules;
@@ -325,7 +327,7 @@ function startLate(r: Racer) {
 
 /** Advance everything by one tick, in place. Returns new effects. */
 export function stepWorld(world: World): Effect[] {
-  useTrack(world.track);
+  useTrack(world.track, world.icy);
   const { racers } = world;
   const effects: Effect[] = [];
   if (world.locked > 0) countDown(world);
