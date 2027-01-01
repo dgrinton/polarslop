@@ -2,7 +2,7 @@
 import { DT } from "../shared/sim.ts";
 import { onPress } from "./input.ts";
 import type { Prediction } from "./prediction.ts";
-import { drawn } from "./scene.ts";
+import { drawn, graphicsChip, resolution } from "./scene.ts";
 
 /** How much time each set of numbers covers. */
 const PERIOD_MS = 500;
@@ -86,6 +86,8 @@ export function countFrame(
     `${frame.perSecond} fps · slowest ${frame.longest} ms`,
     `${each.toFixed(1)} ms of code per frame`,
     `${calls} draw calls · ${Math.round(triangles / 1000)}k triangles`,
+    graphicsChip,
+    resolution(),
   ];
   // The demo has no server.
   if (game?.me) {

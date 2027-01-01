@@ -119,6 +119,22 @@ export function showWeather(kind: keyof typeof WEATHER) {
 /** How much the last frame took to draw. */
 export const drawn = () => renderer.info.render;
 
+/** The graphics chip's name, without all that browsers put around it. */
+export const graphicsChip = (() => {
+  const gl = renderer.getContext();
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(
+    gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+  );
+  // Such as "ANGLE (Intel, Mesa Intel(R) Graphics (RPL-S), OpenGL ES 3.2)".
+  const inside = name.match(/^ANGLE \([^,]*, (.*), [^,]*\)$/)?.[1] ?? name;
+  return inside.replace(/\((R|TM)\)/gi, "").replace(/ Direct3D.*| \(0x.*/, "");
+})();
+
+/** How many pixels are drawn: more than the page has, on sharp screens. */
+export const resolution = () =>
+  `${renderer.domElement.width} × ${renderer.domElement.height}`;
+
 // It's snowing, so most of the light comes from the clouds. For darker shadows,
 // move some of it to the sun.
 scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a9a80, 1.95));
