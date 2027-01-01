@@ -1,3 +1,4 @@
+import { lineAt } from "./line.ts";
 import {
   assert,
   assertAlmostEquals,
@@ -1930,20 +1931,24 @@ Deno.test("a launch is called off if the target leaves the screen", () => {
 });
 
 Deno.test("bots lose track of where they are off the screen", () => {
-  const steering = (gap: number) => {
+  /** How much its steering varies while it's held in one place. */
+  const wandering = (gap: number) => {
     const { game, players: [leader, bot] } = startedRound(1, 1);
-    let most = 0;
+    let least = 1, most = -1;
     for (let i = 0; i < 60 * 10; i++) {
       place(leader, 200);
       place(bot, 200 - gap);
+      const { x, z, heading } = lineAt(200 - gap);
+      Object.assign(bot.car, { x, z, heading });
       bot.weapon = "shotgun";
       game.tick();
-      most = Math.max(most, Math.abs(bot.input.steer));
+      least = Math.min(least, bot.input.steer);
+      most = Math.max(most, bot.input.steer);
       if (gap > MAX_IN_VIEW) assert(!bot.input.fire);
     }
-    return most;
+    return most - least;
   };
-  assert(steering(MAX_IN_VIEW + 5) > steering(MAX_IN_VIEW - 5) + 0.1);
+  assert(wandering(MAX_IN_VIEW + 5) > wandering(MAX_IN_VIEW - 5) + 0.1);
 });
 
 Deno.test("bots get a boost in some of their starts, but not all", () => {

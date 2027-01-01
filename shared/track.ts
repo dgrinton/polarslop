@@ -33,6 +33,7 @@ export type TrackName = typeof TRACK_NAMES[number];
 let inUse: TrackName = "wharf";
 /** Whether that's the track in use. */
 export const isOn = (track: TrackName) => inUse === track;
+export const trackInUse = () => inUse;
 
 /** Half the width of the straights, and of the mountain road, more or less. */
 export const TRACK_HALF_WIDTH = 7;
@@ -535,6 +536,15 @@ export function roomFrom(progress: number, ahead = 0) {
     room = Math.min(room, left.to, right.to);
   }
   return room;
+}
+
+/** From the middle of the road to its edges, for driving on. */
+export function roadEdges(progress: number) {
+  if (!isOn("mountain")) {
+    return { left: TRACK_HALF_WIDTH, right: TRACK_HALF_WIDTH };
+  }
+  const { left, right } = edgesAt(progress);
+  return { left: left.to, right: right.to };
 }
 
 /** Metres to the end of this straight, or 0 when turning. */

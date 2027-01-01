@@ -1,6 +1,5 @@
 import { pointsFor } from "../shared/scoring.ts";
-import { COUNTDOWN_TICKS, isAlive, MAX_IN_VIEW } from "../shared/world.ts";
-import { DRIFT_STEER } from "./bot.ts";
+import { isAlive, MAX_IN_VIEW } from "../shared/world.ts";
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Prediction } from "../client/prediction.ts";
 import {
@@ -29,6 +28,7 @@ import {
   nearestOn,
   progressAt,
   STRAIGHT_HALF,
+  useTrack,
   WALL_BOXES,
 } from "../shared/track.ts";
 import { BLIND_TICKS, explode, WEAPON_NAMES } from "../shared/weapons.ts";
@@ -328,6 +328,21 @@ Deno.test("a bot gets round the hairpin without touching the walls", () => {
   }
 });
 
+Deno.test("bots get round the mountain quickly, and stay on the road", () => {
+  const game = sandbox();
+  game.world.track = "mountain";
+  const bot = game.addBot()!;
+  game.tick();
+  const driven = distanceDriven(
+    game,
+    bot,
+    60 * 100,
+    () => assert(isAlive(bot)),
+  );
+  useTrack("wharf");
+  assert(driven / 100 > TOP_SPEED * 0.5, `${driven / 100} m/s on average`);
+});
+
 Deno.test("a bot strays from its line while it's off the screen", () => {
   /** Metres from the middle on average, well away from the hairpins. */
   const strayed = (fromLeader: number) => {
@@ -373,25 +388,6 @@ Deno.test("a flash makes bots let go, but not until all of it has faded", () => 
   assert(blinded > BLIND_TICKS / 4 && blinded < BLIND_TICKS, `${blinded}`);
   assert(bot.input.throttle > 0);
 });
-
-// Bots don't drift for now: see MIN_DRIFT_SPEED.
-Deno.test.ignore(
-  "a bot that was drifting sets off straight in the next round",
-  () => {
-    const game = sandbox();
-    const bot = game.addBot()!;
-    const isDrifting = () =>
-      bot.input.handbrake && bot.input.steer === DRIFT_STEER &&
-      Math.hypot(bot.car.vx, bot.car.vz) > 20;
-    for (let i = 0; i < 60 * 60 && !isDrifting(); i++) game.tick();
-    assert(isDrifting());
-    bot.car = spawnCar();
-    bot.distance = progressAt(bot.car.x, bot.car.z);
-    game.world.locked = COUNTDOWN_TICKS;
-    while (game.world.locked > 0) game.tick();
-    assert(distanceDriven(game, bot, 60 * 30) > LAP_LENGTH / 2);
-  },
-);
 
 Deno.test("armed bots pick up and use every weapon", () => {
   let seed = 1;
