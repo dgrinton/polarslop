@@ -35,8 +35,8 @@ export const MAX_HEALTH = 100;
  * is for cars that are out for some other reason.
  */
 export const MIN_HEALTH = 1;
-/** Rounds start with a count of 3, 2, 1, each shown for half a second. */
-export const COUNT_TICKS = 30;
+/** Rounds start with a count of 3, 2, 1, each shown for a second. */
+export const COUNT_TICKS = 60;
 export const COUNTDOWN_TICKS = 3 * COUNT_TICKS;
 /**
  * Accelerate just as the countdown reaches GO for extra engine power. This is

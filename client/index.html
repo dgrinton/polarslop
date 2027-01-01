@@ -225,12 +225,39 @@
       position: fixed;
       transform: translate(-50%, -100%);
       padding: 0 6px;
-      border-bottom: 2px solid;
+      border-bottom: 2px solid var(--color);
       color: #fff;
       pointer-events: none;
       white-space: nowrap;
       font: 600 13px/1.4 system-ui, sans-serif;
       text-shadow: 0 1px 3px #000c;
+    }
+    #names .own {
+      z-index: 1;
+      margin-top: -16px;
+      padding: 2px 14px;
+      border: 3px solid #fff;
+      border-radius: 10px;
+      background: var(--color);
+      font-size: 26px;
+      font-weight: 800;
+      animation: own 0.4s ease-in-out infinite alternate;
+    }
+    /* Down to the car. */
+    #names .own::after {
+      content: "";
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      margin-left: -12px;
+      border: 12px solid transparent;
+      border-top-color: #fff;
+      border-bottom: 0;
+    }
+    @keyframes own {
+      to {
+        translate: 0 -10px;
+      }
     }
     :is(.starting, .in-lobby) :is(.hud, #pointers) {
       display: none;
