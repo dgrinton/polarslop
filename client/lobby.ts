@@ -272,6 +272,20 @@ interface Score {
   isClose: boolean;
 }
 
+/** Their points, after what the last round changed about them, if anything. */
+function pointsWithGain(points: number, gained: number) {
+  const total = document.createElement("span");
+  total.className = "points";
+  if (gained !== 0) {
+    const gain = document.createElement("span");
+    gain.className = gained > 0 ? "gain" : "loss";
+    gain.textContent = `${gained > 0 ? "+" : "−"}${Math.abs(gained)}`;
+    total.append(gain, " ");
+  }
+  total.append(countPoints(points));
+  return total;
+}
+
 /** Where a bar goes for these points, when the ends are at -end and end. */
 function barStyle(points: number, end: number) {
   const size = Math.abs(points) / end * 50;
@@ -305,7 +319,7 @@ function scoreBars(scores: Score[], goal: number, slides: boolean) {
       label.className = "score-label";
       const nameEl = document.createElement("span");
       nameEl.textContent = name;
-      label.append(nameEl, countPoints(points));
+      label.append(nameEl, pointsWithGain(points, gained));
       const bar = document.createElement("div");
       bar.className = "score-bar";
       bar.classList.toggle("close", isClose);
@@ -453,7 +467,7 @@ export function updateLobby(
     hasSlid = true;
   }
   listEl.replaceChildren(...players.map((player) => {
-    const { id, name, isBot, isGuest, device, team, points } = player;
+    const { id, name, isBot, isGuest, device, team, points, gained } = player;
     const row = document.createElement("li");
     const label = document.createElement("span");
     const notes = [id === game.id && "you", id === host && "host"]
@@ -465,7 +479,7 @@ export function updateLobby(
     ) {
       row.append(teamPicker(id, name, team, teamCount));
     }
-    if (!isLobby) row.append(countPoints(points));
+    if (!isLobby) row.append(pointsWithGain(points, hasResults ? gained : 0));
     if (device !== null && !hasResults) {
       const change = document.createElement("button");
       change.type = "button";
