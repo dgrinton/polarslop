@@ -4,6 +4,7 @@
  *
  * Axes: y is up. Heading 0 faces +z and increases to the left.
  */
+import { VALLEY } from "./mountain.ts";
 import {
   axesOf,
   AXLE,
@@ -17,23 +18,29 @@ import {
   INERTIA,
   normalized,
   plus,
+  setSpin,
   type Sized,
+  spinOf,
   stepBody,
   twist,
   uprightness,
   type Vec,
 } from "./body.ts";
-import { type Material, MATERIALS } from "./materials.ts";
+import { type Grip, MATERIALS } from "./materials.ts";
 import {
   ALL_WALLS,
   ARCH_HEIGHT,
   gridSlot,
+  heightAbove,
+  heightNear,
+  isNearRockFace,
+  isOn,
   isStanding,
   nearestOn,
   POSTS,
+  rockNear,
   SEA_LEVEL,
   type Standing,
-  STRAIGHT_HALF,
   WALL_BOXES,
   WALL_THINGS,
 } from "./track.ts";
@@ -65,22 +72,34 @@ const SHARING = 0.8;
 /** Wheelspin never takes more than this part of it. */
 const MOST_SHARED = 0.8;
 /**
- * With full throttle and full lock at low speed, the rear wheels just spin: they
- * lose most of their grip, and this part of their push. That fades with
- * speed, and is gone at SPIN_SPEED. It only happens where the engine is stronger
- * than the grip: on ice or oil, hardly on snow, and not on concrete.
+ * Wheelspin: when the engine asks the rear tyres for more than they have left,
+ * they break loose and hardly hold the car sideways. It takes cornering as well
+ * as power, so pulling away in a straight line is never slower for it. It
+ * starts where the engine uses this part of the rear grip, and is at its worst
+ * at the other.
  */
-const SPIN_SPEED = 25;
-const SPIN_LOSS = 0.3;
+const SPIN_FROM = 0.6;
+const SPIN_FULL = 0.9;
+/** The part of the rear grip it takes then, and of the engine's push. */
 const SPIN_SHARED = 0.92;
-/** It fades out over this many m/s, up to SPIN_SPEED. */
-const SPIN_FADE = 10;
+const SPIN_LOSS = 0.25;
 /** The part of YAW_DAMPING that's gone meanwhile. */
 const SPIN_FREE = 0.5;
+/** How fast it builds up, and stops after lifting off. */
+const SPIN_UP = 6;
+const SPIN_DOWN = 9;
+/** Wheels can't race as much at speed: from SPIN_SPEED on, this part is left. */
+const SPIN_SPEED = 40;
+const SPIN_FAST = 0.1;
+/** Countersteering takes this part of it away. */
+const SPIN_CAUGHT = 0.8;
+/** Slower than this, letting go of the wheel or countersteering calms the car. */
+const CALM_SPEED = 25;
+/** It fades out over this many m/s, up to there. */
+const CALM_FADE = 10;
 /**
- * Below SPIN_SPEED, letting go of the wheel or countersteering calms the car: the
- * engine takes no more than this part of the rear grip, and there's this much
- * more YAW_DAMPING.
+ * Then the engine takes no more than this part of the rear grip, and there's
+ * this much more YAW_DAMPING.
  */
 const CALM_SHARED = 0.4;
 const CALM_DAMPING = 1;
@@ -100,7 +119,7 @@ const MAX_CATCH = 0.9;
  * At speed, full lock slides the front tyres at this many times peakSlip. The
  * higher it is, the more a car that's steered too hard ploughs straight on.
  */
-const LOCK_SLIP = 1.2;
+const LOCK_SLIP = 1.05;
 /** How fast the wheels follow the controls. */
 const STEER_RESPONSE = 9;
 /** Left alone, they turn this much of the way into a slide, which helps. */
@@ -175,8 +194,11 @@ const BLAST_SPIN = 5.5; // radians per second
 const BACKFIRE_UP = 13;
 const BACKFIRE_LUCK = 0.6; // the part by which it may roll too far, or not enough
 
-/** Fallen cars stop here, out of sight below the sea. */
+/** Fallen cars stop here, out of sight below the sea... */
 export const SUNK_Y = SEA_LEVEL - 8;
+
+/** ...or the mountain. */
+const BURIED_Y = VALLEY - 10;
 
 /** How hard the engine pushes, at some speed in the direction it's pushing. */
 function enginePower(speed: number, boost: number) {
@@ -186,10 +208,12 @@ function enginePower(speed: number, boost: number) {
   return boost * Math.max(0, ACCEL + (least - ACCEL) * part);
 }
 
-/** The speed a car reaches by the end of a straight, from a standing start. */
+/** How far a car drives to reach what counts as its top speed, in metres. */
+const RUN_UP = 400;
+/** The speed it has by then, from a standing start. */
 export const TOP_SPEED = (() => {
   let speed = 0;
-  for (let driven = 0; driven < 2 * STRAIGHT_HALF; driven += speed * DT) {
+  for (let driven = 0; driven < RUN_UP; driven += speed * DT) {
     speed = (speed + enginePower(speed, 1) * DT) * Math.exp(-DRAG * DT);
   }
   return speed;
@@ -201,14 +225,14 @@ export const TOP_SPEED = (() => {
  * slide. Really, power would move it back again, but these cars have so much
  * that they'd never slide.
  */
-const weightShift = (slowing: number, { weightTransfer }: Material) =>
+const weightShift = (slowing: number, { weightTransfer }: Grip) =>
   weightTransfer * Math.max(0, slowing) * CENTRE_HEIGHT / (AXLE * GRAVITY);
 
 /** Metres it takes to slow down with both the brakes and the handbrake. */
 export function brakingDistance(
   from: number,
   to: number,
-  on: Material = MATERIALS.ice,
+  on: Grip = MATERIALS.ice,
 ) {
   if (from <= to) return 0;
   // Drag grows with speed, and the brakes always slow it by as much.
@@ -253,6 +277,8 @@ export interface Car extends Body {
   steering: number;
   /** How far through its wobble a damaged car is, in radians. */
   wobble: number;
+  /** How far its rear wheels have broken loose, from 0 to 1. */
+  wheelspin: number;
 }
 
 export function spawnCar(id = 0, start?: number, size = 1): Car {
@@ -260,7 +286,7 @@ export function spawnCar(id = 0, start?: number, size = 1): Car {
   return {
     size,
     x: slot.x,
-    y: 0,
+    y: slot.y,
     z: slot.z,
     vx: 0,
     vy: 0,
@@ -269,7 +295,8 @@ export function spawnCar(id = 0, start?: number, size = 1): Car {
     yawRate: 0,
     steering: 0,
     wobble: 0,
-    pitch: 0,
+    wheelspin: 0,
+    pitch: slot.pitch,
     roll: 0,
     pitchRate: 0,
     rollRate: 0,
@@ -280,18 +307,18 @@ export function spawnCar(id = 0, start?: number, size = 1): Car {
 const PUSH_OFF = 12;
 
 /** Below road level: gone over the edge, with no way back. */
-export function hasFallen(car: Pick<Car, "y">) {
-  return car.y < -FALLEN_DEPTH;
+export function hasFallen(car: Pick<Car, "x" | "y" | "z">) {
+  return heightAbove(car) < -FALLEN_DEPTH;
 }
 
-/** In the sea, which is what puts a car out of the round. */
+/** In the sea, or that far down the mountain: out of the round. */
 export function isOut(car: Car) {
-  return car.y < SEA_LEVEL;
+  return heightAbove(car) < SEA_LEVEL;
 }
 
 export function isAirborne(car: Car) {
   return hasFallen(car) ||
-    car.y - (groundAt(car.x, car.z, ALL_WALLS)?.y ?? 0) >
+    car.y - (groundAt(car.x, car.z, ALL_WALLS)?.y ?? heightNear(car.x, car.z)) >
       AIRBORNE_HEIGHT * car.size;
 }
 
@@ -400,6 +427,28 @@ export function collide(a: Car, b: Car) {
  * top speed too. Damage, from 0 to 1, makes it wobble and
  * hard to steer.
  */
+/**
+ * Cars that ride up the rock beside the mountain road would mostly land on their
+ * roofs. So there, and this close to it, they turn back onto their wheels.
+ */
+const STEADY_MARGIN = 1.25;
+/** How hard, in radians per second squared, and how quickly they stop rolling. */
+const STEADY_PUSH = 30;
+const STEADY_DAMPING = 4;
+
+function steady(car: Car) {
+  if (!isNearRockFace(car.x, car.z, STEADY_MARGIN)) return;
+  const [, up] = axesOf(car);
+  const over = cross(up, [0, 1, 0]);
+  const [x, yaw, z] = spinOf(car);
+  const left = Math.exp(-STEADY_DAMPING * DT);
+  setSpin(car, [
+    x * left + over[0] * STEADY_PUSH * DT,
+    yaw,
+    z * left + over[2] * STEADY_PUSH * DT,
+  ]);
+}
+
 export function stepCar(
   car: Car,
   input: Input,
@@ -420,9 +469,11 @@ export function stepCar(
   else {
     drive(car, input, oiled, boost, damage, ground);
     stepBody(car, DT, ground);
+    steady(car);
   }
-  if (car.y < SUNK_Y) {
-    car.y = SUNK_Y;
+  const lowest = isOn("wharf") ? SUNK_Y : BURIED_Y;
+  if (car.y < lowest) {
+    car.y = lowest;
     car.vx = car.vy = car.vz = 0;
     car.yawRate = car.pitchRate = car.rollRate = 0;
   }
@@ -430,7 +481,7 @@ export function stepCar(
 }
 
 /** The part of its grip a tyre has at this angle, given what's left if it slides. */
-function gripAt(slip: number, { peakSlip }: Material, sliding: number) {
+function gripAt(slip: number, { peakSlip }: Grip, sliding: number) {
   const part = slip / peakSlip;
   if (part < 1) return part * (2 - part);
   return sliding + (1 - sliding) / (1 + (part - 1) ** 2);
@@ -448,22 +499,24 @@ function tyrePush(
   forward: number,
   side: number,
   angle: number,
-  on: Material,
+  on: Grip,
   grip: number,
   sliding: number,
   engine: number,
   brakes: number,
   mostShared = MOST_SHARED,
+  wheelspin = 0,
 ) {
   const most = grip * BRAKE_GRIP;
   const drive = engine + Math.max(-most, Math.min(most, brakes));
   const sin = Math.sin(angle), cos = Math.cos(angle);
   const along = forward * cos + side * sin;
   const across = side * cos - forward * sin;
-  const used = Math.min(
+  const shared = Math.min(
     mostShared,
     SHARING * Math.abs(drive) / Math.max(grip, 1e-6),
   );
+  const used = shared + Math.max(0, SPIN_SHARED - shared) * wheelspin;
   const hold = grip * Math.sqrt(1 - used ** 2) *
     gripAt(Math.atan2(Math.abs(across), Math.abs(along)), on, sliding);
   // No more than it takes to stop it sliding.
@@ -476,7 +529,7 @@ function tyrePush(
 function lockedPush(
   forward: number,
   side: number,
-  { slidingGrip }: Material,
+  { slidingGrip }: Grip,
   grip: number,
 ) {
   const speed = Math.hypot(forward, side);
@@ -486,7 +539,7 @@ function lockedPush(
 }
 
 /** How far the front wheels turn at full lock. */
-function lockAt(speed: number, { grip, peakSlip }: Material) {
+function lockAt(speed: number, { grip, peakSlip }: Grip) {
   // Enough for the tightest corner that there's grip for.
   const corner = 2 * AXLE * grip / Math.max(1, speed ** 2);
   return Math.min(MAX_STEER, corner + LOCK_SLIP * peakSlip);
@@ -510,7 +563,10 @@ function drive(
     car,
     ground,
   );
-  if (traction === 0) return;
+  if (traction === 0) {
+    car.wheelspin = 0;
+    return;
+  }
   // Split velocity into forward and sideways (left) parts, along the road.
   const heading: Vec = [Math.sin(car.heading), 0, Math.cos(car.heading)];
   const ahead = normalized(plus(heading, normal, -dot(heading, normal)));
@@ -544,12 +600,23 @@ function drive(
       Math.max(-1, Math.min(1, forward / 5));
   const hold = oiled ? OILED_GRIP : 1;
 
-  const excess = Math.max(0, engine) /
+  const slowness = Math.max(0, Math.min(1, (CALM_SPEED - speed) / CALM_FADE));
+  // How much the engine asks of the rear tyres, and how much cornering does.
+  const asked = Math.max(0, engine) /
     (rearOn.grip / 2 * rearOn.rearGrip * hold);
-  const slowness = Math.max(0, Math.min(1, (SPIN_SPEED - speed) / SPIN_FADE));
-  const spin = isCountering ? 0 : car.steering ** 2 *
-    Math.max(0, throttle) * Math.max(0, Math.min(1, 2 * (excess - 0.9))) *
-    slowness;
+  const slip = Math.min(
+    1,
+    Math.atan2(Math.abs(side - turning), Math.abs(forward)) / rearOn.peakSlip,
+  );
+  const cornering = slip * (2 - slip);
+  const wanted = throttle <= 0 || input.handbrake ? 0 : cornering *
+    Math.max(0, Math.min(1, (asked - SPIN_FROM) / (SPIN_FULL - SPIN_FROM))) *
+    (1 - (1 - SPIN_FAST) * Math.min(1, speed / SPIN_SPEED)) *
+    (isCountering ? 1 - SPIN_CAUGHT : 1);
+  const change = wanted - car.wheelspin;
+  car.wheelspin += change *
+    (1 - Math.exp(-(change > 0 ? SPIN_UP : SPIN_DOWN) * DT));
+  const spin = car.wheelspin;
   const calm = slowness * countering;
 
   const most = (frontOn.grip + rearOn.grip) / 2 * hold;
@@ -596,8 +663,8 @@ function drive(
         rearOn.slidingGrip,
         engine * (1 - SPIN_LOSS * spin) * rear,
         brakes * (1 - FRONT_BRAKES) * rear,
-        MOST_SHARED + (SPIN_SHARED - MOST_SHARED) * spin +
-          (CALM_SHARED - MOST_SHARED) * calm,
+        MOST_SHARED + (CALM_SHARED - MOST_SHARED) * calm,
+        spin,
       ),
   ];
   const slowing = Math.exp(-DRAG * time) - 1;
@@ -632,7 +699,7 @@ const solidsInWay = (
   { x, y, z }: Pick<Car, "x" | "y" | "z">,
   reach: number,
 ) => [
-  ...y < ARCH_HEIGHT ? POSTS : [],
+  ...isOn("wharf") && y < ARCH_HEIGHT ? POSTS : [],
   ...solidsNear(x, y, z, reach),
 ];
 
@@ -648,6 +715,8 @@ export function hitWalls(car: Mover, walls: Standing) {
   for (const box of solidsInWay(car, CAR_RADIUS * car.size)) {
     bounceOff(car, nearestOn(box, car.x, car.z));
   }
+  const rock = rockNear(car.x, car.y, car.z, CAR_RADIUS * car.size);
+  if (rock) bounceOut(car, rock);
 }
 
 /** The places where a car is up against something solid, within a margin. */
@@ -657,9 +726,27 @@ export function touchedWalls(
   margin: number,
 ) {
   const reach = CAR_RADIUS * car.size + margin;
-  return [...wallsInWay(car, walls), ...solidsInWay(car, reach)]
-    .map((box) => nearestOn(box, car.x, car.z))
+  const rock = rockNear(car.x, car.y, car.z, reach);
+  return [
+    ...[...wallsInWay(car, walls), ...solidsInWay(car, reach)]
+      .map((box) => nearestOn(box, car.x, car.z)),
+    ...rock ? [{ x: rock.x, z: rock.z }] : [],
+  ]
     .filter(({ x, z }) => Math.hypot(x - car.x, z - car.z) < reach);
+}
+
+/** Off the rock, and out of it for a car that was shoved in. */
+function bounceOut(
+  car: Mover,
+  { outX, outZ, distance }: NonNullable<ReturnType<typeof rockNear>>,
+) {
+  const deep = CAR_RADIUS * car.size - distance;
+  car.x += outX * deep;
+  car.z += outZ * deep;
+  const into = -(car.vx * outX + car.vz * outZ);
+  if (into <= 0) return;
+  car.vx += outX * into * (1 + WALL_BOUNCE);
+  car.vz += outZ * into * (1 + WALL_BOUNCE);
 }
 
 /** Given the nearest point of something solid. */

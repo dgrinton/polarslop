@@ -9,6 +9,7 @@ import { updateMenuPad } from "./menu_pad.ts";
 import { isLaunched, planFlight } from "../shared/quadcopter.ts";
 import { WEAPON_NAMES } from "../shared/weapons.ts";
 import { DT, IDLE, type Input } from "../shared/sim.ts";
+import { isOn, useTrack } from "../shared/track.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
 import {
   showEffect,
@@ -46,6 +47,7 @@ import { updateHelicopter } from "./helicopter.ts";
 import { updateLights } from "./lights.ts";
 import { enableLobby, type Options, updateLobby } from "./lobby.ts";
 import { flip, setMirrored } from "./mirror.ts";
+import { showTrack } from "./mountain.ts";
 import { updateNames } from "./names.ts";
 import { connect } from "./net.ts";
 import { countFrame, countUpdate } from "./performance.ts";
@@ -66,6 +68,7 @@ import { updateMusic, updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
 import { updateTrails } from "./trails.ts";
 import { warmUp } from "./warm_up.ts";
+import { emitWheelspin } from "./wheelspin.ts";
 import { updateWrecks } from "./wrecks.ts";
 
 let game: Prediction | null = null;
@@ -129,6 +132,9 @@ function show(snapshot: Snapshot) {
   options = snapshot;
   shareDevices();
   setMirrored(snapshot.mirror);
+  // First, as all the rest depends on it.
+  useTrack(snapshot.world.track);
+  showTrack(snapshot.world.track);
   placeStartLine(snapshot.start);
   showWalls(snapshot.world.walls);
   showBanks(snapshot.world.walls);
@@ -286,6 +292,7 @@ function frame(now: number) {
   updateDebris(game, dt);
   if (game) {
     emitDamageSmoke(game, alpha, dt);
+    emitWheelspin(game, alpha, dt);
     emitPowder(game, alpha, dt);
     emitDownwash(game, alpha, dt);
   }
@@ -308,7 +315,10 @@ function frame(now: number) {
   );
   const isInMenus = !started || round?.phase === "lobby";
   updateWrecks(isInMenus, dt);
-  const helicopter = updateHelicopter(isInMenus, now / 1000);
+  const helicopter = updateHelicopter(
+    isInMenus && isOn("wharf"),
+    now / 1000,
+  );
   if (isInMenus) {
     resetCamera();
     showAround(now / 1000);

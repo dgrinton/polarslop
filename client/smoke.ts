@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { MAX_HEALTH } from "../shared/world.ts";
 import { spotOn } from "../shared/body.ts";
-import { SEA_LEVEL } from "../shared/track.ts";
+import { isOn, SEA_LEVEL } from "../shared/track.ts";
 import { EXHAUSTS } from "./car_parts.ts";
 import { Pacer, smoke, spread } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
@@ -28,7 +28,7 @@ export function emitDamageSmoke(game: Prediction, alpha: number, dt: number) {
   for (const { id, health, car } of game.racers) {
     const pose = game.pose(id, alpha);
     const damage = 1 - Math.max(0, health) / MAX_HEALTH;
-    if (damage === 0 || pose.y < SEA_LEVEL) {
+    if (damage === 0 || isOn("wharf") && pose.y < SEA_LEVEL) {
       pacer.forget(id);
       continue;
     }

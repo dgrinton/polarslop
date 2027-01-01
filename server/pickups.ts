@@ -3,64 +3,10 @@
  * what is in the next one.
  */
 import { isAirborne } from "../shared/sim.ts";
-import {
-  LANDING,
-  LANE_HALF_LENGTH,
-  LANE_WIDTH,
-  RAMP_HEIGHT,
-  STRAIGHT_HALF,
-  TRACK_HALF_WIDTH,
-  TURN_RADIUS,
-} from "../shared/track.ts";
+import { PICKUP_SPOTS } from "../shared/track.ts";
 import { giveWeapon, type Weapon, WEAPON_NAMES } from "../shared/weapons.ts";
 import { isAlive, type Racer } from "../shared/world.ts";
 
-/** Distance from the pickups to the turn before or after them. */
-const TURN_GAP = 15;
-/** Where on the lap there are pickups, in the order cars reach them. */
-const ROWS = [
-  // Further from the turn than the others, to leave room for a starting grid.
-  { x: -TURN_RADIUS, z: -STRAIGHT_HALF + 34 },
-  { x: -TURN_RADIUS, z: STRAIGHT_HALF - TURN_GAP },
-  { x: TURN_RADIUS, z: STRAIGHT_HALF - TURN_GAP },
-  { x: TURN_RADIUS, z: -STRAIGHT_HALF + TURN_GAP },
-];
-/** Each row is four boxes side by side across the road. */
-const OFFSETS = [-5.25, -1.75, 1.75, 5.25];
-/**
- * Down the middle of each side lane: before the ramp, in the air after it, and
- * on the landing strip, beyond where the fastest cars come down. Out of reach
- * from the main road, so they're only for those who turn off.
- */
-const LANE_X = TURN_RADIUS + TRACK_HALF_WIDTH + LANE_WIDTH / 2;
-const LANE_BOXES = [
-  { y: 0, z: 0 },
-  { y: RAMP_HEIGHT + 0.7, z: LANE_HALF_LENGTH + 8 },
-  { y: 0, z: LANDING.z2 - 18 },
-];
-/**
- * On their own in the outside corners of each yard, well off the line round the
- * turn: straight on past the first straight, and beside the way out. z is from
- * the end of the straights.
- */
-const YARD_BOXES = [
-  { x: -14.9, z: 23.9 },
-  { x: 21.9, z: 16.9 },
-];
-const BOXES: Pickup[] = [
-  ...ROWS.flatMap(({ x, z }) => OFFSETS.map((o) => ({ x: x + o, y: 0, z }))),
-  // Laid out for the side where traffic goes towards +z.
-  ...[1, -1].flatMap((way) =>
-    LANE_BOXES.map(({ y, z }) => ({ x: -way * LANE_X, y, z: way * z }))
-  ),
-  ...[1, -1].flatMap((end) =>
-    YARD_BOXES.map(({ x, z }) => ({
-      x: end * x,
-      y: 0,
-      z: end * (STRAIGHT_HALF + z),
-    }))
-  ),
-].map((place, id) => ({ id, ...place }));
 /**
  * Wide enough that a car can't slip between two boxes. Big cars reach further,
  * but small ones don't reach less.
@@ -92,7 +38,8 @@ export class Pickups {
   /** On the track right now. */
   get available(): Pickup[] {
     if (this.#weapons.length === 0) return [];
-    return BOXES.filter((p) => !this.#returning.has(p.id));
+    return PICKUP_SPOTS.map(({ x, y, z }, id) => ({ id, x, y, z }))
+      .filter((p) => !this.#returning.has(p.id));
   }
 
   reset() {
@@ -109,7 +56,7 @@ export class Pickups {
       let found: Pickup | null = null;
       let nearest = REACH * Math.max(1, r.car.size);
       for (const p of this.available) {
-        if (p.y === 0 && isAirborne(r.car)) continue;
+        if (!PICKUP_SPOTS[p.id].isHigh && isAirborne(r.car)) continue;
         const { x, y, z } = r.car;
         const distance = Math.hypot(p.x - x, p.y - y, p.z - z);
         if (distance < nearest) [found, nearest] = [p, distance];

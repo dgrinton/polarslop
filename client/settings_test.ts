@@ -18,6 +18,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
         goal: 5,
         suddenDeath: 4,
         mirror: true,
+        track: "mountain",
         endWalls: true,
         deathMissiles: false,
         banned: ["mortar", "mine"],
@@ -46,6 +47,7 @@ Deno.test("only sensible settings are remembered", () => {
     goal: 10,
     suddenDeath: 5,
     mirror: false,
+    track: "wharf",
     endWalls: true,
     deathMissiles: false,
     banned: ["laser"],
@@ -84,6 +86,7 @@ Deno.test("only sensible settings are remembered", () => {
   } = good;
   assertEquals(parseSettings(JSON.stringify(old)), {
     ...old,
+    track: "wharf",
     suddenDeath: DEFAULT_SUDDEN_DEATH,
     rules: USUAL_RULES,
     endWalls: false,

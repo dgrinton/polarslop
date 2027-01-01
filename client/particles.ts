@@ -290,7 +290,7 @@ export const powder = new Cloud({
     opacity: 0.5,
     depthWrite: false,
   }),
-  most: 1500,
+  most: 3000,
   seconds: 0.9,
   rise: 0,
   gravity: 9,

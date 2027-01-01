@@ -225,12 +225,39 @@
       position: fixed;
       transform: translate(-50%, -100%);
       padding: 0 6px;
-      border-bottom: 2px solid;
+      border-bottom: 2px solid var(--color);
       color: #fff;
       pointer-events: none;
       white-space: nowrap;
       font: 600 13px/1.4 system-ui, sans-serif;
       text-shadow: 0 1px 3px #000c;
+    }
+    #names .own {
+      z-index: 1;
+      margin-top: -16px;
+      padding: 2px 14px;
+      border: 3px solid #fff;
+      border-radius: 10px;
+      background: var(--color);
+      font-size: 26px;
+      font-weight: 800;
+      animation: own 0.4s ease-in-out infinite alternate;
+    }
+    /* Down to the car. */
+    #names .own::after {
+      content: "";
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      margin-left: -12px;
+      border: 12px solid transparent;
+      border-top-color: #fff;
+      border-bottom: 0;
+    }
+    @keyframes own {
+      to {
+        translate: 0 -10px;
+      }
     }
     :is(.starting, .in-lobby) :is(.hud, #pointers) {
       display: none;
@@ -317,6 +344,9 @@
     #players span {
       flex: 1;
     }
+    #players .points {
+      flex: none;
+    }
     #lobby button {
       padding: 9px 12px;
       border: 0;
@@ -375,6 +405,20 @@
       margin-bottom: 4px;
       font-weight: 700;
     }
+    .points {
+      white-space: nowrap;
+    }
+    .gain,
+    .loss {
+      margin-right: 6px;
+      font-weight: 700;
+    }
+    .gain {
+      color: #7dff9a;
+    }
+    .loss {
+      color: #ff9d8f;
+    }
     .score-bar {
       position: relative;
       height: 18px;
@@ -424,7 +468,8 @@
       align-items: center;
       justify-content: space-between;
     }
-    #teams {
+    #teams,
+    #tracks {
       display: flex;
       gap: 6px;
     }
@@ -911,6 +956,7 @@
         </div>
         <div class="host-only">
           <h3 class="advanced-only">Rules</h3>
+          <div class="row">Track <div id="tracks"></div></div>
           <div class="row">Teams <div id="teams"></div></div>
           <label class="row">Points to win (0: no end)
             <input id="goal" type="number" min="0"></label>

@@ -2,7 +2,7 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { isAirborne } from "../shared/sim.ts";
-import { isOverRoad } from "../shared/track.ts";
+import { heightNear, isOverRoad } from "../shared/track.ts";
 import {
   FLAME_RANGE,
   isFlaming,
@@ -61,14 +61,19 @@ const near = ({ x, z }: Place, width: number) => ({
 function flame(place: Place, width: number) {
   fire.add({
     ...near(place, width),
-    y: 0.2,
+    y: heightNear(place.x, place.z) + 0.2,
     size: 0.7 + Math.random() * 0.6,
     color: YELLOW.clone().lerp(RED, Math.random()),
   });
 }
 
 const smoulder = (place: Place, width: number) =>
-  smoke.add({ ...near(place, width), y: 0.5, size: 0.8, color: SOOT });
+  smoke.add({
+    ...near(place, width),
+    y: heightNear(place.x, place.z) + 0.5,
+    size: 0.8,
+    color: SOOT,
+  });
 
 export function emitBurning(
   game: Prediction | null,

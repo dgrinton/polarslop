@@ -19,8 +19,11 @@ import {
 } from "./sim.ts";
 import { type Orientation, type Sized, spotOn } from "./body.ts";
 import {
+  heightAbove,
+  heightNear,
   isOverRoad,
   MAX_PLAYERS,
+  onRoad,
   SEA_LEVEL,
   surfaceAt,
   wallAlong,
@@ -95,11 +98,15 @@ const SHELL_SPEED = 28; // forwards, on top of the car's own forward speed
 const SHELL_LOB = 13.2; // upwards; with the above, lands about 34 m ahead
 /** They start at least this high, even from a car on its roof. */
 const SHELL_MIN_HEIGHT = 1.2;
-/** Seconds until a shell comes down to the road, however far it goes. */
-const shellFlight = ({ size }: Sized) =>
-  (SHELL_LOB +
-    Math.sqrt(SHELL_LOB ** 2 + 2 * GRAVITY * MOUTHS.mortar.y * size)) /
-  GRAVITY;
+/**
+ * Seconds until a shell comes down to the road, however far it goes, if that's
+ * this much higher up than the car.
+ */
+const shellFlight = ({ size }: Sized, rise = 0) =>
+  (SHELL_LOB + Math.sqrt(Math.max(
+    0,
+    SHELL_LOB ** 2 + 2 * GRAVITY * (MOUTHS.mortar.y * size - rise),
+  ))) / GRAVITY;
 /** Where a mortar lands without a target, if the car keeps its speed. */
 export const mortarDistance = (car: Sized) =>
   SHELL_SPEED * shellFlight(car) + MOUTHS.mortar.z * car.size;
@@ -248,11 +255,14 @@ function hop(car: Car, speed: number) {
   if (!isAirborne(car)) car.vy = Math.max(car.vy, speed);
 }
 
-/** Cars other than the shooter that can be hit, at about the same height. */
+/**
+ * Cars other than the shooter that can be hit: about as high above the road, as
+ * shots follow the slope.
+ */
 function targets(world: World, shooter: Racer) {
+  const above = ({ car }: Racer) => ({ y: heightAbove(car), size: car.size });
   return world.racers.filter((r) =>
-    r !== shooter && !hasFallen(r.car) &&
-    sameHeight(r.car, shooter.car)
+    r !== shooter && !hasFallen(r.car) && sameHeight(above(r), above(shooter))
   );
 }
 
@@ -313,13 +323,13 @@ export function castRay(
       if (hit < distance) [distance, target] = [hit, r];
     }
   }
-  for (const m of from.y < MUZZLE_HEIGHT ? world.mines : []) {
+  for (const m of heightAbove(from) < MUZZLE_HEIGHT ? world.mines : []) {
     const along = (m.x - x) * dx + (m.z - z) * dz;
     const aside = (m.x - x) * dz - (m.z - z) * dx;
     if (m.arming > 0 || along < 0 || Math.abs(aside) > MINE_WIDTH) continue;
     if (along < distance) [distance, target, mine] = [along, null, m];
   }
-  for (const p of fragileAt(world, from.y + MUZZLE_HEIGHT)) {
+  for (const p of fragileAt(world, heightAbove(from) + MUZZLE_HEIGHT)) {
     const along = (p.x - x) * dx + (p.z - z) * dz;
     const aside = (p.x - x) * dz - (p.z - z) * dx;
     if (along < 0 || Math.abs(aside) > p.radius) continue;
@@ -327,11 +337,10 @@ export function castRay(
       [distance, target, mine, fragile] = [along, null, null, p.of];
     }
   }
-  return {
-    ...{ distance, target, mine, fragile },
-    x: x + dx * distance,
-    z: z + dz * distance,
-  };
+  const end = { x: x + dx * distance, z: z + dz * distance };
+  const y = heightNear(end.x, end.z) +
+    (mine ? 0 : heightAbove(from) + MUZZLE_HEIGHT);
+  return { ...{ distance, target, mine, fragile }, ...end, y };
 }
 
 /** How finely it looks for a snake to point at, along its body, in metres. */
@@ -365,7 +374,13 @@ export function aimGun(
   }
   if (least < AUTO_AIM) return best;
   for (const m of world.mines) consider(m, (h) => h.mine === m);
-  for (const p of fragileAt(world, from.y + MUZZLE_HEIGHT, AIM_STEP)) {
+  for (
+    const p of fragileAt(
+      world,
+      heightAbove(from) + MUZZLE_HEIGHT,
+      AIM_STEP,
+    )
+  ) {
     consider(p, (h) => h.fragile === p.of);
   }
   return best;
@@ -390,7 +405,7 @@ function fireBullet(world: World, racer: Racer, effects: Effect[]) {
     id,
     ...barrelsOf(car),
     toX: hit.x,
-    toY: hit.mine ? 0 : car.y + MUZZLE_HEIGHT,
+    toY: hit.y,
     toZ: hit.z,
   });
 }
@@ -409,19 +424,19 @@ function burn(world: World, racer: Racer, effects: Effect[]) {
       hurt(world, target, FLAME_DAMAGE);
     }
   }
-  for (const p of fragileAt(world, car.y + MUZZLE_HEIGHT)) {
+  for (const p of fragileAt(world, heightAbove(car) + MUZZLE_HEIGHT)) {
     if (isInFlame(world, car, { ...p, y: car.y }, p.radius)) p.of.isHit = true;
   }
   if (isAirborne(car)) return;
   for (const s of world.slicks) {
-    if (s.burning || !isInFlame(world, car, { ...s, y: 0 }, SLICK_RADIUS)) {
+    if (s.burning || !isInFlame(world, car, onRoad(s), SLICK_RADIUS)) {
       continue;
     }
     s.burning = true;
     s.ticks = Math.min(s.ticks, SLICK_BURN_TICKS);
   }
   const mines = world.mines.filter((m) =>
-    m.arming === 0 && isInFlame(world, car, { ...m, y: 0 }, MINE_RADIUS)
+    m.arming === 0 && isInFlame(world, car, onRoad(m), MINE_RADIUS)
   );
   blowUp(world, mines, effects);
 }
@@ -499,7 +514,7 @@ function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
     hop(target.car, SHOTGUN_HOP * knockback);
     topple(target.car, ax, az, SHOTGUN_SPIN * strength * knockback);
   }
-  for (const p of fragileAt(world, car.y + MUZZLE_HEIGHT)) {
+  for (const p of fragileAt(world, heightAbove(car) + MUZZLE_HEIGHT)) {
     const at = { ...p, y: car.y };
     if (shotgunReach(world, car, at, p.radius, SHOTGUN_RANGE)) {
       p.of.isHit = true;
@@ -517,7 +532,7 @@ function fireShotgun(world: World, racer: Racer, effects: Effect[]) {
   if (isAirborne(car)) return;
   const mines = world.mines.filter((m) =>
     m.arming === 0 &&
-    shotgunReach(world, car, { ...m, y: 0 }, MINE_RADIUS, SHOTGUN_RANGE)
+    shotgunReach(world, car, onRoad(m), MINE_RADIUS, SHOTGUN_RANGE)
   );
   blowUp(world, mines, effects);
 }
@@ -528,12 +543,10 @@ export function laserEnd(
   from: Pick<Car, "x" | "y" | "z" | "heading">,
 ) {
   const distance = reach(world, from, LASER_RANGE);
-  return {
-    x: from.x + Math.sin(from.heading) * distance,
-    y: from.y + MUZZLE_HEIGHT,
-    z: from.z + Math.cos(from.heading) * distance,
-    distance,
-  };
+  const x = from.x + Math.sin(from.heading) * distance;
+  const z = from.z + Math.cos(from.heading) * distance;
+  const y = heightNear(x, z) + heightAbove(from) + MUZZLE_HEIGHT;
+  return { x, y, z, distance };
 }
 
 /** Whether a laser as long as this touches something this wide. */
@@ -613,7 +626,7 @@ function fireLaser(world: World, racer: Racer, effects: Effect[]) {
     hop(target.car, LASER_HOP * knockback);
     topple(target.car, ax, az, LASER_SPIN * knockback);
   }
-  for (const p of fragileAt(world, car.y + MUZZLE_HEIGHT)) {
+  for (const p of fragileAt(world, heightAbove(car) + MUZZLE_HEIGHT)) {
     if (isInBeam(car, end.distance, p, p.radius)) p.of.isHit = true;
   }
   effects.push({
@@ -650,7 +663,7 @@ function isWithinReach(
   { x, z }: { x: number; z: number },
 ) {
   // Mines and oil only lie on level road, not on ramps.
-  return isOverRoad(x, z) && surfaceAt(x, z)?.y === 0 &&
+  return isOverRoad(x, z) && surfaceAt(x, z)?.y === heightNear(x, z) &&
     wallAlong(walls, car.x, car.z, x - car.x, z - car.z) > 1;
 }
 
@@ -696,7 +709,8 @@ export function setOffMines(
   blowUp(
     world,
     world.mines.filter((m) =>
-      m.arming === 0 && Math.hypot(m.x - x, y, m.z - z) < distance
+      m.arming === 0 &&
+      Math.hypot(m.x - x, heightNear(m.x, m.z) - y, m.z - z) < distance
     ),
     effects,
   );
@@ -704,7 +718,7 @@ export function setOffMines(
 
 function blowUp(world: World, exploding: Mine[], effects: Effect[]) {
   world.mines = world.mines.filter((m) => !exploding.includes(m));
-  for (const m of exploding) effects.push(explode(world, { ...m, y: 0 }));
+  for (const m of exploding) effects.push(explode(world, onRoad(m)));
 }
 
 /** Set off live mines under any car, including whoever dropped them. */
@@ -780,8 +794,12 @@ function shellVelocity(
   const { car } = racer;
   const target = aimMortar(world, racer);
   if (target) {
-    const flight = shellFlight(car);
-    const { x, z } = whenShellLands(world, target, flight);
+    const level = shellFlight(car);
+    const there = whenShellLands(world, target, level);
+    const rise = heightNear(there.x, there.z) - heightNear(car.x, car.z);
+    // Uphill it comes down sooner, so they won't have got as far.
+    const flight = rise === 0 ? level : shellFlight(car, rise);
+    const { x, z } = rise === 0 ? there : whenShellLands(world, target, flight);
     return {
       vx: (x - from.x) / flight,
       vz: (z - from.z) / flight,
@@ -830,19 +848,21 @@ export function stepShells(world: World, effects: Effect[]) {
 /** Advance a shell by one tick. Returns whether it goes off. */
 function stepShell(shell: Shell, world: World) {
   const { racers, walls } = world;
-  const wasAbove = shell.y > 0;
+  const wasAbove = heightAbove(shell) > 0;
   shell.vy -= GRAVITY * DT;
   shell.y += shell.vy * DT;
   const dx = shell.vx * DT;
   const dz = shell.vz * DT;
-  const wall = shell.y > 0
+  const wall = heightAbove(shell) > 0
     ? wallAlong(walls, shell.x, shell.z, dx, dz, shell.y)
     : Infinity;
   shell.x += dx * Math.min(1, wall);
   shell.z += dz * Math.min(1, wall);
-  if (wall <= 1 || shell.y < SEA_LEVEL) return true;
-  if (wasAbove && shell.y <= 0 && isOverRoad(shell.x, shell.z)) {
-    shell.y = 0;
+  if (wall <= 1 || heightAbove(shell) < SEA_LEVEL) return true;
+  if (
+    wasAbove && heightAbove(shell) <= 0 && isOverRoad(shell.x, shell.z)
+  ) {
+    shell.y = heightNear(shell.x, shell.z);
     return true;
   }
   return touchesFragile(world, shell, PROJECTILE_RADIUS) || racers.some((

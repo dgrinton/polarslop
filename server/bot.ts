@@ -1,31 +1,25 @@
 /**
- * A simple driver for testing: laps the track, picks up a weapon when it has
- * none, and fires when an opponent is in the way of it. It doesn't steer for
- * other cars, except to pass on a bomb. Off the screen it has to guess where it is, as people do. Once
- * it's knocked out, it fires missiles at opponents.
+ * A simple driver: follows the line round the track, picks up a weapon when it
+ * has none, and fires when an opponent is in the way of it. It doesn't steer for
+ * other cars, except to pass on a bomb. Off the screen it has to guess where it
+ * is, as people do. Once it's knocked out, it fires missiles at opponents.
  */
 import { BLINK_DISTANCE, blinkTo } from "../shared/blink.ts";
 import { isStandingStill } from "../shared/fave.ts";
 import { LOCK_TICKS } from "../shared/missiles.ts";
+import { DT, IDLE, type Input, isAirborne, isStranded } from "../shared/sim.ts";
+import { rightOf } from "../shared/guide.ts";
 import {
-  brakingDistance,
-  DT,
-  IDLE,
-  type Input,
-  isAirborne,
-  isStranded,
-  spawnCar,
-  stepCar,
-} from "../shared/sim.ts";
-import {
+  besideTrack,
   centreline,
-  distanceToHairpin,
+  distanceToBend,
+  headingAt,
   isOverRoad,
   LAP_LENGTH,
   progressAt,
-  STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
-  TURN_RADIUS,
+  trackInUse,
+  type TrackName,
 } from "../shared/track.ts";
 import { BLIND_FADE_TICKS, FLAME_THRUST } from "../shared/weapons.ts";
 import {
@@ -39,40 +33,28 @@ import {
   type World,
 } from "../shared/world.ts";
 import { judgeShot } from "./gunner.ts";
+import { lineAt } from "./line.ts";
 import type { Pickup } from "./pickups.ts";
 
-const HAIRPIN_SPEED = 14;
-/** How hard to steer for where it's going, and against swinging round. */
+/** How hard to steer for where it's going, and to turn as the line does. */
 const STEER_PULL = 3;
 const STEER_DAMP = 0.8;
-/** Finish slowing down this many metres before the hairpin. */
-const BRAKING_MARGIN = 5;
+/** How far ahead to steer for: this many metres, and this many seconds. */
+const LOOK_METRES = 4;
+const LOOK_SECONDS = 0.4;
+/** And to look for what to slow down for, in seconds. */
+const LIMIT_SECONDS = 0.1;
 /**
- * Healthy cars drift round the hairpin instead: they aim to slide this far past
- * the end of the straight, and let go of the handbrake after turning this far.
+ * When it's about to run wide of the line, this many seconds from now, slow down
+ * by this much for each metre beyond the first.
  */
-const DRIFT_DEPTH = 18;
-const DRIFT_TURN = 1.4;
-/** Not full lock, or the front would slide wide. */
-export const DRIFT_STEER = 0.7;
-/**
- * Slower than this, there's nothing to slide with. For now they never drift, but
- * brake and steer: a drift would need new timing for how cars handle on ice.
- */
-const MIN_DRIFT_SPEED = Infinity;
-/** With less health than this, a car answers too late to drift. */
-const MIN_DRIFT_HEALTH = 60;
-/** It has to be going this straight, in radians. */
-const DRIFT_ALIGNED = 0.2;
-/** Give up on a drift after this long. */
-const MAX_DRIFT_TICKS = 5 * 60;
-/** Go this far towards the outside before the hairpin, from this far away. */
-const WIDE = 2.5;
-const WIDE_FROM = 200;
-/** How hard to steer for the middle of the next straight, and against sliding. */
-const EXIT_PULL = 0.06;
-const EXIT_DAMP = 0.03;
-const EXIT_STEER = 4;
+const WIDE_SECONDS = 0.3;
+const WIDE_EASE = 0.08;
+const MAX_EASE = 0.5;
+/** The part of its usual speed it keeps to while it can't see where it is. */
+const BLIND_SPEED = 0.8;
+/** Anything that bends less than this, per metre, is as good as straight. */
+const BEND = 1 / 60;
 /** While pointing well away from where it should be going. */
 const TURNING_SPEED = 4;
 const TURNING_ERROR = 0.6;
@@ -98,10 +80,10 @@ const FIRE_ON_TICKS = 10;
 /** With nobody to use it on for this long, get rid of a weapon. */
 const PATIENCE_TICKS = 12 * 60;
 /**
- * This far behind the leader, blink or use the push of a flamethrower to catch
+ * This far behind the leader, as a part of MAX_IN_VIEW, blink or use the push of a flamethrower to catch
  * up, before they're off the screen.
  */
-const CATCH_UP_BEHIND = 0.5 * MAX_IN_VIEW;
+const CATCH_UP_BEHIND = 0.5;
 /** Otherwise, do so just to get ahead after holding on to it for this long. */
 const GET_AHEAD_TICKS = 3 * 60;
 /** Only if at least this part of it is progress along the track. */
@@ -113,8 +95,10 @@ const FLAME_SECONDS = 1;
 
 /** Bots can't see while the screen is at least this white, from 0 to 1. */
 const BLINDING = 0.5;
-/** Only fire flashbangs with this much straight road left. */
+/** Only fire flashbangs with this much straight road left... */
 const FLASH_ROOM = 250;
+/** ...or this part of the longest straight, where there's none like that. */
+const FLASH_PART = 0.6;
 
 /**
  * Off the screen, it misjudges where it is by up to this many metres across the
@@ -143,41 +127,6 @@ const SWAY_SECONDS = 4;
 /** How often it times its start well enough for a boost. */
 export const GOOD_START_CHANCE = 0.8;
 
-const DRIFT: Input = {
-  ...IDLE,
-  throttle: 1,
-  steer: DRIFT_STEER,
-  handbrake: true,
-};
-const SPEED_STEP = 5;
-/** How far a car slides on in a drift, for every SPEED_STEP of speed. */
-const slides: number[] = [];
-
-/** How much further along the straight a car gets, once it starts to drift. */
-function slideDistance(speed: number) {
-  const slideFrom = (step: number) => {
-    if (slides[step] !== undefined) return slides[step];
-    // Try it out, far away from everything.
-    const car = { ...spawnCar(), x: 1e4, z: 0, vz: step * SPEED_STEP };
-    const flat = () => ({
-      y: 0,
-      normal: [0, 1, 0] as [number, number, number],
-      material: "ice" as const,
-    });
-    let isTurning = true;
-    for (let i = 0; i < MAX_DRIFT_TICKS && car.vz > 0; i++) {
-      if (car.heading > DRIFT_TURN) isTurning = false;
-      const steer = clamp((Math.PI - car.heading) * EXIT_STEER);
-      const input = isTurning ? DRIFT : { ...DRIFT, steer, handbrake: false };
-      stepCar(car, input, false, 1, 0, 0, flat);
-    }
-    return slides[step] = car.z;
-  };
-  const step = Math.floor(speed / SPEED_STEP);
-  const part = speed / SPEED_STEP - step;
-  return slideFrom(step) * (1 - part) + slideFrom(step + 1) * part;
-}
-
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
@@ -188,21 +137,33 @@ const isRoadBetween = (a: Spot, b: Spot) =>
     isOverRoad(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)
   );
 
+const longest = new Map<TrackName, number>();
+function flashRoom() {
+  const track = trackInUse();
+  let straight = longest.get(track);
+  if (straight === undefined) {
+    straight = 0;
+    for (let p = 0; p < LAP_LENGTH; p += 5) {
+      straight = Math.max(straight, distanceToBend(p));
+    }
+    longest.set(track, straight);
+  }
+  return Math.min(FLASH_ROOM, FLASH_PART * straight);
+}
+
 export class Bot {
   #stuck = 0;
   #reversing = 0;
   #firing = 0;
   /** How long it has held this weapon. */
   #holding = 0;
-  /** While drifting: which end of the track it's at, and for how long. */
-  #drift: { end: number; ticks: number; isTurning: boolean } | null = null;
   /** Only while knocked out. */
   #aim:
     | { rest: number; target: number | null; angle: number; far: number }
     | null = null;
 
   /** How wrong it is about where it is, while off the screen. */
-  #lost = { x: 0, z: 0, nextX: 0, nextZ: 0, ticks: 0 };
+  #lost = { across: 0, along: 0, nextAcross: 0, nextAlong: 0, ticks: 0 };
 
   /** When in the countdown it will accelerate. */
   #startAt: number | null = null;
@@ -211,13 +172,11 @@ export class Bot {
 
   drive(racer: Racer, pickups: Pickup[], world: World): Input {
     if (!isAlive(racer)) {
-      this.#drift = null;
       return this.#haunt(racer, world);
     }
     this.#aim = null;
     if (world.locked > 0) {
       // Whatever it was doing when the last round ended, that's over.
-      this.#drift = null;
       this.#stuck = this.#reversing = 0;
       return this.#start(world.locked);
     }
@@ -225,13 +184,21 @@ export class Bot {
     if (racer.blind > BLIND_FADE_TICKS * BLINDING) return { ...IDLE };
     const isSeen = fromLeader(world, racer) <= MAX_IN_VIEW;
     if (!isSeen) racer = this.#guess(racer);
-    else this.#lost = { x: 0, z: 0, nextX: 0, nextZ: 0, ticks: 0 };
+    else {
+      this.#lost = {
+        across: 0,
+        along: 0,
+        nextAcross: 0,
+        nextAlong: 0,
+        ticks: 0,
+      };
+    }
     const { car } = racer;
     const speed = Math.hypot(car.vx, car.vz);
     const progress = progressAt(car.x, car.z);
+    const which = isSeen ? "quick" : "middle";
     // Flashbangs blind whoever fires them too, which is no way to take a turn.
-    const isTurnNear = !!this.#drift ||
-      distanceToHairpin(progress) < FLASH_ROOM;
+    const isTurnNear = distanceToBend(progress) < flashRoom();
     // Off the screen they can't aim, but these may bring them back.
     const canFire = isSeen || racer.weapon === "blink" ||
       racer.weapon === "flamethrower";
@@ -239,15 +206,12 @@ export class Bot {
       !(racer.weapon === "flashbang" && isTurnNear);
     const wanted = (isSeen && (this.#victim(racer, world, progress) ||
       this.#wantedPickup(racer, pickups, progress))) ||
-      this.#lineAt(progress + 4 + speed * 0.4, speed);
+      lineAt(progress + LOOK_METRES + speed * LOOK_SECONDS, which);
     const target = isSeen ? this.#around(car, wanted, world, progress) : wanted;
     const error = wrap(
       Math.atan2(target.x - car.x, target.z - car.z) - car.heading,
     );
     const turning = Math.abs(error) > TURNING_ERROR;
-
-    const drift = this.#slide(racer, progress, speed);
-    if (drift) return { ...drift, fire };
 
     this.#stuck = speed < STUCK_SPEED ? this.#stuck + 1 : 0;
     const noRoom = !isOverRoad(
@@ -269,21 +233,26 @@ export class Bot {
       return { throttle, steer, handbrake: false, fire, aim: null };
     }
 
-    // Flat out, until it's time to brake for the hairpin.
-    const room = distanceToHairpin(progress) - BRAKING_MARGIN;
-    const braking = speed > HAIRPIN_SPEED && !this.#canDrift(racer, speed) &&
-      brakingDistance(speed, HAIRPIN_SPEED) > room;
-    const limit = turning
+    const line = lineAt(progress, which);
+    const right = rightOf(line.heading);
+    const aside = (car.x - line.x) * right.x + (car.z - line.z) * right.z +
+      (car.vx * right.x + car.vz * right.z) * WIDE_SECONDS;
+    // The outside of a bend to the left is on the right.
+    const wide = aside * Math.max(-1, Math.min(1, line.bend / BEND));
+    const ease = Math.min(MAX_EASE, Math.max(0, wide - 1) * WIDE_EASE);
+    const { limit } = lineAt(progress + speed * LIMIT_SECONDS, which);
+    const wantedSpeed = turning
       ? TURNING_SPEED
-      : braking || room < 0
-      ? HAIRPIN_SPEED
-      : Infinity;
+      : limit * (1 - ease) * (isSeen ? 1 : BLIND_SPEED);
     return {
       // Forward speed, so that rolling backwards calls for more throttle.
       throttle: clamp(
-        limit - car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading),
+        wantedSpeed - car.vx * Math.sin(car.heading) -
+          car.vz * Math.cos(car.heading),
       ),
-      steer: clamp(error * STEER_PULL - car.yawRate * STEER_DAMP),
+      steer: clamp(
+        error * STEER_PULL - (car.yawRate - line.bend * speed) * STEER_DAMP,
+      ),
       handbrake: false,
       fire,
       aim: null,
@@ -295,63 +264,18 @@ export class Bot {
     const lost = this.#lost;
     if (lost.ticks-- <= 0) {
       lost.ticks = GUESS_TICKS;
-      lost.nextX = (this.random() * 2 - 1) * LOST_ACROSS;
-      lost.nextZ = (this.random() * 2 - 1) * LOST_ALONG;
+      lost.nextAcross = (this.random() * 2 - 1) * LOST_ACROSS;
+      lost.nextAlong = (this.random() * 2 - 1) * LOST_ALONG;
     }
     const part = 1 - Math.exp(-GUESS_SPEED * DT);
-    lost.x += (lost.nextX - lost.x) * part;
-    lost.z += (lost.nextZ - lost.z) * part;
+    lost.across += (lost.nextAcross - lost.across) * part;
+    lost.along += (lost.nextAlong - lost.along) * part;
     const { car } = racer;
-    return { ...racer, car: { ...car, x: car.x + lost.x, z: car.z + lost.z } };
-  }
-
-  /** Where to drive: down the middle, but going wide before a drift. */
-  #lineAt(progress: number, speed: number) {
-    const { x, z } = centreline(progress);
-    const room = distanceToHairpin(progress);
-    const isWide = speed > MIN_DRIFT_SPEED && room > 0 && room < WIDE_FROM;
-    return { x: isWide ? x + Math.sign(x) * WIDE : x, z };
-  }
-
-  #canDrift({ car, health, oiled }: Racer, speed: number) {
-    const forwards = car.x < 0 ? 0 : Math.PI;
-    return health >= MIN_DRIFT_HEALTH && oiled === 0 &&
-      speed >= MIN_DRIFT_SPEED &&
-      Math.abs(wrap(car.heading - forwards)) < DRIFT_ALIGNED &&
-      Math.abs(wrap(Math.atan2(car.vx, car.vz) - forwards)) < DRIFT_ALIGNED;
-  }
-
-  /** Swing the car round at speed, then straighten up along the other straight. */
-  #slide(racer: Racer, progress: number, speed: number): Input | null {
-    const { car } = racer;
-    if (!this.#drift) {
-      const room = distanceToHairpin(progress);
-      if (
-        room === 0 || !this.#canDrift(racer, speed) ||
-        slideDistance(speed) < room + DRIFT_DEPTH
-      ) return null;
-      this.#drift = { end: car.x < 0 ? 1 : -1, ticks: 0, isTurning: true };
-    }
-    const drift = this.#drift;
-    const { end } = drift;
-    // As if it were at the +z end, going from x < 0 to x > 0.
-    const x = car.x * end;
-    const turned = wrap(car.heading - (end > 0 ? 0 : Math.PI) - Math.PI / 2) +
-      Math.PI / 2;
-    if (turned > DRIFT_TURN) drift.isTurning = false;
-    if (drift.isTurning && ++drift.ticks < MAX_DRIFT_TICKS) {
-      return DRIFT;
-    }
-    // Onto the middle of the other straight.
-    const aim = (TURN_RADIUS - x) * EXIT_PULL - car.vx * end * EXIT_DAMP;
-    const error = wrap(Math.PI - Math.max(-0.6, Math.min(0.6, aim)) - turned);
-    const isDone = car.z * end < STRAIGHT_HALF - 5 && Math.abs(error) < 0.2 &&
-      Math.abs(car.vx) < 3;
-    if (isDone || ++drift.ticks > MAX_DRIFT_TICKS) {
-      this.#drift = null;
-      return null;
-    }
-    return { ...IDLE, throttle: 1, steer: clamp(error * EXIT_STEER) };
+    const heading = headingAt(progressAt(car.x, car.z));
+    const right = rightOf(heading);
+    const x = car.x + right.x * lost.across + Math.sin(heading) * lost.along;
+    const z = car.z + right.z * lost.across + Math.cos(heading) * lost.along;
+    return { ...racer, car: { ...car, x, z } };
   }
 
   /** Wait for the countdown, and perhaps earn a boost. */
@@ -442,7 +366,7 @@ export class Bot {
 
   /** Whether it's time to use a weapon that also gets it further ahead. */
   #wantsGround(racer: Racer, world: World) {
-    return fromLeader(world, racer) > CATCH_UP_BEHIND ||
+    return fromLeader(world, racer) > CATCH_UP_BEHIND * MAX_IN_VIEW ||
       this.#holding >= GET_AHEAD_TICKS;
   }
 
@@ -454,18 +378,18 @@ export class Bot {
     if (!this.#wantsGround(racer, world)) return null;
     const { car } = racer;
     if (isAirborne(car) || isStranded(car) || racer.oiled > 0) return null;
-    const forwards = car.x < 0 ? 0 : Math.PI;
-    const ahead = car.vz * Math.cos(forwards);
+    const progress = progressAt(car.x, car.z);
+    const forwards = headingAt(progress);
+    const right = rightOf(forwards);
+    const ahead = car.vx * Math.sin(forwards) + car.vz * Math.cos(forwards);
+    const across = car.vx * right.x + car.vz * right.z;
     const isStraight = Math.abs(wrap(car.heading - forwards)) < FLAME_ALIGNED &&
       ahead > 0 &&
-      Math.abs(car.vx) < ahead * FLAME_ALIGNED;
-    // It still has to slow down for the hairpin, from the speed that it gains.
-    const room = distanceToHairpin(progressAt(car.x, car.z)) - BRAKING_MARGIN -
-      ahead * FLAME_SECONDS;
+      Math.abs(across) < ahead * FLAME_ALIGNED;
+    // It still has to slow down for the next bend, from the speed that it gains.
+    const then = lineAt(progress + ahead * FLAME_SECONDS);
     const faster = ahead + FLAME_THRUST * FLAME_SECONDS;
-    return isStraight && room > brakingDistance(faster, HAIRPIN_SPEED)
-      ? "good"
-      : null;
+    return isStraight && faster < then.limit ? "good" : null;
   }
 
   /** Whether to blink onto someone, or else to gain some ground. */
@@ -478,11 +402,10 @@ export class Bot {
     const progress = progressAt(car.x, car.z);
     const to = blinkTo(world, car);
     const gained = progressAt(to.x, to.z) - progress;
-    // It still has to slow down for the hairpin after that.
+    // It still has to slow down for the next bend after that.
     const speed = Math.hypot(car.vx, car.vz);
-    const room = distanceToHairpin(progress) - BLINK_DISTANCE - BRAKING_MARGIN;
     return gained > BLINK_ALONG * BLINK_DISTANCE &&
-        room > brakingDistance(speed, HAIRPIN_SPEED)
+        speed < lineAt(progress + BLINK_DISTANCE).limit
       ? "good"
       : null;
   }
@@ -544,11 +467,9 @@ export class Bot {
     let best = null, nearest = PICKUP_SIGHT;
     for (const p of pickups) {
       // Not down the side lanes, nor into the corners of the yards.
-      if (
-        Math.abs(p.x) > TURN_RADIUS + TRACK_HALF_WIDTH ||
-        Math.abs(p.z) > STRAIGHT_HALF
-      ) continue;
-      const gap = progressAt(p.x, p.z) - progress;
+      const { progress: at, aside } = besideTrack(p.x, p.z);
+      if (Math.abs(aside) > TRACK_HALF_WIDTH) continue;
+      const gap = at - progress;
       if ((gap + LAP_LENGTH) % LAP_LENGTH > PICKUP_SIGHT || gap === 0) continue;
       const distance = Math.hypot(p.x - car.x, p.z - car.z);
       if (distance < nearest && isRoadBetween(car, p)) {

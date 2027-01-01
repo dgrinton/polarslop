@@ -26,9 +26,12 @@ import {
   END_WALLS,
   MAX_PLAYERS,
   nearestStart,
+  onRoad,
   progressAt,
   randomWalls,
   STARTS,
+  type TrackName,
+  useTrack,
 } from "../shared/track.ts";
 import { FIRST_COOLDOWN } from "../shared/missiles.ts";
 import {
@@ -131,6 +134,7 @@ export class Game {
     faves: [],
     snakes: [],
     balls: [],
+    track: "wharf",
     walls: ALL_WALLS,
     rules: USUAL_RULES,
     deathMissiles: true,
@@ -198,6 +202,7 @@ export class Game {
   }
 
   get pickups() {
+    useTrack(this.world.track);
     return this.#pickups?.available ?? [];
   }
 
@@ -223,6 +228,7 @@ export class Game {
   }
 
   #enter(name: string): Player | null {
+    useTrack(this.world.track);
     let id = 0;
     while (this.players.some((p) => p.id === id)) id++;
     if (id >= MAX_PLAYERS) return null;
@@ -323,6 +329,7 @@ export class Game {
   }
 
   receive(player: Player, message: ClientMessage) {
+    useTrack(this.world.track);
     if (message.type === "input") {
       if (message.seq <= player.received) return;
       player.received = message.seq;
@@ -353,6 +360,10 @@ export class Game {
         const { rule, percent } = message;
         this.world.rules = { ...this.world.rules, [rule]: percent };
         if (rule === "size") this.#lineUp();
+      }
+    } else if (message.type === "track") {
+      if (player === this.host && this.round.phase === "lobby") {
+        this.#goTo(message.track);
       }
     } else if (message.type === "mirror") {
       if (player === this.host && this.round.phase === "lobby") {
@@ -408,6 +419,7 @@ export class Game {
 
   /** Start the game, or another one after it's finished. */
   play() {
+    useTrack(this.world.track);
     if (this.#isStopped) this.#reset();
   }
 
@@ -422,6 +434,7 @@ export class Game {
   }
 
   tick() {
+    useTrack(this.world.track);
     this.#tick++;
     if (this.isPaused) {
       // Inputs that were on their way still count as received.
@@ -446,6 +459,14 @@ export class Game {
     // The camera follows the leader too, so this is where everyone's looking.
     const first = leaderOf(this.world);
     if (first) this.#front = progressAt(first.car.x, first.car.z);
+  }
+
+  /** Move everyone to another track. */
+  #goTo(track: TrackName) {
+    this.world.track = track;
+    useTrack(track);
+    this.#clear();
+    this.#lineUp();
   }
 
   #openLobby() {
@@ -565,7 +586,7 @@ export class Game {
     for (const p of stragglers) {
       const { x, z } = p.car;
       this.#effects.push(
-        explode(this.world, { id: nextShotId(p), x, y: 0, z }),
+        explode(this.world, onRoad({ id: nextShotId(p), x, z })),
       );
       p.health = 0;
     }
@@ -718,12 +739,12 @@ export class Game {
 
   #boomBeside(p: Player) {
     const angle = this.#random() * Math.PI * 2;
-    this.#effects.push(explode(this.world, {
+    const beside = {
       id: nextShotId(p),
       x: p.car.x + Math.sin(angle) * 2,
-      y: 0,
       z: p.car.z + Math.cos(angle) * 2,
-    }));
+    };
+    this.#effects.push(explode(this.world, onRoad(beside)));
   }
 
   /** One snapshot per player, covering everything since the last call. */

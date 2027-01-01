@@ -8,7 +8,7 @@
  * the level axes to the left of and along the heading. A car weighs 1.
  */
 
-import { type Material, type MaterialName, MATERIALS } from "./materials.ts";
+import { type Grip, type MaterialName, MATERIALS } from "./materials.ts";
 
 export type Vec = [x: number, y: number, z: number];
 
@@ -278,8 +278,8 @@ export function footing(body: Body, ground: Ground) {
   const axes = axesOf(body);
   const centre = centreOf(body);
   let normal: Vec = [0, 0, 0];
-  const front: Material[] = [];
-  const rear: Material[] = [];
+  const front: Grip[] = [];
+  const rear: Grip[] = [];
   if (axes[1][1] > WHEELS_UP) {
     for (const wheel of WHEELS) {
       const at = plus(centre, wheelBottom(axes, wheel, body.size));
@@ -300,8 +300,8 @@ export function footing(body: Body, ground: Ground) {
 }
 
 /** For wheels on different materials. */
-function blend(materials: Material[]): Material {
-  const mean = (key: keyof Material) =>
+function blend(materials: Grip[]): Grip {
+  const mean = (key: keyof Grip) =>
     materials.reduce((sum, m) => sum + m[key], 0) / materials.length;
   // Off the ground, it makes no difference.
   if (materials.length === 0) return MATERIALS.concrete;

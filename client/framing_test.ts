@@ -1,5 +1,5 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
-import { CLEARANCE, frame } from "../shared/view.ts";
+import { CLEARANCE, FIT_ASPECT, follow, frame } from "../shared/view.ts";
 import { Glide } from "./framing.ts";
 
 const lens = { across: 1, up: 0.5, down: 0.6 };
@@ -64,4 +64,15 @@ Deno.test("a sudden change to the view is glided over", () => {
   glide.jump(from, to);
   glide.cut();
   assertEquals(shown(), to);
+});
+
+Deno.test("wide screens are as close as 4:3, and narrow ones further back", () => {
+  // Side by side, so that the width of the screen is what matters.
+  const cars = [-15, 15].map((x) => ({ x, y: 0, z: 0 }));
+  const at = (aspect: number) => follow(cars, cars[0], 0, aspect).at;
+  const usual = at(FIT_ASPECT);
+  for (const aspect of [16 / 9, 21 / 9, 32 / 9]) {
+    assertEquals(at(aspect), usual);
+  }
+  assert(at(9 / 16).y > usual.y);
 });

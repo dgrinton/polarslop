@@ -1,13 +1,17 @@
 /** Revenge for knocked-out players: lock on to a car, then launch a missile. */
 import { touchesFragile } from "./fragile.ts";
 import { type Car, DT, hasFallen, IDLE, TOP_SPEED } from "./sim.ts";
+import { rightOf } from "./guide.ts";
 import {
+  besideTrack,
   centreline,
+  distanceToBend,
+  headingAt,
+  heightNear,
   isDrivable,
+  isOn,
   progressAt,
-  STRAIGHT_HALF,
-  TRACK_HALF_WIDTH,
-  TURN_RADIUS,
+  roomFrom,
   wallAlong,
 } from "./track.ts";
 import { viewOf } from "./view.ts";
@@ -178,12 +182,13 @@ function launch(
   const sin = Math.sin(view.heading), cos = Math.cos(view.heading);
   const x = view.x - sin * LAUNCH_BEHIND + cos * sideways;
   const z = view.z - cos * LAUNCH_BEHIND - sin * sideways;
+  const road = heightNear(view.x, view.z);
   world.missiles.push({
     id: nextShotId(racer),
     owner: racer.id,
     target: id,
     x,
-    y: view.y * LAUNCH_HEIGHT + up,
+    y: road + (view.y - road) * LAUNCH_HEIGHT + up,
     z,
     heading: Math.atan2(car.x - x, car.z - z),
     fuse: FUSE_TICKS,
@@ -191,7 +196,7 @@ function launch(
   });
 }
 
-/** How high to fly at some distance from the target. */
+/** How high above the road to fly, at some distance from the target. */
 const heightAt = (gap: number) =>
   MUZZLE_HEIGHT + Math.max(0, gap - LEVEL_DISTANCE) * GLIDE_SLOPE;
 
@@ -221,27 +226,27 @@ function aimFor(missile: Missile, car: Car) {
   const spread = spreadOf(missile, car);
   const part = CLOSED + (1 - CLOSED) * spread;
   const { sideways, up } = placeOf(missile.owner);
-  const right = sideways * part * Math.cos(missile.heading);
   const y = heightAt(gap) + up * part;
-  const z = car.z - sideways * part * Math.sin(missile.heading);
-  // There are no edges to keep away from in the yards.
-  if (Math.abs(car.z) > STRAIGHT_HALF) {
+  const spot = {
+    x: car.x + sideways * part * Math.cos(missile.heading),
+    z: car.z - sideways * part * Math.sin(missile.heading),
+  };
+  const { progress, aside: off } = besideTrack(car.x, car.z);
+  // There's room to spare in the bends.
+  if (distanceToBend(progress) === 0) {
     const lead = Math.min(MAX_LEAD, gap / MISSILE_SPEED);
-    return { x: car.x + right + car.vx * lead, y, z: z + car.vz * lead };
+    return { x: spot.x + car.vx * lead, y, z: spot.z + car.vz * lead };
   }
-  const middle = Math.sign(car.x) * TURN_RADIUS;
-  const off = car.x - middle;
+  const right = rightOf(headingAt(progress));
+  const shift = (spot.x - car.x) * right.x + (spot.z - car.z) * right.z;
   // Cars in a side lane are further out than the edge of the road.
-  const edge = Math.max(TRACK_HALF_WIDTH, Math.abs(off)) - EDGE_MARGIN;
+  const edge = Math.max(roomFrom(progress), Math.abs(off)) - EDGE_MARGIN;
   const within = (x: number, most: number) =>
     Math.max(-most, Math.min(most, x));
   // Next to an edge, the whole formation moves over, until it closes up.
   const over = within(off, edge - HALF_WIDTH * part) - off;
-  return {
-    x: middle + within(off + over * spread + right, edge),
-    y,
-    z,
-  };
+  const more = within(off + over * spread + shift, edge) - off - shift;
+  return { x: spot.x + right.x * more, y, z: spot.z + right.z * more };
 }
 
 const distanceTo = ({ x, z }: Missile, car: Car) =>
@@ -271,13 +276,18 @@ function stepMissile(missile: Missile, world: World) {
   const car = blind ? undefined : targetOf(missile, world);
   const step = MISSILE_SPEED * DT;
   // When blinded, fly straight on, and level.
-  if (!blind) steer(missile, step, car);
+  if (!blind) steer(missile, step, world, car);
 
   const dx = Math.sin(missile.heading) * step;
   const dz = Math.cos(missile.heading) * step;
   const wall = wallAlong(world.walls, missile.x, missile.z, dx, dz, missile.y);
+  const before = heightNear(missile.x, missile.z);
   missile.x += dx * Math.min(1, wall);
   missile.z += dz * Math.min(1, wall);
+  // Go up and down with the road. Where that's suddenly another part of it,
+  // not all at once.
+  const climb = heightNear(missile.x, missile.z) - before;
+  missile.y += Math.max(-step, Math.min(step, climb));
   return wall <= 1 || --missile.fuse <= 0 ||
     // They can fly over the sea, but only after someone.
     (!car && !isDrivable(missile.x, missile.z)) ||
@@ -285,15 +295,20 @@ function stepMissile(missile: Missile, world: World) {
     world.racers.some(({ car }) => !hasFallen(car) && touchesCar(missile, car));
 }
 
+/** With rock in the way, go round by the road. */
+const isHidden = ({ walls }: World, { x, y, z }: Missile, car: Car) =>
+  isOn("mountain") && wallAlong(walls, x, z, car.x - x, car.z - z, y) <= 1;
+
 function steer(
   missile: Missile,
   step: number,
+  world: World,
   car?: Car,
 ) {
   // Without a target, follow the track, and come down to crash.
   const seen = car ? aimFor(missile, car) : null;
   sinkTo(missile, seen ? seen.y : MUZZLE_HEIGHT);
-  const aim = seen ??
+  const aim = (car && !isHidden(world, missile, car) ? seen : null) ??
     centreline(progressAt(missile.x, missile.z) + LOOK_AHEAD);
   const turn = Math.atan2(aim.x - missile.x, aim.z - missile.z) -
     missile.heading;
@@ -303,9 +318,10 @@ function steer(
 }
 
 function sinkTo(missile: Missile, height: number) {
+  const lowest = heightNear(missile.x, missile.z) + height;
   missile.y = Math.min(
     missile.y,
-    Math.max(height, missile.y - SINK_SPEED * DT),
+    Math.max(lowest, missile.y - SINK_SPEED * DT),
   );
 }
 

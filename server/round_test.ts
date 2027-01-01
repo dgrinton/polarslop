@@ -1,3 +1,4 @@
+import { lineAt } from "./line.ts";
 import {
   assert,
   assertAlmostEquals,
@@ -71,6 +72,7 @@ import {
   centreline,
   END_WALLS,
   gridSlot,
+  headingAt,
   isOverRoad,
   isStanding,
   LANDING,
@@ -84,7 +86,9 @@ import {
   STARTS,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
+  type TrackName,
   TURN_RADIUS,
+  useTrack,
   WALLS,
   YARD_DEPTH,
 } from "../shared/track.ts";
@@ -1930,20 +1934,24 @@ Deno.test("a launch is called off if the target leaves the screen", () => {
 });
 
 Deno.test("bots lose track of where they are off the screen", () => {
-  const steering = (gap: number) => {
+  /** How much its steering varies while it's held in one place. */
+  const wandering = (gap: number) => {
     const { game, players: [leader, bot] } = startedRound(1, 1);
-    let most = 0;
+    let least = 1, most = -1;
     for (let i = 0; i < 60 * 10; i++) {
       place(leader, 200);
       place(bot, 200 - gap);
+      const { x, z, heading } = lineAt(200 - gap);
+      Object.assign(bot.car, { x, z, heading });
       bot.weapon = "shotgun";
       game.tick();
-      most = Math.max(most, Math.abs(bot.input.steer));
+      least = Math.min(least, bot.input.steer);
+      most = Math.max(most, bot.input.steer);
       if (gap > MAX_IN_VIEW) assert(!bot.input.fire);
     }
-    return most;
+    return most - least;
   };
-  assert(steering(MAX_IN_VIEW + 5) > steering(MAX_IN_VIEW - 5) + 0.1);
+  assert(wandering(MAX_IN_VIEW + 5) > wandering(MAX_IN_VIEW - 5) + 0.1);
 });
 
 Deno.test("bots get a boost in some of their starts, but not all", () => {
@@ -2293,4 +2301,44 @@ Deno.test("a flashbang stops missiles following anyone while it lasts", () => {
   const { heading } = missile;
   run(game, 5);
   assert(missile.heading !== heading);
+});
+
+Deno.test("on the mountain, cars have to stay closer together", () => {
+  const wharf = { inView: MAX_IN_VIEW, behind: MAX_BEHIND };
+  /** Whether they're out, this far behind somebody else. */
+  const isOutAt = (track: TrackName, gap: number) => {
+    const game = new Game({ minPlayers: 2, pickups: false });
+    game.world.track = track;
+    const [leader, last] = [game.join()!, game.join()!];
+    game.tick();
+    while (game.world.locked > 0) game.tick();
+    const from = progressAt(leader.car.x, leader.car.z);
+    for (const [p, at] of [[leader, from], [last, from - gap]] as const) {
+      Object.assign(p.car, spawnCar(), centreline(at), {
+        heading: headingAt(at),
+      });
+      p.distance = at;
+    }
+    game.tick();
+    return !isAlive(last);
+  };
+  useTrack("mountain");
+  const mountain = { inView: MAX_IN_VIEW, behind: MAX_BEHIND };
+  // Everyone has to be in view from the start.
+  const grid = Array.from(
+    { length: MAX_PLAYERS },
+    (_, id) => gridSlot(id),
+  ).map(({ x, z }) => progressAt(x, z));
+  const length = Math.max(...grid) - Math.min(...grid);
+  try {
+    assert(length < mountain.inView, `${length} m`);
+    assert(mountain.inView < wharf.inView);
+    assert(mountain.behind < wharf.behind);
+    const gap = (mountain.behind + wharf.behind) / 2;
+    assert(isOutAt("mountain", gap));
+    assert(!isOutAt("mountain", mountain.behind - 5));
+    assert(!isOutAt("wharf", gap));
+  } finally {
+    useTrack("wharf");
+  }
 });

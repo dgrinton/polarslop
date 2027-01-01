@@ -5,9 +5,12 @@
  */
 import type { Surface } from "./body.ts";
 import {
+  isOn,
   isStanding,
   LANE_WIDTH,
+  mountainside,
   type Rect,
+  rockFaceAt,
   SEA_LEVEL,
   type Standing,
   surfaceAt,
@@ -202,7 +205,7 @@ const covers = ({ x1, z1, x2, z2 }: Rect, x: number, z: number) =>
 /** The things near a car that it could bounce off, at its height. */
 export function solidsNear(x: number, y: number, z: number, reach: number) {
   // Nothing sticks out over the road.
-  if (Math.abs(x) < OUTER - reach) return [];
+  if (!isOn("wharf") || Math.abs(x) < OUTER - reach) return [];
   return WITH_SIDES.filter((s) =>
     y < s.top - STEP && x > s.x1 - reach && x < s.x2 + reach &&
     z > s.z1 - reach && z < s.z2 + reach
@@ -219,6 +222,7 @@ const BOAT_SLOPE = 0.5;
  * they'd be neither in the round nor out of it.
  */
 export function floatingAt(x: number, z: number): Surface | null {
+  if (!isOn("wharf")) return null;
   if (Math.abs(x) < OUTER + LANE_WIDTH && Math.abs(z) < 240) return null;
   for (const b of ICEBERGS) {
     const dx = x - b.x;
@@ -254,6 +258,7 @@ function leaning(y: number, x: number, z: number): Surface {
  * end up balanced on top.
  */
 export function wayOff(x: number, z: number) {
+  if (!isOn("wharf")) return null;
   const near = [...ICEBERGS, ...BOATS].find((b) => {
     const reach = "radius" in b ? b.radius : b.length / 2;
     return Math.hypot(x - b.x, z - b.z) < reach + 2;
@@ -276,8 +281,8 @@ export function groundAt(
   z: number,
   walls: Standing,
 ): Surface | null {
-  const onRoad = surfaceAt(x, z);
-  if (onRoad) return onRoad;
+  const onRoad = rockFaceAt(x, z) ?? surfaceAt(x, z);
+  if (onRoad || !isOn("wharf")) return onRoad;
   for (const s of SOLIDS) {
     if (covers(s, x, z) && isThere(s, walls)) return tops.get(s)!;
   }
@@ -286,6 +291,8 @@ export function groundAt(
 
 /** For cars that have fallen: they can't get back up, but the edges are solid. */
 export function groundBelow(x: number, z: number): Surface | null {
+  const slope = mountainside(x, z);
+  if (slope) return slope;
   const road = surfaceAt(x, z);
   return road ? { ...road, side: undefined, lip: 0 } : floatingAt(x, z);
 }

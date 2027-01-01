@@ -319,7 +319,7 @@ function drawLoose(
   const coil = isLeaving ? coilOn(game.pose(snake.owner, alpha), time) : null;
   const thickness: number[] = [];
   const spine = BEHIND.map((behind, i) => {
-    const { x, z } = bodyAt(snake, behind, age);
+    const { x, y, z } = bodyAt(snake, behind, age);
     const part = coil
       ? THREE.MathUtils.smoothstep(
         seconds - UNCOIL_DELAY * i / RINGS,
@@ -332,7 +332,7 @@ function drawLoose(
     // The whole of it moves along with where its head should be drawn.
     const at = new THREE.Vector3(
       x + shown.x - snake.x,
-      full * 0.95,
+      y + full * 0.95,
       z + shown.z - snake.z,
     );
     return coil ? at.lerp(coil[i], 1 - part) : at;
@@ -388,7 +388,7 @@ export function showSplat({ body }: Extract<Effect, { kind: "splat" }>) {
     ...{ color: GREEN, roughness: 0.5, transparent: true },
   });
   const pieces = new THREE.Group();
-  const flights = body.map(({ x, z }, i) => {
+  const flights = body.map(({ x, y: road, z }, i) => {
     const piece = new THREE.Mesh(chunk, faded);
     // It gets thinner towards the tail.
     const size = Math.max(0.3, 1 - 0.6 * i / body.length);
@@ -400,7 +400,7 @@ export function showSplat({ body }: Extract<Effect, { kind: "splat" }>) {
     const turns = 5 + Math.random() * 8;
     for (let n = 0; n < 4; n++) {
       powder.add({
-        ...{ x: x + spread(1), y: 0.6, z: z + spread(1) },
+        ...{ x: x + spread(1), y: road + 0.6, z: z + spread(1) },
         ...{ vx: spread(5), vy: 2 + Math.random() * 3, vz: spread(5) },
         size: 0.4 + Math.random() * 0.5,
         color: GOO,
@@ -410,7 +410,7 @@ export function showSplat({ body }: Extract<Effect, { kind: "splat" }>) {
       const y = SNAKE_RADIUS + up * seconds - PIECE_FALL * seconds ** 2 / 2;
       piece.position.set(
         x + vx * seconds,
-        Math.max(SNAKE_RADIUS * size, y),
+        road + Math.max(SNAKE_RADIUS * size, y),
         z + vz * seconds,
       );
       piece.quaternion.setFromAxisAngle(spin, turns * seconds);

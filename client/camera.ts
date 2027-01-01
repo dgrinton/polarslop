@@ -13,6 +13,7 @@ import {
   type Point,
   viewHeading,
 } from "../shared/view.ts";
+import { heightNear, isOn } from "../shared/track.ts";
 import { leaderOf } from "../shared/world.ts";
 import { clearUntil } from "./kit.ts";
 import { Glide } from "./framing.ts";
@@ -47,12 +48,21 @@ let group: Group | null = null;
 /** It has been holding still, with nobody to follow. */
 let isHeld = false;
 
+/** What to circle behind the menus, and from how far. */
+const WHARF_VIEW = { x: 0, y: 0, z: 0, away: 60, up: 28 };
+const MOUNTAIN_VIEW = { x: 145, y: 32, z: 110, away: 75, up: 45 };
+
 /** Behind the start screen: circle slowly over the middle of the track. */
 export function showAround(seconds: number) {
   const angle = seconds * 0.05;
-  camera.position.set(Math.sin(angle) * 60, 28, Math.cos(angle) * 60);
-  camera.lookAt(0, 0, 0);
-  moveSun(0, 0);
+  const { x, y, z, away, up } = isOn("wharf") ? WHARF_VIEW : MOUNTAIN_VIEW;
+  camera.position.set(
+    x + Math.sin(angle) * away,
+    y + up,
+    z + Math.cos(angle) * away,
+  );
+  camera.lookAt(x, y, z);
+  moveSun(x, y, z);
 }
 
 /** Start afresh, for a new connection. */
@@ -131,6 +141,7 @@ export function updateCamera(game: Prediction, alpha: number, dt: number) {
   const zs = poses.map((p) => p.z);
   moveSun(
     (Math.min(...xs) + Math.max(...xs)) / 2,
+    heightNear(leader.car.x, leader.car.z),
     (Math.min(...zs) + Math.max(...zs)) / 2,
   );
 }

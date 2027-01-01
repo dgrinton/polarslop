@@ -6,11 +6,11 @@
 import * as THREE from "three";
 import { axesOf } from "../shared/body.ts";
 import { isAirborne, isFlipped } from "../shared/sim.ts";
-import { MAX_PLAYERS, ROAD, surfaceAt } from "../shared/track.ts";
+import { heightNear, MAX_PLAYERS, ROAD, surfaceAt } from "../shared/track.ts";
 import { isAlive, MAX_HEALTH, type Racer } from "../shared/world.ts";
 import { PIVOT } from "./car_parts.ts";
 import type { Pose, Prediction } from "./prediction.ts";
-import { camera, NOT_REFLECTED, scene, THROUGH_FOG } from "./scene.ts";
+import { camera, NOT_REFLECTED, onWharf, scene, THROUGH_FOG } from "./scene.ts";
 
 type Kind = "off" | "head" | "tail" | "brake";
 interface Look {
@@ -68,6 +68,9 @@ const BEAM_WIDTH = 6;
 const BEAM_OPACITY = 0.5;
 /** Above the ice, so that it isn't lost under the reflections. */
 const BEAM_HEIGHT = 0.045;
+/** It bends with the road, in this many pieces across and along. */
+const BEAM_COLUMNS = 4;
+const BEAM_ROWS = 10;
 
 /** The part of full health where each light fails, in some order per car. */
 const FAILS_AT = [0.7, 0.5, 0.32, 0.15];
@@ -100,8 +103,6 @@ function kindOf(racer: Racer, lamp: number, locked: boolean): Kind {
     (input.throttle < 0 && forwards > 0.5);
   return braking ? "brake" : "tail";
 }
-
-const dimmed = new THREE.Color();
 
 /** At the front, and at the back. */
 const lamps = [
@@ -200,13 +201,41 @@ const trails = new THREE.Mesh(
   }),
 );
 
-// Light on the road in front, as one shape for both headlights.
-const beams = new THREE.InstancedMesh(
-  new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5)
-    .scale(BEAM_WIDTH, 1, BEAM_LENGTH),
+// Light on the road in front: one sheet per car, for both headlights.
+const sheet = new THREE.PlaneGeometry(1, 1, BEAM_COLUMNS, BEAM_ROWS)
+  .rotateX(-Math.PI / 2).translate(0, 0, 0.5)
+  .scale(BEAM_WIDTH, 1, BEAM_LENGTH);
+const sheetPlaces = sheet.getAttribute("position");
+const sheetFaces = sheet.index!;
+const beamPlaces = dynamic(MAX_PLAYERS * sheetPlaces.count, 3);
+/** How bright it is there. None beyond the edge of the road. */
+const beamLight = dynamic(MAX_PLAYERS * sheetPlaces.count, 1);
+const beams = new THREE.Mesh(
+  new THREE.BufferGeometry()
+    .setAttribute("position", beamPlaces)
+    .setAttribute("light", beamLight)
+    .setAttribute(
+      "at",
+      new THREE.Float32BufferAttribute(
+        Array.from({ length: MAX_PLAYERS * sheetPlaces.count }, (_, i) => [
+          sheetPlaces.getX(i % sheetPlaces.count) / BEAM_WIDTH * 2,
+          sheetPlaces.getZ(i % sheetPlaces.count) / BEAM_LENGTH,
+        ]).flat(),
+        2,
+      ),
+    )
+    .setIndex(
+      Array.from(
+        { length: MAX_PLAYERS * sheetFaces.count },
+        (_, i) =>
+          sheetFaces.getX(i % sheetFaces.count) +
+          Math.floor(i / sheetFaces.count) * sheetPlaces.count,
+      ),
+    ),
   new THREE.ShaderMaterial({
     ...SEE_THROUGH,
     uniforms: {
+      onWharf,
       color: { value: LOOKS.head.color },
       road: {
         value: ROAD.map(({ x1, z1, x2, z2 }) =>
@@ -220,23 +249,24 @@ const beams = new THREE.InstancedMesh(
       },
     },
     vertexShader: `
+      attribute vec2 at;
+      attribute float light;
       varying vec2 vAt;
       varying vec2 vWorld;
       varying float vClear;
       varying float vBright;
       ${THROUGH_FOG}
       void main() {
-        vAt = vec2(position.x / float(${BEAM_WIDTH}) * 2.0,
-          position.z / float(${BEAM_LENGTH}));
-        vBright = instanceColor.r;
-        vec4 world = instanceMatrix * vec4(position, 1.0);
-        vWorld = world.xz;
-        vec4 seen = viewMatrix * world;
+        vAt = at;
+        vBright = light;
+        vWorld = position.xz;
+        vec4 seen = viewMatrix * vec4(position, 1.0);
         vClear = throughFog(-seen.z);
         gl_Position = projectionMatrix * seen;
       }`,
     fragmentShader: `
       uniform vec3 color;
+      uniform bool onWharf;
       uniform vec4 road[${ROAD.length}];
       varying vec2 vAt;
       varying vec2 vWorld;
@@ -244,7 +274,7 @@ const beams = new THREE.InstancedMesh(
       varying float vBright;
       void main() {
         // There's nothing to light up beyond the edge.
-        bool lit = false;
+        bool lit = !onWharf;
         for (int i = 0; i < ${ROAD.length}; i++) {
           vec4 r = road[i];
           lit = lit || (vWorld.x >= r.x && vWorld.y >= r.y &&
@@ -258,11 +288,7 @@ const beams = new THREE.InstancedMesh(
         #include <colorspace_fragment>
       }`,
   }),
-  MAX_PLAYERS,
 );
-
-// The shader needs it from the start.
-beams.setColorAt(0, dimmed.setScalar(1));
 
 for (const object of [beams, trails, glows]) {
   object.frustumCulled = false;
@@ -363,8 +389,14 @@ function drawTrail(path: Point[], { color, opacity }: Look) {
   });
 }
 
+const spot = new THREE.Vector3();
+
 /** Lay a beam along the road, or up the ramp, in front of a car. */
-function placeBeam(index: number, { x, z, heading, size }: Pose) {
+function placeBeam(
+  index: number,
+  { x, z, heading, size }: Pose,
+  brightness: number,
+) {
   const ground = surfaceAt(x, z);
   if (!ground) return false;
   const up = new THREE.Vector3(...ground.normal);
@@ -377,7 +409,19 @@ function placeBeam(index: number, { x, z, heading, size }: Pose) {
     ground.y + front.y * nose + BEAM_HEIGHT,
     z + front.z * nose,
   );
-  beams.setMatrixAt(index, matrix);
+  for (let i = 0; i < sheetPlaces.count; i++) {
+    spot.fromBufferAttribute(sheetPlaces, i).applyMatrix4(matrix);
+    let light = brightness;
+    // The wharf is flat, and its edges are cut out when it's drawn.
+    if (!onWharf.value) {
+      const below = surfaceAt(spot.x, spot.z);
+      spot.y = (below?.y ?? heightNear(spot.x, spot.z)) + BEAM_HEIGHT;
+      if (!below) light = 0;
+    }
+    const corner = index * sheetPlaces.count + i;
+    beamPlaces.setXYZ(corner, spot.x, spot.y, spot.z);
+    beamLight.setX(corner, light);
+  }
   return true;
 }
 
@@ -427,20 +471,18 @@ export function updateLights(
     });
     const shines = isAlive(racer) && !isAirborne(racer.car) &&
       !isFlipped(racer.car);
-    if (shines && headlights > 0 && placeBeam(lit, pose)) {
-      // Half as bright with only one.
-      beams.setColorAt(lit++, dimmed.setScalar(headlights / 2));
-    }
+    // Half as bright with only one.
+    if (shines && headlights > 0 && placeBeam(lit, pose, headlights / 2)) lit++;
   }
 
-  beams.count = lit;
+  beams.geometry.setDrawRange(0, lit * sheetFaces.count);
   glows.geometry.setDrawRange(0, count);
   trailShape.setDrawRange(0, faces);
   for (
     const changed of [
       ...lamps.flatMap((l) => [l.instanceMatrix, l.instanceColor]),
-      beams.instanceMatrix,
-      beams.instanceColor,
+      beamPlaces,
+      beamLight,
       glowPlaces,
       glowColors,
       glowSizes,

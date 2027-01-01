@@ -14,13 +14,23 @@ import {
   hasFallen,
   IDLE,
   type Input,
+  isAirborne,
   isOut,
   stepCar,
   thrust,
 } from "./sim.ts";
 import { type Snake, stepSnakes } from "./snake.ts";
 import { stepMissiles, stepTargeting } from "./missiles.ts";
-import { isDrivable, LAP_LENGTH, progressAt, type Standing } from "./track.ts";
+import {
+  isDrivable,
+  LAP_LENGTH,
+  MAX_BEHIND,
+  MAX_IN_VIEW,
+  progressAt,
+  type Standing,
+  type TrackName,
+  useTrack,
+} from "./track.ts";
 import {
   fireWeapon,
   stepMines,
@@ -35,8 +45,8 @@ export const MAX_HEALTH = 100;
  * is for cars that are out for some other reason.
  */
 export const MIN_HEALTH = 1;
-/** Rounds start with a count of 3, 2, 1, each shown for half a second. */
-export const COUNT_TICKS = 30;
+/** Rounds start with a count of 3, 2, 1, each shown for a second. */
+export const COUNT_TICKS = 60;
 export const COUNTDOWN_TICKS = 3 * COUNT_TICKS;
 /**
  * Accelerate just as the countdown reaches GO for extra engine power. This is
@@ -46,10 +56,8 @@ export const BOOST_WINDOW_TICKS = 10;
 export const BOOST_TICKS = 60;
 /** How hard its flames push the car, in m/s². The engine manages about 15. */
 export const BOOST_THRUST = 18;
-/** The camera shows cars up to this many metres from the leader. */
-export const MAX_IN_VIEW = 35;
-/** Off screen, they have until this far away to recover before they're out. */
-export const MAX_BEHIND = 75;
+/** How far cars can be from the leader depends on the track. */
+export { MAX_BEHIND, MAX_IN_VIEW };
 /** Extra engine power for a car that far away; less when closer. */
 export const CATCH_UP_BOOST = 0.5;
 /** Nobody covers this much of a lap in one tick without cutting across. */
@@ -174,7 +182,7 @@ export type Effect =
     /** And going to pieces. */
     | { kind: "break" }
     /** A snake being killed, and where all of it was. */
-    | { kind: "splat"; body: { x: number; z: number }[] }
+    | { kind: "splat"; body: { x: number; y: number; z: number }[] }
     /** The snake leaving, and its head running into a car. */
     | { kind: "hiss" }
     | { kind: "bite" }
@@ -231,6 +239,8 @@ export interface World<R extends Racer = Racer> {
   snakes: Snake[];
   /** Iron balls rolling about. */
   balls: Ball[];
+  /** Where it all happens. */
+  track: TrackName;
   /** Which walls are standing. Changes every round. */
   walls: Standing;
   rules: Rules;
@@ -323,6 +333,7 @@ function startLate(r: Racer) {
 
 /** Advance everything by one tick, in place. Returns new effects. */
 export function stepWorld(world: World): Effect[] {
+  useTrack(world.track);
   const { racers } = world;
   const effects: Effect[] = [];
   if (world.locked > 0) countDown(world);
@@ -342,6 +353,8 @@ export function stepWorld(world: World): Effect[] {
     stepQuadcopter(world, r);
     const damage = 1 - r.health / MAX_HEALTH;
     stepCar(r.car, input, r.oiled > 0, power, world.walls, damage);
+    // Or they'd roll off a sloping grid.
+    if (world.locked > 0 && !isAirborne(r.car)) r.car.vx = r.car.vz = 0;
     if (!input.fire) r.charge = 0;
     if (r.reload > 0) r.reload--;
     else if (input.fire) fireWeapon(world, r, effects);

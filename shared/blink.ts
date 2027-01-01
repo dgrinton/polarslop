@@ -13,7 +13,7 @@ import {
   sameHeight,
   touchedWalls,
 } from "./sim.ts";
-import type { Standing } from "./track.ts";
+import { heightAbove, heightNear, type Standing } from "./track.ts";
 import { BLAST_DAMAGE, hurt, knockbackOf, nextShotId } from "./weapons.ts";
 import { groundAt } from "./wharf.ts";
 import type { Effect, Racer, World } from "./world.ts";
@@ -84,7 +84,12 @@ export function blinkTo({ walls }: World, car: Car) {
   const { x, z } = findRoom(car, walls);
   // Up onto a ramp, but not out of the sea.
   const ground = hasFallen(car) ? null : groundAt(x, z, walls);
-  return { x, y: Math.max(car.y, ground?.y ?? -Infinity), z };
+  const road = heightNear(x, z);
+  return {
+    x,
+    y: Math.max(road + heightAbove(car), ground?.y ?? -Infinity),
+    z,
+  };
 }
 
 /** Everyone who'd be blown up by that. */
