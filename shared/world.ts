@@ -24,6 +24,8 @@ import { stepMissiles, stepTargeting } from "./missiles.ts";
 import {
   isDrivable,
   LAP_LENGTH,
+  MAX_BEHIND,
+  MAX_IN_VIEW,
   progressAt,
   type Standing,
   type TrackName,
@@ -54,10 +56,8 @@ export const BOOST_WINDOW_TICKS = 10;
 export const BOOST_TICKS = 60;
 /** How hard its flames push the car, in m/s². The engine manages about 15. */
 export const BOOST_THRUST = 18;
-/** The camera shows cars up to this many metres from the leader. */
-export const MAX_IN_VIEW = 35;
-/** Off screen, they have until this far away to recover before they're out. */
-export const MAX_BEHIND = 75;
+/** How far cars can be from the leader depends on the track. */
+export { MAX_BEHIND, MAX_IN_VIEW };
 /** Extra engine power for a car that far away; less when closer. */
 export const CATCH_UP_BOOST = 0.5;
 /** Nobody covers this much of a lap in one tick without cutting across. */

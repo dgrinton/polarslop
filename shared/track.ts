@@ -662,6 +662,20 @@ const WHARF_PICKUPS: readonly PickupSpot[] = [
 ].map((spot) => ({ ...spot, isHigh: spot.y > 0 }));
 export let PICKUP_SPOTS = WHARF_PICKUPS;
 
+interface Limits {
+  /** The camera shows cars up to this many metres from the leader. */
+  inView: number;
+  /** Off screen, they have until this far away to recover before they're out. */
+  behind: number;
+}
+const LIMITS: Record<TrackName, Limits> = {
+  wharf: { inView: 35, behind: 75 },
+  // The road bends more, so a tighter group is easier to follow.
+  mountain: { inView: 25, behind: 50 },
+};
+export let MAX_IN_VIEW = LIMITS[inUse].inView;
+export let MAX_BEHIND = LIMITS[inUse].behind;
+
 /**
  * Switch to another track. Rooms can be on different ones, and share all this,
  * so call it before doing anything with a world: stepWorld does it too.
@@ -672,6 +686,7 @@ export function useTrack(track: TrackName) {
   const isPass = track === "mountain";
   guide = isPass ? PASS : WHARF;
   LAP_LENGTH = guide.length;
+  ({ inView: MAX_IN_VIEW, behind: MAX_BEHIND } = LIMITS[track]);
   STARTS = isPass ? PASS_STARTS : WHARF_STARTS;
   PICKUP_SPOTS = isPass ? PASS_PICKUPS : WHARF_PICKUPS;
 }

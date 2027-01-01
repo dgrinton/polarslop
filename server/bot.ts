@@ -80,10 +80,10 @@ const FIRE_ON_TICKS = 10;
 /** With nobody to use it on for this long, get rid of a weapon. */
 const PATIENCE_TICKS = 12 * 60;
 /**
- * This far behind the leader, blink or use the push of a flamethrower to catch
+ * This far behind the leader, as a part of MAX_IN_VIEW, blink or use the push of a flamethrower to catch
  * up, before they're off the screen.
  */
-const CATCH_UP_BEHIND = 0.5 * MAX_IN_VIEW;
+const CATCH_UP_BEHIND = 0.5;
 /** Otherwise, do so just to get ahead after holding on to it for this long. */
 const GET_AHEAD_TICKS = 3 * 60;
 /** Only if at least this part of it is progress along the track. */
@@ -366,7 +366,7 @@ export class Bot {
 
   /** Whether it's time to use a weapon that also gets it further ahead. */
   #wantsGround(racer: Racer, world: World) {
-    return fromLeader(world, racer) > CATCH_UP_BEHIND ||
+    return fromLeader(world, racer) > CATCH_UP_BEHIND * MAX_IN_VIEW ||
       this.#holding >= GET_AHEAD_TICKS;
   }
 

@@ -72,6 +72,7 @@ import {
   centreline,
   END_WALLS,
   gridSlot,
+  headingAt,
   isOverRoad,
   isStanding,
   LANDING,
@@ -85,7 +86,9 @@ import {
   STARTS,
   STRAIGHT_HALF,
   TRACK_HALF_WIDTH,
+  type TrackName,
   TURN_RADIUS,
+  useTrack,
   WALLS,
   YARD_DEPTH,
 } from "../shared/track.ts";
@@ -2298,4 +2301,44 @@ Deno.test("a flashbang stops missiles following anyone while it lasts", () => {
   const { heading } = missile;
   run(game, 5);
   assert(missile.heading !== heading);
+});
+
+Deno.test("on the mountain, cars have to stay closer together", () => {
+  const wharf = { inView: MAX_IN_VIEW, behind: MAX_BEHIND };
+  /** Whether they're out, this far behind somebody else. */
+  const isOutAt = (track: TrackName, gap: number) => {
+    const game = new Game({ minPlayers: 2, pickups: false });
+    game.world.track = track;
+    const [leader, last] = [game.join()!, game.join()!];
+    game.tick();
+    while (game.world.locked > 0) game.tick();
+    const from = progressAt(leader.car.x, leader.car.z);
+    for (const [p, at] of [[leader, from], [last, from - gap]] as const) {
+      Object.assign(p.car, spawnCar(), centreline(at), {
+        heading: headingAt(at),
+      });
+      p.distance = at;
+    }
+    game.tick();
+    return !isAlive(last);
+  };
+  useTrack("mountain");
+  const mountain = { inView: MAX_IN_VIEW, behind: MAX_BEHIND };
+  // Everyone has to be in view from the start.
+  const grid = Array.from(
+    { length: MAX_PLAYERS },
+    (_, id) => gridSlot(id),
+  ).map(({ x, z }) => progressAt(x, z));
+  const length = Math.max(...grid) - Math.min(...grid);
+  try {
+    assert(length < mountain.inView, `${length} m`);
+    assert(mountain.inView < wharf.inView);
+    assert(mountain.behind < wharf.behind);
+    const gap = (mountain.behind + wharf.behind) / 2;
+    assert(isOutAt("mountain", gap));
+    assert(!isOutAt("mountain", mountain.behind - 5));
+    assert(!isOutAt("wharf", gap));
+  } finally {
+    useTrack("wharf");
+  }
 });
