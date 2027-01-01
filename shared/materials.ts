@@ -1,6 +1,6 @@
 /** What the ground is made of, and how well tyres hold on to it. */
 
-export interface Material {
+export interface Grip {
   /**
    * How hard the tyres can push the car, all together, in m/s². Each axle has
    * half of it, and shares that between cornering and changing speed.
@@ -26,6 +26,11 @@ export interface Material {
   weightTransfer: number;
 }
 
+export interface Material extends Grip {
+  /** Spinning wheels throw up bits of it. On firm ground, they smoke. */
+  loose: boolean;
+}
+
 export const MATERIALS = {
   /** Long, smooth slides. */
   ice: {
@@ -34,6 +39,7 @@ export const MATERIALS = {
     slidingGrip: 0.9,
     rearGrip: 0.95,
     weightTransfer: 1,
+    loose: true,
   },
   /** Packed down: it gives a little, but predictably. */
   snow: {
@@ -42,14 +48,16 @@ export const MATERIALS = {
     slidingGrip: 0.85,
     rearGrip: 1.15,
     weightTransfer: 0.6,
+    loose: true,
   },
   /** A cleared road: lots of grip, but the throttle brings the tail out. */
   asphalt: {
     grip: 30,
     peakSlip: 0.15,
     slidingGrip: 0.8,
-    rearGrip: 1,
+    rearGrip: 1.05,
     weightTransfer: 0.6,
+    loose: false,
   },
   concrete: {
     grip: 32,
@@ -57,6 +65,7 @@ export const MATERIALS = {
     slidingGrip: 0.75,
     rearGrip: 1.3,
     weightTransfer: 0.6,
+    loose: false,
   },
 } satisfies Record<string, Material>;
 

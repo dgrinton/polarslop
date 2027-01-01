@@ -206,6 +206,27 @@ Deno.test("full throttle and full lock from a standstill spins out on ice", () =
   assert(mostSlide("concrete") < 0.5, `${mostSlide("concrete")}`);
 });
 
+Deno.test("the rear wheels break loose on the gas in a bend, until it lifts", () => {
+  for (const material of ["ice", "snow", "asphalt"] as const) {
+    const car = { ...spawnCar(), x: 1e4, z: 0, vz: TOP_SPEED * 0.4 };
+    roll(car, 60, levelOn(material), { ...gas, steer: 0.5 });
+    const spinning = car.wheelspin;
+    assert(spinning > 0.2, `${spinning} on ${material}`);
+    roll(car, 60, levelOn(material), idle);
+    assert(car.wheelspin < 0.1 * spinning, `${car.wheelspin} on ${material}`);
+  }
+});
+
+Deno.test("cars pull away just as fast on anything, with no wheelspin", () => {
+  const ways = (["ice", "snow", "asphalt", "concrete"] as const).map((m) => {
+    const car = { ...spawnCar(), x: 1e4, z: 0 };
+    roll(car, 180, levelOn(m), gas);
+    assertEquals(car.wheelspin, 0);
+    return car.z;
+  });
+  for (const way of ways) assertAlmostEquals(way, ways[0], 1e-6);
+});
+
 Deno.test("on ice the tail slides, on the gas, off it, or on the brakes", () => {
   for (const throttle of [1, 0, -1]) {
     const car = { ...spawnCar(), x: 1e4, z: 0, vz: TOP_SPEED * 0.7 };

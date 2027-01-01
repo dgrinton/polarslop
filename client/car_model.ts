@@ -230,6 +230,8 @@ export interface CarState {
   steer: number;
   /** How far it rolled since last time, in metres. */
   rolled: number;
+  /** How much faster the rear wheels turn than that, in metres as well. */
+  spun: number;
   /** Locks the rear wheels. The front ones still roll, as they still steer. */
   handbrake: boolean;
   /** How brightly it glows red, from 0 to 1. */
@@ -307,18 +309,19 @@ export function createCarModel(id: number) {
     root,
     /** Returns the panels that just came off. */
     update(
-      { health, color, steer: turn, rolled, handbrake, alarm }: CarState,
+      { health, color, steer: turn, rolled, spun, handbrake, alarm }: CarState,
       dt: number,
     ) {
       coat.set(health > 0 ? color : WRECK_COLOR, sootAt(health));
       coat.paint.emissive.setRGB(alarm, alarm * 0.04, 0);
       steer += (turn - steer) * (1 - Math.exp(-STEER_SPEED * dt));
-      const roll = Math.max(
-        -MAX_ROLL,
-        Math.min(MAX_ROLL, rolled / WHEEL_RADIUS),
-      );
+      const limit = (moved: number) =>
+        Math.max(-MAX_ROLL, Math.min(MAX_ROLL, moved / WHEEL_RADIUS));
+      const roll = limit(rolled);
       frontAngle = (frontAngle + roll) % (2 * Math.PI);
-      if (!handbrake) rearAngle = (rearAngle + roll) % (2 * Math.PI);
+      if (!handbrake) {
+        rearAngle = (rearAngle + limit(rolled + spun)) % (2 * Math.PI);
+      }
       const most = MAX_WOBBLE_RATE * dt;
       const turned = Math.max(-most, Math.min(most, rolled / WHEEL_RADIUS));
       wobble = (wobble + turned) % (2 * Math.PI);

@@ -328,6 +328,7 @@ function playEngines(
     gearbox.update({
       speed: ahead / TOP_SPEED,
       sideways: sideways / TOP_SPEED,
+      wheelspin: car.wheelspin,
       throttle: input.throttle,
       isFree: game.world.locked > 0 || isAirborne(car) || isFlipped(car) ||
         hasFallen(car),

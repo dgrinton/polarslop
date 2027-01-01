@@ -132,6 +132,7 @@ function lay(wreck: Wreck, index: number) {
     health,
     steer: random() - 0.5,
     rolled: 0,
+    spun: 0,
     handbrake: true,
     alarm: 0,
   }, 1);

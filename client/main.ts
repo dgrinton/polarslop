@@ -68,6 +68,7 @@ import { updateMusic, updateSound } from "./sound.ts";
 import { emitDamageSmoke } from "./smoke.ts";
 import { updateTrails } from "./trails.ts";
 import { warmUp } from "./warm_up.ts";
+import { emitWheelspin } from "./wheelspin.ts";
 import { updateWrecks } from "./wrecks.ts";
 
 let game: Prediction | null = null;
@@ -285,6 +286,7 @@ function frame(now: number) {
   updateDebris(game, dt);
   if (game) {
     emitDamageSmoke(game, alpha, dt);
+    emitWheelspin(game, alpha, dt);
     emitPowder(game, alpha, dt);
     emitDownwash(game, alpha, dt);
   }

@@ -18,6 +18,7 @@ import {
   spinRotors,
   spinWeapon,
 } from "./weapon_models.ts";
+import { spinOf } from "./spin.ts";
 import {
   BENDS,
   centreline,
@@ -473,6 +474,9 @@ placeStartLine(STARTS[0]);
 
 scene.add(debris, wheelMesh);
 
+/** How much faster the rear wheels turn when they've fully broken loose. */
+const SPUN_SPEED = 12;
+
 export type CarView = ReturnType<typeof createCarView>;
 
 export function createCarView(id: number) {
@@ -518,6 +522,7 @@ export function createCarView(id: number) {
         steer: input.steer,
         // Sliding counts too, or they'd stop while the car slides sideways.
         rolled: Math.hypot(car.vx, car.vz) * (speed < 0 ? -dt : dt) / pose.size,
+        spun: spinOf(racer) * SPUN_SPEED * dt / pose.size,
         handbrake: input.handbrake,
         alarm: isBomb ? alarmOf(racer.fuse) : 0,
       }, dt);

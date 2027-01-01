@@ -187,6 +187,8 @@ const CHANGE_SECONDS = 0.11;
 const LIMIT_SECONDS = 0.06;
 /** Wheels spin on the ice, so revs are at least this when pulling away. */
 const WHEELSPIN = 0.42;
+/** And they go up by this much when the wheels break loose in a bend. */
+const FLARE = 0.3;
 /** How quickly revs follow the wheels, and rise and fall without them. */
 const GRIP = 16;
 const FREE_UP = 2.6;
@@ -200,6 +202,8 @@ export interface Driving {
    * doesn't turn the wheels, so it's only for telling when to change gear.
    */
   sideways: number;
+  /** How far the wheels have broken loose, from 0 to 1. */
+  wheelspin?: number;
   /** From -1, which brakes or reverses, to 1. */
   throttle: number;
   /** Whether the wheels aren't driving the car: in the air, or on the grid. */
@@ -216,7 +220,10 @@ export class Gearbox {
   #cut = 0;
   #hold = 0;
 
-  update({ speed, sideways, throttle, isFree }: Driving, dt: number) {
+  update(
+    { speed, sideways, wheelspin = 0, throttle, isFree }: Driving,
+    dt: number,
+  ) {
     const isReversing = speed < 0.02 && throttle < 0;
     const wantsPower = throttle > 0 || isReversing;
     const going = Math.abs(speed);
@@ -248,6 +255,7 @@ export class Gearbox {
       if (wantsPower && this.gear === 0) {
         wanted = WHEELSPIN + (1 - WHEELSPIN) * wanted;
       }
+      wanted += FLARE * wheelspin;
       this.revs += (Math.min(1, wanted) - this.revs) *
         (1 - Math.exp(-GRIP * dt));
     }
