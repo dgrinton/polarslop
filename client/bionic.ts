@@ -9,7 +9,7 @@ const GAP = 0.115;
 /** Samples per second. There is nothing very high in it. */
 export const RATE = 22050;
 /** How long it all lasts. */
-const BIONIC_SECONDS = 3;
+const BIONIC_SECONDS = 1.5;
 /** How loud it still is between surges, compared to their peaks. */
 const FLOOR = 0.2;
 /** How long surges take to rise and fall, in seconds: at first, and at the end. */
@@ -19,19 +19,19 @@ const FALL = [0.022, 0.032];
 /** How loud the surges are at some times, in seconds. */
 const LOUDNESS: readonly Key[] = [
   [0, 0],
-  [0.08, 0.2],
-  [0.22, 0.45],
-  [0.3, 1],
-  [1.5, 0.95],
-  [1.7, 0.6],
-  [2.4, 0.38],
-  [2.75, 0.15],
+  [0.04, 0.2],
+  [0.11, 0.45],
+  [0.15, 1],
+  [0.75, 0.95],
+  [0.85, 0.6],
+  [1.2, 0.38],
+  [1.38, 0.15],
   [BIONIC_SECONDS, 0],
 ];
 type Key = readonly [time: number, value: number];
 
 /** The times that the levels below are for. */
-const TIMES = [0.45, 1, 1.5, 2.1];
+const TIMES = [0.22, 0.5, 0.75, 1.05];
 /** Each note in hertz, and how loud it is at those times. */
 const NOTES: readonly (readonly [pitch: number, ...levels: number[]])[] = [
   [122, 16, 8, 6, 2],
@@ -75,12 +75,12 @@ const NOTE_LEVEL = 1 / 45;
 
 /** Breath in every surge, and how high it gets, in hertz, over time. */
 const BREATH = 2.8;
-const BREATH_TONE: readonly Key[] = [[0, 2400], [1, 2400], [1.6, 1500], [
+const BREATH_TONE: readonly Key[] = [[0, 2400], [0.5, 2400], [0.8, 1500], [
   BIONIC_SECONDS,
   500,
 ]];
 /** The low throb that the first surges start with: how high, and how loud. */
-const THROB = { from: 370, to: 150, level: 0.5, until: 1.6 };
+const THROB = { from: 370, to: 150, level: 0.5, until: 0.8 };
 
 /** Straight lines between keys. */
 function at(keys: readonly Key[], time: number) {
