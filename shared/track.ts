@@ -6,6 +6,7 @@
  * Traffic runs up the x < 0 straight, turns left, and comes back down x > 0.
  */
 
+import { type Beside, createGuide, rightOf } from "./guide.ts";
 import type { MaterialName } from "./materials.ts";
 
 /** Half the width of the straights. */
@@ -415,44 +416,41 @@ export function wallAlong(
 }
 
 export const MAX_PLAYERS = 8;
-const STRAIGHT = 2 * STRAIGHT_HALF;
-const HAIRPIN = Math.PI * TURN_RADIUS;
-export const LAP_LENGTH = 2 * (STRAIGHT + HAIRPIN);
+/** The way round: up one straight, left at the end, and back down the other. */
+const GUIDE = createGuide([
+  { x: -TURN_RADIUS, z: STRAIGHT_HALF + TURN_RADIUS, radius: TURN_RADIUS },
+  { x: TURN_RADIUS, z: STRAIGHT_HALF + TURN_RADIUS, radius: TURN_RADIUS },
+  { x: TURN_RADIUS, z: -STRAIGHT_HALF - TURN_RADIUS, radius: TURN_RADIUS },
+  { x: -TURN_RADIUS, z: -STRAIGHT_HALF - TURN_RADIUS, radius: TURN_RADIUS },
+]);
+export const LAP_LENGTH = GUIDE.length;
+
+/** How far round the lap something is, and how far to the right of the line. */
+export const besideTrack = GUIDE.beside;
 
 /** Metres along the centreline, in the direction of travel, from 0 to LAP_LENGTH. */
-export function progressAt(x: number, z: number) {
-  if (z > STRAIGHT_HALF) {
-    return STRAIGHT + Math.atan2(z - STRAIGHT_HALF, -x) * TURN_RADIUS;
-  }
-  if (z < -STRAIGHT_HALF) {
-    return LAP_LENGTH - HAIRPIN +
-      Math.atan2(-STRAIGHT_HALF - z, x) * TURN_RADIUS;
-  }
-  return x < 0 ? z + STRAIGHT_HALF : STRAIGHT + HAIRPIN + STRAIGHT_HALF - z;
-}
+export const progressAt = (x: number, z: number) => besideTrack(x, z).progress;
 
 /** The point on the centreline at some progress. Inverse of progressAt. */
 export function centreline(progress: number) {
-  const half = LAP_LENGTH / 2;
-  const p = ((progress % LAP_LENGTH) + LAP_LENGTH) % LAP_LENGTH;
-  // The second half of the lap is the first, rotated by 180 degrees.
-  const flip = p < half ? 1 : -1;
-  const along = p % half;
-  if (along <= STRAIGHT) {
-    return { x: -TURN_RADIUS * flip, z: (along - STRAIGHT_HALF) * flip };
-  }
-  const angle = (along - STRAIGHT) / TURN_RADIUS;
-  return {
-    x: -Math.cos(angle) * TURN_RADIUS * flip,
-    z: (STRAIGHT_HALF + Math.sin(angle) * TURN_RADIUS) * flip,
-  };
+  const { x, y, z } = GUIDE.at(progress);
+  return { x, y, z };
+}
+
+/** Which way is forward at some progress. */
+export const headingAt = (progress: number) => GUIDE.at(progress).heading;
+
+/** The place this far to the right of the centreline. Inverse of besideTrack. */
+export function placeAt({ progress, aside }: Beside) {
+  const { x, z, heading } = GUIDE.at(progress);
+  const right = rightOf(heading);
+  return { x: x + right.x * aside, z: z + right.z * aside };
 }
 
 /** Metres to the end of this straight, or 0 when turning. */
-export function distanceToHairpin(progress: number) {
-  return Math.max(0, STRAIGHT - progress % (LAP_LENGTH / 2));
-}
+export const distanceToBend = GUIDE.toBend;
 
+const STRAIGHT = 2 * STRAIGHT_HALF;
 /**
  * Where rounds can start: the progress of each start line. They're all on the
  * straights, with room for the whole grid behind them, clear of the pickups.
@@ -487,12 +485,57 @@ const CAR_GAP = 3.7;
 /** Grid position for a player: two columns, front row first. */
 export function gridSlot(id: number, start = STARTS[0], size = 1) {
   const gap = Math.max(ROW_GAP, CAR_GAP * size);
-  const { x, z } = centreline(start - 4 - Math.floor(id / 2) * gap);
-  const forwards = x < 0;
-  const aside = id % 2 === 0 ? -2.5 : 2.5;
-  return {
-    x: x + (forwards ? aside : -aside),
-    z,
-    heading: forwards ? 0 : Math.PI,
-  };
+  const progress = start - 4 - Math.floor(id / 2) * gap;
+  const aside = id % 2 === 0 ? 2.5 : -2.5;
+  return { ...placeAt({ progress, aside }), heading: headingAt(progress) };
 }
+
+/** Distance from the pickups to the turn before or after them. */
+const TURN_GAP = 15;
+/** Where on the lap there are pickups, in the order cars reach them. */
+const PICKUP_ROWS = [
+  // Further from the turn than the others, to leave room for a starting grid.
+  34,
+  STRAIGHT - TURN_GAP,
+  LAP_LENGTH / 2 + TURN_GAP,
+  LAP_LENGTH / 2 + STRAIGHT - TURN_GAP,
+];
+/** Each row is four boxes side by side across the road. */
+const PICKUPS_ACROSS = [-5.25, -1.75, 1.75, 5.25];
+/**
+ * Down the middle of each side lane: before the ramp, in the air after it, and
+ * on the landing strip, beyond where the fastest cars come down. Out of reach
+ * from the main road, so they're only for those who turn off.
+ */
+const LANE_X = OUTER + LANE_WIDTH / 2;
+const LANE_PICKUPS = [
+  { y: 0, z: 0 },
+  { y: RAMP_HEIGHT + 0.7, z: LANE_HALF_LENGTH + 8 },
+  { y: 0, z: LANDING.z2 - 18 },
+];
+/**
+ * On their own in the outside corners of each yard, well off the line round the
+ * turn: straight on past the first straight, and beside the way out. z is from
+ * the end of the straights.
+ */
+const YARD_PICKUPS = [
+  { x: -14.9, z: 23.9 },
+  { x: 21.9, z: 16.9 },
+];
+/** Where the pickups are. Only cars in the air reach those that are up high. */
+export const PICKUP_SPOTS: readonly { x: number; y: number; z: number }[] = [
+  ...PICKUP_ROWS.flatMap((progress) =>
+    PICKUPS_ACROSS.map((aside) => ({ ...placeAt({ progress, aside }), y: 0 }))
+  ),
+  // Laid out for the side where traffic goes towards +z.
+  ...[1, -1].flatMap((way) =>
+    LANE_PICKUPS.map(({ y, z }) => ({ x: -way * LANE_X, y, z: way * z }))
+  ),
+  ...[1, -1].flatMap((end) =>
+    YARD_PICKUPS.map(({ x, z }) => ({
+      x: end * x,
+      y: 0,
+      z: end * (STRAIGHT_HALF + z),
+    }))
+  ),
+];

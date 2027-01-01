@@ -21,6 +21,7 @@ import {
 import {
   BENDS,
   centreline,
+  headingAt,
   isOverRoad,
   LANDING,
   LANE_HALF_LENGTH,
@@ -434,6 +435,7 @@ scene.add(startLine);
 export function placeStartLine(start: number) {
   const { x, z } = centreline(start);
   startLine.position.set(x, 0.015, z);
+  startLine.rotation.y = headingAt(start);
 }
 placeStartLine(STARTS[0]);
 

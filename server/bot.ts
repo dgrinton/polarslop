@@ -17,9 +17,12 @@ import {
   spawnCar,
   stepCar,
 } from "../shared/sim.ts";
+import { rightOf } from "../shared/guide.ts";
 import {
+  besideTrack,
   centreline,
-  distanceToHairpin,
+  distanceToBend,
+  headingAt,
   isOverRoad,
   LAP_LENGTH,
   progressAt,
@@ -202,7 +205,7 @@ export class Bot {
     | null = null;
 
   /** How wrong it is about where it is, while off the screen. */
-  #lost = { x: 0, z: 0, nextX: 0, nextZ: 0, ticks: 0 };
+  #lost = { across: 0, along: 0, nextAcross: 0, nextAlong: 0, ticks: 0 };
 
   /** When in the countdown it will accelerate. */
   #startAt: number | null = null;
@@ -225,13 +228,21 @@ export class Bot {
     if (racer.blind > BLIND_FADE_TICKS * BLINDING) return { ...IDLE };
     const isSeen = fromLeader(world, racer) <= MAX_IN_VIEW;
     if (!isSeen) racer = this.#guess(racer);
-    else this.#lost = { x: 0, z: 0, nextX: 0, nextZ: 0, ticks: 0 };
+    else {
+      this.#lost = {
+        across: 0,
+        along: 0,
+        nextAcross: 0,
+        nextAlong: 0,
+        ticks: 0,
+      };
+    }
     const { car } = racer;
     const speed = Math.hypot(car.vx, car.vz);
     const progress = progressAt(car.x, car.z);
     // Flashbangs blind whoever fires them too, which is no way to take a turn.
     const isTurnNear = !!this.#drift ||
-      distanceToHairpin(progress) < FLASH_ROOM;
+      distanceToBend(progress) < FLASH_ROOM;
     // Off the screen they can't aim, but these may bring them back.
     const canFire = isSeen || racer.weapon === "blink" ||
       racer.weapon === "flamethrower";
@@ -270,7 +281,7 @@ export class Bot {
     }
 
     // Flat out, until it's time to brake for the hairpin.
-    const room = distanceToHairpin(progress) - BRAKING_MARGIN;
+    const room = distanceToBend(progress) - BRAKING_MARGIN;
     const braking = speed > HAIRPIN_SPEED && !this.#canDrift(racer, speed) &&
       brakingDistance(speed, HAIRPIN_SPEED) > room;
     const limit = turning
@@ -295,20 +306,24 @@ export class Bot {
     const lost = this.#lost;
     if (lost.ticks-- <= 0) {
       lost.ticks = GUESS_TICKS;
-      lost.nextX = (this.random() * 2 - 1) * LOST_ACROSS;
-      lost.nextZ = (this.random() * 2 - 1) * LOST_ALONG;
+      lost.nextAcross = (this.random() * 2 - 1) * LOST_ACROSS;
+      lost.nextAlong = (this.random() * 2 - 1) * LOST_ALONG;
     }
     const part = 1 - Math.exp(-GUESS_SPEED * DT);
-    lost.x += (lost.nextX - lost.x) * part;
-    lost.z += (lost.nextZ - lost.z) * part;
+    lost.across += (lost.nextAcross - lost.across) * part;
+    lost.along += (lost.nextAlong - lost.along) * part;
     const { car } = racer;
-    return { ...racer, car: { ...car, x: car.x + lost.x, z: car.z + lost.z } };
+    const heading = headingAt(progressAt(car.x, car.z));
+    const right = rightOf(heading);
+    const x = car.x + right.x * lost.across + Math.sin(heading) * lost.along;
+    const z = car.z + right.z * lost.across + Math.cos(heading) * lost.along;
+    return { ...racer, car: { ...car, x, z } };
   }
 
   /** Where to drive: down the middle, but going wide before a drift. */
   #lineAt(progress: number, speed: number) {
     const { x, z } = centreline(progress);
-    const room = distanceToHairpin(progress);
+    const room = distanceToBend(progress);
     const isWide = speed > MIN_DRIFT_SPEED && room > 0 && room < WIDE_FROM;
     return { x: isWide ? x + Math.sign(x) * WIDE : x, z };
   }
@@ -325,7 +340,7 @@ export class Bot {
   #slide(racer: Racer, progress: number, speed: number): Input | null {
     const { car } = racer;
     if (!this.#drift) {
-      const room = distanceToHairpin(progress);
+      const room = distanceToBend(progress);
       if (
         room === 0 || !this.#canDrift(racer, speed) ||
         slideDistance(speed) < room + DRIFT_DEPTH
@@ -454,13 +469,16 @@ export class Bot {
     if (!this.#wantsGround(racer, world)) return null;
     const { car } = racer;
     if (isAirborne(car) || isStranded(car) || racer.oiled > 0) return null;
-    const forwards = car.x < 0 ? 0 : Math.PI;
-    const ahead = car.vz * Math.cos(forwards);
+    const progress = progressAt(car.x, car.z);
+    const forwards = headingAt(progress);
+    const right = rightOf(forwards);
+    const ahead = car.vx * Math.sin(forwards) + car.vz * Math.cos(forwards);
+    const across = car.vx * right.x + car.vz * right.z;
     const isStraight = Math.abs(wrap(car.heading - forwards)) < FLAME_ALIGNED &&
       ahead > 0 &&
-      Math.abs(car.vx) < ahead * FLAME_ALIGNED;
+      Math.abs(across) < ahead * FLAME_ALIGNED;
     // It still has to slow down for the hairpin, from the speed that it gains.
-    const room = distanceToHairpin(progressAt(car.x, car.z)) - BRAKING_MARGIN -
+    const room = distanceToBend(progress) - BRAKING_MARGIN -
       ahead * FLAME_SECONDS;
     const faster = ahead + FLAME_THRUST * FLAME_SECONDS;
     return isStraight && room > brakingDistance(faster, HAIRPIN_SPEED)
@@ -480,7 +498,7 @@ export class Bot {
     const gained = progressAt(to.x, to.z) - progress;
     // It still has to slow down for the hairpin after that.
     const speed = Math.hypot(car.vx, car.vz);
-    const room = distanceToHairpin(progress) - BLINK_DISTANCE - BRAKING_MARGIN;
+    const room = distanceToBend(progress) - BLINK_DISTANCE - BRAKING_MARGIN;
     return gained > BLINK_ALONG * BLINK_DISTANCE &&
         room > brakingDistance(speed, HAIRPIN_SPEED)
       ? "good"
@@ -544,11 +562,9 @@ export class Bot {
     let best = null, nearest = PICKUP_SIGHT;
     for (const p of pickups) {
       // Not down the side lanes, nor into the corners of the yards.
-      if (
-        Math.abs(p.x) > TURN_RADIUS + TRACK_HALF_WIDTH ||
-        Math.abs(p.z) > STRAIGHT_HALF
-      ) continue;
-      const gap = progressAt(p.x, p.z) - progress;
+      const { progress: at, aside } = besideTrack(p.x, p.z);
+      if (Math.abs(aside) > TRACK_HALF_WIDTH) continue;
+      const gap = at - progress;
       if ((gap + LAP_LENGTH) % LAP_LENGTH > PICKUP_SIGHT || gap === 0) continue;
       const distance = Math.hypot(p.x - car.x, p.z - car.z);
       if (distance < nearest && isRoadBetween(car, p)) {
