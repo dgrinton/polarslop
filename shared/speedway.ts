@@ -1,7 +1,7 @@
 /**
  * The speedway: an oval with steep banks, for going round flat out. There's a
  * fence all along the outside, and grass in the middle, which is level. With ice
- * on it, the middle is open sea instead.
+ * on it there's neither, and it stands in the open sea.
  */
 import type { Surface, Vec } from "./body.ts";
 import { type Beside, createGuide, rightOf } from "./guide.ts";
@@ -123,19 +123,19 @@ export function ovalPlace(at: Beside) {
 export const ovalHeight = (x: number, z: number) => heightAt(FLAT.beside(x, z));
 
 /** Over the sea, cars can hang over the edge by this much before they fall. */
-const LEEWAY = 0.6;
+const LEEWAY = 0.9;
 /** How far down that edge is solid, and how near to it that matters. */
 const EDGE_DEPTH = 1.5;
 const EDGE_WIDTH = 2;
 
-/** There's ground all the way out: cars that end up past the fence come back. */
+/** Without ice there's ground all the way out: cars past the fence come back. */
 export function ovalSurface(
   x: number,
   z: number,
   icy: boolean,
 ): Surface | null {
   const { progress, aside, sin, cos, inBend } = besideOval(x, z);
-  const over = aside + HALF_WIDTH + LEEWAY;
+  const over = HALF_WIDTH + LEEWAY - Math.abs(aside);
   if (icy && over < 0) return null;
   const { bank, change } = bankAt(progress);
   const { rise, steep } = riseAt(aside);
@@ -152,7 +152,7 @@ export function ovalSurface(
       (-across * sin - along * cos) * up,
     ],
     material: materialAt(aside, icy),
-    edge: icy && over < EDGE_WIDTH ? innerEdge : undefined,
+    edge: icy && over < EDGE_WIDTH ? edgeAt : undefined,
   };
 }
 
@@ -161,17 +161,18 @@ function materialAt(aside: number, icy: boolean): MaterialName {
   return aside < -HALF_WIDTH ? "grass" : "asphalt";
 }
 
-/** The way out through the side of the road, into the sea. */
-function innerEdge(x: number, y: number, z: number) {
-  if (y < -EDGE_DEPTH) return null;
-  const { aside, sin, cos } = besideOval(x, z);
-  const normal: Vec = [cos, 0, -sin];
-  return { depth: aside + HALF_WIDTH + LEEWAY, normal };
+/** The way out through the nearer side of the road, into the sea. */
+function edgeAt(x: number, y: number, z: number) {
+  const { progress, aside, sin, cos } = besideOval(x, z);
+  if (y < heightAt({ progress, aside }) - EDGE_DEPTH) return null;
+  const way = Math.sign(aside);
+  const normal: Vec = [-cos * way, 0, sin * way];
+  return { depth: HALF_WIDTH + LEEWAY - Math.abs(aside), normal };
 }
 
-/** Whether a car can be there without falling into the sea. */
+/** With ice on it, whether a car can be there without falling into the sea. */
 export const isOnOval = (x: number, z: number) =>
-  FLAT.beside(x, z).aside >= -HALF_WIDTH - LEEWAY;
+  Math.abs(FLAT.beside(x, z).aside) <= HALF_WIDTH + LEEWAY;
 
 /** The nearest place inside the fence, and not in the sea, what it's made of, and how far that is. */
 export function nearestOnOval(x: number, z: number, icy: boolean) {

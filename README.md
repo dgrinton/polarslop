@@ -39,8 +39,8 @@ The walls at the ends of the track change every round. With "Always wall in the
 ends", which is also up to the host, those round the far side are always there,
 and only those that join the straights still change.
 
-The speedway has an "Icy" option: the road freezes over, and the grass in the
-middle turns into open sea.
+The speedway has an "Icy" option: the road freezes over, and stands in
+the open sea, without the fence or the stands.
 
 Mirror mode, also for the host to choose in the lobby, swaps left and right on
 the track for everyone in the room.

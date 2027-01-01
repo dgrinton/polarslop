@@ -26,6 +26,8 @@ const ROUGHNESS = [8, 4, 2, 1];
 const SWEEPS = 150;
 /** The part of the grip that bots use in bends, and to slow down. */
 const CORNERING = 0.7;
+/** And on the icy speedway, where drifting wide ends in the sea. */
+const ICY_CORNERING = 0.6;
 const BRAKING = 0.6;
 /** Nothing is ever braked for harder than this, in m/s². */
 const MOST_BRAKING = 20;
@@ -106,13 +108,14 @@ function findLine(margin: number, lane = 0): Point[] {
       bend: 2 * turn / (apart(a, here) + apart(here, b)),
     };
   });
+  const cornering = isIcy() ? ICY_CORNERING : CORNERING;
   const limits = shape.map(({ bend, heading }, i) => {
     // On a bank, its own weight also pulls a car round.
     const [x, , z] = surfaceAt(line[i].x, line[i].z)?.normal ?? [0, 1, 0];
     const right = rightOf(heading);
     const pull = -Math.sign(bend) * (x * right.x + z * right.z) * GRAVITY;
     return Math.sqrt(
-      Math.max(1, CORNERING * grips[i] + pull) /
+      Math.max(1, cornering * grips[i] + pull) /
         Math.max(Math.abs(bend), 1e-4),
     );
   });
@@ -139,7 +142,9 @@ function findLine(margin: number, lane = 0): Point[] {
 const LANES: Partial<Record<TrackName, readonly number[]>> = {
   speedway: [-6, -3, 0, 3, 6],
 };
-export const lanesInUse = () => LANES[trackInUse()] ?? [];
+/** With no fence to lean on, they stay further from the edges. */
+const ICY_LANES = [-5, -2.5, 0, 2.5, 4.5];
+export const lanesInUse = () => isIcy() ? ICY_LANES : LANES[trackInUse()] ?? [];
 
 interface Lines {
   quick: Point[];

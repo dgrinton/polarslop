@@ -157,12 +157,71 @@ onSpeedway("the speedway can freeze over, and no other track", () => {
   assertEquals(surfaceAt(...middle)!.material, "asphalt");
 });
 
-onSpeedway("cars that slide off the ice end up in the sea", () => {
+onSpeedway("cars aren't flung off the edges of the ice", () => {
+  useTrack("speedway", true);
+  for (const aside of [8.2, 7, -7, -8.2]) {
+    for (const speed of [0, 9, 12]) {
+      for (const turned of [0.1, 1, 1.57, 3.1]) {
+        const way = Math.sign(aside);
+        const car = carAt(300, aside, speed, way * turned);
+        for (let i = 0; i < 60 * 6 && !isOut(car); i++) {
+          const before = car.vy;
+          stepCar(car, IDLE);
+          // Landing stops it, but nothing throws it up.
+          assert(car.vy < Math.max(0, before) + 5, `${aside} ${speed}`);
+        }
+      }
+    }
+  }
+});
+
+onSpeedway("cars that hang over the edge can get off it again", () => {
+  useTrack("speedway", true);
+  for (const aside of [6, 7.5, 8.5, -6, -7.5, -8.5]) {
+    for (const speed of [3, 6, 9, 12]) {
+      const car = carAt(300, aside, speed, -Math.sign(aside) * Math.PI / 2);
+      for (let i = 0; i < 60 * 5; i++) stepCar(car, IDLE);
+      const { x, z } = car;
+      for (let i = 0; i < 60 * 3; i++) stepCar(car, { ...IDLE, throttle: 1 });
+      const moved = Math.hypot(car.x - x, car.z - z);
+      assert(isOut(car) || moved > 3, `${aside} ${speed}: ${moved}`);
+    }
+  }
+});
+
+onSpeedway("cars that run a bit wide on the ice can steer back in", () => {
+  useTrack("speedway", true);
+  const STARTS = [[7.5, 34, 0.16], [8.2, 28, 0.16], [8.2, 34, 0.1]];
+  for (const progress of [240, 300, 700]) {
+    for (const [aside, speed, turned] of STARTS) {
+      const car = carAt(progress, aside, speed, -turned);
+      let widest = 0;
+      for (let i = 0; i < 60 * 2; i++) {
+        const here = besideTrack(car.x, car.z);
+        widest = Math.max(widest, here.aside);
+        const to = placeAt({ progress: here.progress + 22, aside: 2 });
+        const error = Math.atan2(to.x - car.x, to.z - car.z) - car.heading;
+        const turn = Math.atan2(Math.sin(error), Math.cos(error));
+        const steer = Math.max(-1, Math.min(1, turn * 2.5));
+        stepCar(car, { ...IDLE, throttle: 0.7, steer });
+      }
+      const end = besideTrack(car.x, car.z).aside;
+      assert(widest > 8 && Math.abs(end) < 7, `${speed}: ${widest}, ${end}`);
+    }
+  }
+});
+
+onSpeedway("cars slide off the ice on both sides, into the sea", () => {
   useTrack("speedway", true);
   for (const progress of [60, 317, 700]) {
-    const car = carAt(progress, 0, 20, Math.PI / 2);
-    for (let i = 0; i < 60 * 6 && !isOut(car); i++) stepCar(car, IDLE);
-    assert(isOut(car), `${car.y}`);
+    for (const way of [1, -1]) {
+      const car = carAt(progress, -5 * way, 20, way * Math.PI / 2);
+      for (let i = 0; i < 60 * 6 && !isOut(car); i++) stepCar(car, IDLE);
+      assert(isOut(car), `${car.y}`);
+    }
+    // And there's nothing there for shots to hit.
+    const [a, b] = [0, 20].map((aside) => placeAt({ progress, aside }));
+    assertEquals(wallAlong(0, a.x, a.z, b.x - a.x, b.z - a.z, a.y), Infinity);
   }
   for (const { x, z } of PICKUP_SPOTS) assert(isOverRoad(x, z));
 });
@@ -200,6 +259,20 @@ function dice(seed: number) {
     return seed / 2 ** 32;
   };
 }
+
+Deno.test("bots stay on the icy speedway by themselves", () => {
+  const game = new Game({ minPlayers: 1, pickups: false });
+  Object.assign(game.world, { track: "speedway", icy: true });
+  const bot = game.addBot()!;
+  try {
+    for (let i = 0; i < 60 * 60; i++) {
+      game.tick();
+      assert(isAlive(bot));
+    }
+  } finally {
+    useTrack("wharf");
+  }
+});
 
 Deno.test("bots use the whole width of the speedway, and get restless", () => {
   let touches = 0, early = 0, spread = 0, count = 0;

@@ -6,12 +6,10 @@ import {
   HALF_WIDTH,
   OVAL,
   ovalPlace,
-  RADIUS,
 } from "../shared/speedway.ts";
 import { SEA_LEVEL } from "../shared/track.ts";
 import { seeThrough } from "./kit.ts";
 import {
-  BACK,
   buildGrassSign,
   buildStadium,
   FENCE,
@@ -43,6 +41,11 @@ const BERGS = [
   // Flat ones, which have broken off.
   ...[[14, 46, 5, 0.7], [-30, 62, 6, 0.6], [-34, -14, 7, 0.8]],
   ...[[36, 8, 6, 0.7], [-4, -92, 5, 0.6], [4, 108, 6, 0.7], [40, -84, 4, 0.5]],
+  // And outside.
+  ...[[-165, 30, 18, 17], [172, -60, 22, 24], [150, 150, 14, 11]],
+  ...[[-130, -190, 20, 18], [20, 255, 24, 26], [-60, -260, 12, 8]],
+  ...[[150, 45, 7, 0.8], [-150, 120, 9, 0.9], [70, -235, 8, 0.7]],
+  ...[[-155, -90, 6, 0.6], [-95, 225, 7, 0.7], [185, 70, 9, 7]],
 ];
 /** The grass is mown in stripes this wide. */
 const STRIPE = 12;
@@ -152,7 +155,7 @@ function buildGrass() {
   return mesh;
 }
 
-/** Instead of the grass: the sea in the middle, and snow round the outside. */
+/** Instead of the grass, the fence and the stands: open sea all round. */
 function buildSea() {
   const all = new THREE.Group();
   const add = (mesh: THREE.Mesh) => {
@@ -161,7 +164,7 @@ function buildSea() {
     all.add(mesh);
   };
   const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.2 * RADIUS, OVAL.length / 2)
+    new THREE.PlaneGeometry(1600, 1600)
       .rotateX(-Math.PI / 2),
     new THREE.MeshPhongMaterial({
       ...{ color: 0x1d4e6b, specular: 0x6f94a6, shininess: 40 },
@@ -169,19 +172,13 @@ function buildSea() {
   );
   water.position.y = SEA_LEVEL;
   add(water);
-  // The road stands on a wall.
-  add(strip([
-    { aside: -HALF_WIDTH, up: SEA_LEVEL - 1 },
-    { aside: -HALF_WIDTH, up: -0.35 },
-  ], matt(ROAD_COLORS.concrete)));
-  add(strip([
-    { aside: -HALF_WIDTH, up: -0.35 },
-    { aside: -HALF_WIDTH, up: 0 },
-  ], matt(ROAD_COLORS.snow)));
-  add(strip([
-    { aside: BACK, isLow: true, up: -0.05 },
-    { aside: 700, isLow: true, up: -0.05 },
-  ], matt(ROAD_COLORS.snow)));
+  // The road stands on a wall, on both sides, with snow along the top of it.
+  const [concrete, snow] = [matt(ROAD_COLORS.concrete), matt(ROAD_COLORS.snow)];
+  for (const aside of [-HALF_WIDTH, HALF_WIDTH]) {
+    const bottom = { aside, isLow: true, up: SEA_LEVEL - 1 };
+    add(strip([bottom, { aside, up: -0.35 }], concrete));
+    add(strip([{ aside, up: -0.35 }, { aside, up: 0 }], snow));
+  }
   const cold = new THREE.MeshLambertMaterial({
     ...{ color: 0xdff0f7, flatShading: true },
   });
@@ -246,7 +243,7 @@ function build() {
   });
   const freeze = (icy: boolean) => {
     road.material = icy ? ice : firm;
-    grass.visible = sign.visible = !icy;
+    grass.visible = sign.visible = outside.visible = !icy;
     sea.visible = icy;
     high.color.set(icy ? RED : WHITE);
     dashed.color.set(icy ? BLUE : WHITE);
@@ -263,6 +260,9 @@ function build() {
     strip(line(LOW_LINE), matt(YELLOW)),
     strip(line(HIGH_LINE), high),
     ...DASHES.map((dashes) => strip(line(dashes), dashed, (p) => p % 12 < 3)),
+  );
+  // None of this is there with ice on it.
+  const outside = new THREE.Group().add(
     strip([
       { aside: FENCE, up: -WALL_DEPTH },
       { aside: FENCE, up: WALL_HEIGHT },
@@ -275,6 +275,7 @@ function build() {
     buildPosts(),
     ...buildStadium(),
   );
+  all.add(outside);
   return { all, freeze };
 }
 

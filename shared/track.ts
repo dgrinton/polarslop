@@ -398,7 +398,7 @@ export const isNearRockFace = (x: number, z: number, margin: number) =>
 export const rockNear = (x: number, y: number, z: number, reach: number) =>
   isOn("mountain")
     ? nearestRock(x, y, z, reach)
-    : isOn("speedway")
+    : isOn("speedway") && !icy
     ? nearestFence(x, z, reach)
     : null;
 
@@ -518,7 +518,7 @@ export function wallAlong(
     ]
     : isOn("speedway")
     // Missiles come in from outside of it.
-    ? onTheWay(FENCES, x, z, dx, dz).filter((f) =>
+    ? onTheWay(icy ? [] : FENCES, x, z, dx, dz).filter((f) =>
       y < f.top && isOutwards(f, dx, dz)
     )
     : [
