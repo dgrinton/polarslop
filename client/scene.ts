@@ -70,7 +70,8 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: "high-performance",
 });
 renderer.shadowMap.enabled = true;
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const fullRatio = () => Math.min(devicePixelRatio, 2);
+renderer.setPixelRatio(fullRatio());
 // First, so that everything else is drawn over it, even when it is mirrored.
 document.body.prepend(renderer.domElement);
 
@@ -81,6 +82,15 @@ function resize() {
 }
 addEventListener("resize", resize);
 resize();
+
+/** How many pixels there are from top to bottom, when it's at its sharpest. */
+export const fullHeight = () => innerHeight * fullRatio();
+
+/** Draw this part of the pixels that the screen has, each way. */
+export function setSharpness(part: number) {
+  const ratio = part * fullRatio();
+  if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+}
 
 // Add up everything in a frame, including what the ice reflects.
 renderer.info.autoReset = false;

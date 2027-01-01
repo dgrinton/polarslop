@@ -12,7 +12,8 @@ import {
   stepCar,
   TOP_SPEED,
 } from "./sim.ts";
-import { HALF_WIDTH } from "./speedway.ts";
+import { createGuide, rightOf } from "./guide.ts";
+import { besideOval, HALF_WIDTH, OVAL, RADIUS } from "./speedway.ts";
 import {
   besideTrack,
   distanceToBend,
@@ -237,4 +238,25 @@ Deno.test("bots use the whole width of the speedway, and get restless", () => {
   }
   assert(spread / count > HALF_WIDTH / 2, `${spread / count} m`);
   assert(touches > early, `${early} early, ${touches} later`);
+});
+
+Deno.test("the quick way to tell where something is on the speedway is right", () => {
+  const corner = (x: number, z: number) => ({ x, z, radius: RADIUS });
+  const farEnd = (OVAL.length - 2 * Math.PI * RADIUS) / 4 + RADIUS;
+  const guide = createGuide([
+    ...[corner(-RADIUS, farEnd), corner(RADIUS, farEnd)],
+    ...[corner(RADIUS, -farEnd), corner(-RADIUS, -farEnd)],
+  ]);
+  for (let progress = 1; progress < OVAL.length; progress += 7) {
+    for (const aside of [-20, -9, 0, 4, 9, 15]) {
+      const { x, z, heading } = guide.at(progress);
+      const right = rightOf(heading);
+      const at = [x + right.x * aside, z + right.z * aside] as const;
+      const [slow, quick] = [guide.beside(...at), besideOval(...at)];
+      assertAlmostEquals(quick.progress, slow.progress, 1e-6);
+      assertAlmostEquals(quick.aside, slow.aside, 1e-6);
+      assertAlmostEquals(quick.sin, Math.sin(heading), 1e-6);
+      assertAlmostEquals(quick.cos, Math.cos(heading), 1e-6);
+    }
+  }
 });

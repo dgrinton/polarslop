@@ -6,19 +6,50 @@
 import type { Surface, Vec } from "./body.ts";
 import { type Beside, createGuide, rightOf } from "./guide.ts";
 import type { MaterialName } from "./materials.ts";
-import { upFrom } from "./mountain.ts";
 
 /** Of the middle of the road, in the bends. */
 export const RADIUS = 100;
 const STRAIGHT = 160;
 const FAR_END = STRAIGHT / 2 + RADIUS;
 /** Going round to the left, as they do. */
-const FLAT = createGuide([
+const GUIDE = createGuide([
   { x: -RADIUS, z: FAR_END, radius: RADIUS },
   { x: RADIUS, z: FAR_END, radius: RADIUS },
   { x: RADIUS, z: -FAR_END, radius: RADIUS },
   { x: -RADIUS, z: -FAR_END, radius: RADIUS },
 ]);
+
+/**
+ * Where something is beside the line, and which way is forward there. This is
+ * asked for every wheel, several times a tick, so it doesn't search the guide.
+ * Exported for the tests.
+ */
+export function besideOval(x: number, z: number) {
+  const half = GUIDE.length / 2;
+  // Turning it half way round gives the same again, so that leaves one half.
+  const isSecond = z > STRAIGHT / 2 ? false : z < -STRAIGHT / 2 || x > 0;
+  const [way, from] = isSecond ? [-1, half] : [1, 0];
+  const [dx, dz] = [x * way, z * way - STRAIGHT / 2];
+  if (dz <= 0) {
+    return {
+      progress: from + dz + STRAIGHT,
+      aside: -dx - RADIUS,
+      sin: 0,
+      cos: way,
+      inBend: false,
+    };
+  }
+  const away = Math.sqrt(dx * dx + dz * dz);
+  const progress = from + STRAIGHT + RADIUS * Math.atan2(dz, -dx);
+  return {
+    progress: progress < GUIDE.length ? progress : 0,
+    aside: away - RADIUS,
+    sin: way * dz / away,
+    cos: way * -dx / away,
+    inBend: true,
+  };
+}
+const FLAT: typeof GUIDE = { ...GUIDE, beside: besideOval };
 /** From the middle of the road to the grass, and to the fence. */
 export const HALF_WIDTH = 9;
 const TO_FENCE = HALF_WIDTH + 0.3;
@@ -103,18 +134,23 @@ export function ovalSurface(
   z: number,
   icy: boolean,
 ): Surface | null {
-  const { progress, aside } = FLAT.beside(x, z);
+  const { progress, aside, sin, cos, inBend } = besideOval(x, z);
   const over = aside + HALF_WIDTH + LEEWAY;
   if (icy && over < 0) return null;
   const { bank, change } = bankAt(progress);
   const { rise, steep } = riseAt(aside);
-  const { heading } = FLAT.at(progress);
   // It's further round on the outside of a bend, so it climbs less.
-  const longer = FLAT.toBend(progress) === 0 ? 1 + aside / RADIUS : 1;
+  const longer = inBend ? 1 + aside / RADIUS : 1;
   const along = rise === 0 ? 0 : change * rise / longer;
+  const across = bank * steep;
+  const up = 1 / Math.sqrt(1 + along * along + across * across);
   return {
     y: bank * rise,
-    normal: upFrom(heading, along, bank * steep),
+    normal: [
+      (across * cos - along * sin) * up,
+      up,
+      (-across * sin - along * cos) * up,
+    ],
     material: materialAt(aside, icy),
     edge: icy && over < EDGE_WIDTH ? innerEdge : undefined,
   };
@@ -128,9 +164,8 @@ function materialAt(aside: number, icy: boolean): MaterialName {
 /** The way out through the side of the road, into the sea. */
 function innerEdge(x: number, y: number, z: number) {
   if (y < -EDGE_DEPTH) return null;
-  const { progress, aside } = FLAT.beside(x, z);
-  const right = rightOf(FLAT.at(progress).heading);
-  const normal: Vec = [-right.x, 0, -right.z];
+  const { aside, sin, cos } = besideOval(x, z);
+  const normal: Vec = [cos, 0, -sin];
   return { depth: aside + HALF_WIDTH + LEEWAY, normal };
 }
 
@@ -140,13 +175,12 @@ export const isOnOval = (x: number, z: number) =>
 
 /** The nearest place inside the fence, and not in the sea, what it's made of, and how far that is. */
 export function nearestOnOval(x: number, z: number, icy: boolean) {
-  const { progress, aside } = FLAT.beside(x, z);
+  const { aside, sin, cos } = besideOval(x, z);
   const least = icy ? -HALF_WIDTH : -Infinity;
   const off = aside - Math.max(least, Math.min(HALF_WIDTH, aside));
-  const right = rightOf(FLAT.at(progress).heading);
   return {
-    x: x - right.x * off,
-    z: z - right.z * off,
+    x: x + cos * off,
+    z: z - sin * off,
     distance: Math.abs(off),
     material: materialAt(aside, icy),
   };
@@ -154,15 +188,14 @@ export function nearestOnOval(x: number, z: number, icy: boolean) {
 
 /** The nearest point of the fence, if that's within reach. */
 export function nearestFence(x: number, z: number, reach: number) {
-  const { progress, aside } = FLAT.beside(x, z);
+  const { aside, sin, cos } = besideOval(x, z);
   const distance = TO_FENCE - aside;
   if (distance >= reach) return null;
-  const right = rightOf(FLAT.at(progress).heading);
   return {
-    x: x + right.x * distance,
-    z: z + right.z * distance,
-    outX: -right.x,
-    outZ: -right.z,
+    x: x - cos * distance,
+    z: z + sin * distance,
+    outX: cos,
+    outZ: -sin,
     distance,
   };
 }

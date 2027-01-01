@@ -253,6 +253,8 @@ function build() {
   };
   const sign = buildGrassSign();
   const sea = buildSea();
+  // Last, as the road and the stands hide most of these.
+  for (const mesh of [grass, ...sea.children]) mesh.renderOrder = 1;
   const all = new THREE.Group().add(
     grass,
     sign,

@@ -53,12 +53,15 @@ import { updateNames } from "./names.ts";
 import { connect } from "./net.ts";
 import { countFrame, countUpdate } from "./performance.ts";
 import { Prediction } from "./prediction.ts";
+import { Sharpness } from "./sharpness.ts";
 import { aimWith, setMouseUser, updateReticles } from "./reticle.ts";
 import {
   type CarView,
   createCarView,
+  fullHeight,
   placeStartLine,
   render,
+  setSharpness,
 } from "./scene.ts";
 import { rememberedSettings, setUp } from "./settings.ts";
 import { leaveDemo, showRoom, start } from "./start.ts";
@@ -252,6 +255,10 @@ showStatus();
 
 warmUp(render);
 
+const sharpness = new Sharpness();
+/** How long our code took for the last frame, in milliseconds. */
+let lastCode = 0;
+
 let last = performance.now();
 function frame(now: number) {
   const began = performance.now();
@@ -339,8 +346,10 @@ function frame(now: number) {
     ours: game?.locals ?? [],
   });
   updateHud(game, round, alpha, teams, goal, rounds, paused);
+  setSharpness(sharpness.next(now, lastCode, fullHeight()));
   render();
   countFrame(now, began, game);
+  lastCode = performance.now() - began;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
