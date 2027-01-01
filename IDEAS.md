@@ -28,4 +28,5 @@ Things we might add. Nothing here has been started.
 - **Highett**: dodge trains at the level crossing, and drive through the local
   shopping strip, and past the old brick stack and the ex-industrial area around
   it. Perhaps with a straight down the Nepean Highway.
-- **More of Japan**: mountains and villages.
+- **More of Japan**: a track of its own in the mountains and villages. The Tokyo
+  freeway goes through some now.

@@ -16,6 +16,7 @@ import {
   FREEWAY,
   FREEWAY_PICKUPS,
   FREEWAY_STARTS,
+  freewayDepth,
   freewayHeight,
   freewaySurface,
   isOnFreeway,
@@ -423,6 +424,10 @@ export const groundUnder = (x: number, z: number, y: number) =>
 /** Whether it's over a gap in the freeway, and fast enough to get across. */
 export const isJumping = (x: number, z: number, vx: number, vz: number) =>
   isOn("freeway") && willClear(x, z, vx, vz);
+
+/** How far below the road cars are out. That's in the sea, if there is one. */
+export const depthOut = (x: number, z: number) =>
+  isOn("freeway") ? freewayDepth(x, z) : -SEA_LEVEL;
 
 /** The rock beside the mountain road, where cars can ride up it. */
 export const rockFaceAt = (x: number, z: number) =>

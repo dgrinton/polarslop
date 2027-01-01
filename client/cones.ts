@@ -24,6 +24,7 @@ import { isOn } from "../shared/track.ts";
 import type { Effect } from "../shared/world.ts";
 import { luck, pictures, SIGN_FONT } from "./boxes.ts";
 import { anyWay, move, type Piece, pushToEdge } from "./debris.ts";
+import { isMirrored } from "./mirror.ts";
 import type { Prediction } from "./prediction.ts";
 import { scene } from "./scene.ts";
 
@@ -133,7 +134,8 @@ function signPictures() {
     ctx.fillStyle = "#1553b5";
     ctx.fillRect(-128, -128, 256, 256);
     ctx.fillStyle = "#ffffff";
-    ctx.scale(way, 1);
+    // Those don't read the same either way: they have to point to the road.
+    ctx.scale(isMirrored() ? -way : way, 1);
     ctx.beginPath();
     for (
       const [x, y] of [[-95, -26], [5, -26], [5, -78], [98, 0], [5, 78], [

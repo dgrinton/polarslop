@@ -3,6 +3,8 @@ import { Game } from "../server/game.ts";
 import { CAR_WIDTH } from "./body.ts";
 import {
   clearAt,
+  CLIFFS,
+  COUNTRYSIDE,
   deckAt,
   FREEWAY,
   FREEWAY_PICKUPS,
@@ -22,6 +24,7 @@ import { SIDE_HALF } from "./side_road.ts";
 import { hasFallen, IDLE, isOut, spawnCar, stepCar } from "./sim.ts";
 import {
   besideTrack,
+  groundUnder,
   headingAt,
   LAP_LENGTH,
   MAX_PLAYERS,
@@ -148,6 +151,37 @@ onFreeway("cars that fall off land on the street", () => {
     }
     assert(isOut(car), `still up at ${at}`);
     assertAlmostEquals(car.y, STREET, 1.5);
+  }
+});
+
+onFreeway("cars that go over a cliff in the mountains are out", () => {
+  for (const { from, to, side } of CLIFFS) {
+    const at = (from + to) / 2;
+    for (let p = from; p <= to; p++) {
+      assertEquals(COUNTRYSIDE.bankAt(p, side), 0, `a bank at ${p}`);
+    }
+    const car = carAt(at, 0, side === "left" ? 1.4 : -1.4, 14);
+    for (let i = 0; i < 240 && !isOut(car); i++) stepCar(car, IDLE);
+    assert(isOut(car), `still in at ${at}`);
+  }
+});
+
+onFreeway("cars stay on top of the land beside the road", () => {
+  const { from, to, groundAt } = COUNTRYSIDE;
+  for (let progress = from + 70; progress < to - 70; progress += 37) {
+    for (const aside of [-20, -13, 13, 20]) {
+      const { x, z } = placeAt({ progress, aside });
+      const car = { ...spawnCar(), x, z, y: groundAt(x, z) + 1.5 };
+      for (let i = 0; i < 240; i++) {
+        stepCar(car, IDLE);
+        // They can roll in under the road too.
+        const ground = groundUnder(car.x, car.z, car.y);
+        assert(
+          ground && car.y > ground.y - 1,
+          `in the ground at ${progress}, ${aside}`,
+        );
+      }
+    }
   }
 });
 

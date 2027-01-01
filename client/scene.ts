@@ -112,6 +112,8 @@ export function hideInFog(meshes: (THREE.Mesh | THREE.InstancedMesh)[]) {
   }
 }
 
+/** In Tokyo, where some lights have to work out the fog for themselves. */
+export const NIGHT_FOG = { near: 45, far: 390 };
 /** The colour of the sky, and how far off the fog starts and ends. */
 interface Weather {
   sky: THREE.Color;
@@ -133,7 +135,7 @@ const WEATHER = {
   overcast: { sky: new THREE.Color(0xa9bdca), near: 50, far: 360 },
   /** The sky over a city that never gets dark. */
   night: {
-    ...{ sky: new THREE.Color(0x2b2547), near: 110, far: 520 },
+    ...{ sky: new THREE.Color(0x342e52), ...NIGHT_FOG },
     light: { above: 0xb9b4ff, below: 0x8a5f6a, strength: 1.25, sun: 0.55 },
   },
 } satisfies Record<string, Weather>;

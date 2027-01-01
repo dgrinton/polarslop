@@ -2,6 +2,7 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import {
+  COUNTRYSIDE,
   DECK,
   deckAt,
   FREEWAY,
@@ -9,6 +10,7 @@ import {
   gapAt,
   GAPS,
   HALF_ROAD,
+  halfRoadAt,
   HOLES,
   isClosedOff,
   PARAPET_HEIGHT,
@@ -17,6 +19,7 @@ import {
   WORKS,
 } from "../shared/freeway.ts";
 import { Boxes, pictures, type Place, Quads, SIGN_FONT } from "./boxes.ts";
+import { buildCountryside, POLE_GAP, POLES_FROM } from "./countryside.ts";
 import { seeThrough } from "./kit.ts";
 import { DRAWN_NOISE, noisePicture } from "./noise_picture.ts";
 import { ROAD_COLORS, scene } from "./scene.ts";
@@ -31,8 +34,10 @@ const LAMP_GAP = LAP / Math.round(LAP / 32);
 const PIER_GAP = LAP / Math.round(LAP / 30);
 const LAMP_HEIGHT = 8.5;
 const PARAPET_WIDTH = 0.35;
+/** Out of town, it only stands on them when it's this far off the ground. */
+const PIERS_FROM = 4;
 /** What the road looks like, for its shader. */
-const ASPHALT = 0, CONCRETE = 1, PLATES = 2, RAMP = 3;
+const ASPHALT = 0, CONCRETE = 1, PLATES = 2, RAMP = 3, LANE = 4;
 
 const CONCRETE_COLOR = 0x8d929c;
 const GIRDER = 0x5f7f78;
@@ -59,7 +64,7 @@ function lookAt(progress: number) {
   const work = WORKS.find((w) =>
     Math.abs(offFrom(w.at, progress)) < w.length / 2 + w.ramp
   );
-  if (!work) return ASPHALT;
+  if (!work) return COUNTRYSIDE.partAt(progress) > 0.5 ? LANE : ASPHALT;
   return (work.left ?? 0) < 0 && (work.right ?? 0) < 0 ? PLATES : CONCRETE;
 }
 
@@ -99,14 +104,18 @@ function roadMaterial() {
         float fine = noise(vFlat * 3.0);
         vec3 road;
         float blur = fwidth(along) + 0.02;
+        float lane = step(3.5, vRoad.z);
         if (vRoad.z < 0.5 || vRoad.z > 2.5) {
           road = ${glsl(ROAD_COLORS.asphalt)} *
             (0.68 + 0.2 * rough + 0.1 * fine);
           float edge = 1.0 - smoothstep(0.08, 0.13, abs(abs(aside) - 6.3));
           float dash = (1.0 - smoothstep(0.08, 0.13, abs(aside))) *
             step(mod(along, 12.0), 5.0);
-          road = mix(road, vec3(0.82), 0.85 * max(edge, dash));
-          if (vRoad.z > 2.5) {
+          road = mix(road, vec3(0.82), 0.85 * max(edge, dash * (1.0 - lane)));
+          // No overtaking in the mountains.
+          float middle = 1.0 - smoothstep(0.08, 0.13, abs(aside));
+          road = mix(road, ${glsl(0xd99a2b)}, 0.85 * lane * middle);
+          if (vRoad.z > 2.5 && lane < 0.5) {
             // Arrows up the ramp.
             float arrow = mod(along + abs(aside) * 0.55, 6.0);
             float mark = smoothstep(0.0, blur, arrow) *
@@ -138,7 +147,12 @@ function roadMaterial() {
         float lamp = abs(mod(along + ${(LAMP_GAP / 2).toFixed(4)},
           ${LAMP_GAP.toFixed(4)}) - ${(LAMP_GAP / 2).toFixed(4)});
         float pool = exp(-(lamp * lamp / 95.0 +
-          (aside + 2.5) * (aside + 2.5) / 75.0));
+          (aside + 2.5) * (aside + 2.5) / 75.0)) * (1.0 - lane);
+        // Out of town, they're on poles. See countryside.ts.
+        float pole = mod(along - ${(POLES_FROM - POLE_GAP / 2).toFixed(1)},
+          ${POLE_GAP.toFixed(1)}) - ${(POLE_GAP / 2).toFixed(1)};
+        pool += lane * 0.8 * exp(-(pole * pole / 60.0 +
+          (aside + 5.0) * (aside + 5.0) / 50.0));
         diffuseColor.rgb = road * (1.0 + vec3(1.9, 1.5, 0.95) * pool);`,
       )
       .replace(
@@ -146,7 +160,7 @@ function roadMaterial() {
         `#include <emissivemap_fragment>
         vec3 neon = mix(vec3(0.9, 0.15, 0.5), vec3(0.1, 0.5, 0.9),
           smoothstep(0.4, 0.6, noise(vFlat * 0.045)));
-        totalEmissiveRadiance += wet * (0.07 * neon +
+        totalEmissiveRadiance += (1.0 - lane) * wet * (0.07 * neon +
           0.1 * pool * vec3(1.0, 0.8, 0.5));`,
       );
   };
@@ -194,12 +208,18 @@ function buildRoad() {
     near.forEach(([a, b], k) => {
       const [c, d] = far[k];
       if (b - a < 0.01 && d - c < 0.01) return;
-      top.add([at(p, b), at(p, a), at(q, c), at(q, d)].reverse() as Corners, [
-        0,
-        0,
-        1,
-        1,
-      ], [[d, q, look], [c, q, look], [a, p, look], [b, p, look]]);
+      top.add(
+        [at(p, b), at(p, a), at(q, c), at(q, d)].reverse() as Corners,
+        [
+          0,
+          0,
+          1,
+          1,
+        ],
+        [[d, q], [c, q], [a, p], [b, p]].map((
+          [aside, along],
+        ) => [aside * HALF_ROAD / halfRoadAt(along), along, look]),
+      );
       sides.add([
         at(p, a, -DECK),
         at(p, b, -DECK),
@@ -245,7 +265,7 @@ function buildParapets() {
   const metres = Math.ceil(LAP);
   for (const [side, way] of [["left", -1], ["right", 1]] as const) {
     for (let metre = 0; metre < metres; metre++) {
-      if (!parapetsAt(metre)[side]) continue;
+      if (!parapetsAt(metre)[side] || COUNTRYSIDE.has(metre)) continue;
       if (isClosedOff({ progress: metre + 0.5, aside: way })) continue;
       const [p, q] = [metre, Math.min(metre + 1, LAP)];
       const shape: [aside: number, up: number][] = [
@@ -290,10 +310,12 @@ function buildFrames() {
     // No wider than the road that's there.
     const { left, right } = deckAt(progress);
     const wide = left.to + right.to - 1.5;
+    const ground = COUNTRYSIDE.groundAt(x, z);
+    if (COUNTRYSIDE.has(progress) && under - ground < PIERS_FROM) continue;
     const middle = at(progress, (right.to - left.to) / 2, -DECK - 0.75);
     solid.add([wide, 1.5, 2.2], middle, CONCRETE_COLOR, { heading });
-    const high = under - 1.5 - STREET;
-    solid.add([3, high, 2], [x, STREET + high / 2, z], CONCRETE_COLOR, {
+    const high = under - 1.5 - ground;
+    solid.add([3, high, 2], [x, ground + high / 2, z], CONCRETE_COLOR, {
       heading,
     });
   }
@@ -302,6 +324,7 @@ function buildFrames() {
     const heading = headingAt(progress);
     if (!parapetsAt(progress).left) continue;
     if (isClosedOff({ progress, aside: -1 })) continue;
+    if (COUNTRYSIDE.partAt(progress) > 0.2) continue;
     const post = (aside: number, up: number) => at(progress, aside, up);
     const foot = -HALF_ROAD - 0.6;
     const pole = [0.16, LAMP_HEIGHT + DECK, 0.16] as Place;
@@ -322,7 +345,7 @@ function buildFrames() {
         for (let k = 0; k < 4; k++) {
           const place = at(
             metre + 1,
-            way * (HALF_ROAD + 0.2),
+            way * (halfRoadAt(metre + 1) + 0.2),
             (k + 0.5) * 0.3,
           );
           const color = k % 2 ? BLACK : YELLOW;
@@ -333,7 +356,7 @@ function buildFrames() {
       if (isClosedOff({ progress: metre, aside: way })) continue;
       glow.add(
         [0.08, 0.14, 0.3],
-        at(metre, way * (HALF_ROAD + 0.04), 0.75),
+        at(metre, way * (halfRoadAt(metre) + 0.04), 0.75),
         side === "left" ? 0xffffff : 0xffa030,
         { heading },
       );
@@ -519,6 +542,7 @@ function build() {
     boards,
     ...sideRoads,
     ...buildTokyo(),
+    ...buildCountryside(),
   );
 }
 

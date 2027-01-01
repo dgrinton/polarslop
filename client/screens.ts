@@ -5,6 +5,7 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import {
+  COUNTRYSIDE,
   FREEWAY,
   freewayPlace,
   GAPS,
@@ -14,6 +15,7 @@ import {
 import { luck, pictures, type Place, Quads, SIGN_FONT } from "./boxes.ts";
 import { seeThrough } from "./kit.ts";
 import { onMirror } from "./mirror.ts";
+import { NIGHT_FOG } from "./scene.ts";
 
 type Draw = (ctx: CanvasRenderingContext2D, frame: number) => void;
 /** Drawings in each film, and how many of them are shown per second. */
@@ -534,6 +536,9 @@ const HOLOGRAM_LOOK = `${film(HOLOGRAMS.length, HOLOGRAM_RATE)}
   // No seams where one drawing meets the next.
   vec2 rim = step(vec2(0.01), spot) * step(spot, vec2(0.99));
   light *= rim.x * rim.y;
+  // Fog would add its own light to them, instead of hiding them.
+  light *= 1.0 - smoothstep(float(${NIGHT_FOG.near}), float(${NIGHT_FOG.far}),
+    1.0 / gl_FragCoord.w);
   light *= 0.88 + 0.12 * sin(now * 31.0) * sin(now * 7.0);
   diffuseColor.rgb *= light;`;
 
@@ -638,6 +643,7 @@ function buildHolograms(time: Time) {
   for (let progress = 10; progress < FREEWAY.length; progress += 5) {
     if (progress - last < HOLOGRAM_GAP) continue;
     if (FREEWAY.toBend(progress) < STRAIGHT) continue;
+    if (COUNTRYSIDE.has(progress)) continue;
     const sides = count % 2 ? [1, -1] : [-1, 1];
     const side = sides.find((way) => isFree(progress, way * aside));
     if (!side) continue;

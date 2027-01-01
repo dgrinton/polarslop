@@ -48,6 +48,10 @@ jump. The roads that join it are closed, and the barriers there are solid. The
 cones, signs and striped boards can be knocked about, but they won't stop you.
 They're put back for the next round.
 
+Out of town, it gets narrower, and winds up through rice fields and a village to
+a shrine in the mountains, and back down. Cars can ride up on the banks, but a
+few of the bends have no rail, and a long drop instead.
+
 Mirror mode, also for the host to choose in the lobby, swaps left and right on
 the track for everyone in the room.
 

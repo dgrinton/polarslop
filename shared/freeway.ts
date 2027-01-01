@@ -13,6 +13,7 @@ import {
   type Height,
   rightOf,
 } from "./guide.ts";
+import { BANK, createCountryside } from "./countryside.ts";
 import type { MaterialName } from "./materials.ts";
 import { upFrom } from "./mountain.ts";
 import { createSideRoad, SIDE_HALF, type SideRoadPlan } from "./side_road.ts";
@@ -26,8 +27,28 @@ const CORNERS: readonly Corner[] = [
   { x: 250, z: -60, radius: 70 },
   { x: 120, z: -90, radius: 45 },
   { x: 110, z: -240, radius: 50 },
-  { x: -40, z: -260, radius: 60 },
-  { x: -160, z: -200, radius: 50 },
+  { x: -60, z: -262.7, radius: 48 },
+  // Out of the city, and through the rice fields.
+  { x: -30, z: -400, radius: 60 },
+  { x: -90, z: -540, radius: 45 },
+  // Up the mountain, with two hairpins.
+  { x: -210, z: -520, radius: 60 },
+  { x: -322, z: -560, radius: 19 },
+  { x: -318, z: -600, radius: 19 },
+  { x: -200, z: -585, radius: 60 },
+  { x: -88, z: -610, radius: 19 },
+  { x: -92, z: -650, radius: 19 },
+  { x: -230, z: -640, radius: 60 },
+  // Past the shrine at the top, and down the other side.
+  { x: -330, z: -680, radius: 45 },
+  { x: -430, z: -640, radius: 32 },
+  { x: -390, z: -560, radius: 28 },
+  { x: -470, z: -510, radius: 26 },
+  { x: -400, z: -440, radius: 28 },
+  { x: -440, z: -370, radius: 28 },
+  { x: -330, z: -350, radius: 45 },
+  { x: -240, z: -350, radius: 40 },
+  { x: -160, z: -200, radius: 123 },
 ];
 /** Level at each top and bottom. Also level where cars jump, and land. */
 const HEIGHTS: readonly Height[] = [
@@ -44,8 +65,17 @@ const HEIGHTS: readonly Height[] = [
   { at: 1205, y: 22 },
   { at: 1350, y: 4 },
   { at: 1385, y: 2 },
-  { at: 1464, y: 9 },
-  { at: 1535, y: 2 },
+  { at: 1470, y: 3 },
+  { at: 1560, y: 0 },
+  { at: 1690, y: 3 },
+  { at: 1930, y: 31 },
+  { at: 2165, y: 57 },
+  { at: 2420, y: 80 },
+  { at: 2490, y: 80 },
+  { at: 2660, y: 56 },
+  { at: 2900, y: 15 },
+  { at: 3010, y: 5 },
+  { at: 3130, y: 2 },
 ];
 const LINE = createGuide(CORNERS, HEIGHTS);
 
@@ -61,6 +91,12 @@ export const PARAPET_HEIGHT = 1.1;
 export const STREET = -10;
 /** Cars this far inside the ground still come back out. */
 const STREET_LIP = 3;
+/** Cars that are this far below the road are out. */
+const OUT_IN_CITY = 6;
+const OUT_IN_COUNTRY = 2.2;
+
+/** The part of the lap that's out of town. */
+export const COUNTRYSIDE = createCountryside(LINE, HALF_ROAD, STREET);
 
 /** Where all of the road is missing: cars go up a ramp, and have to jump. */
 export interface Gap {
@@ -106,7 +142,21 @@ export const WORKS: readonly Work[] = [
   // A bridge that's only there for now.
   { at: 1188, length: 34, ramp: 12, left: -3.1, right: -3.1, open: "both" },
   { at: 1344, length: 34, ramp: 4, open: "left" },
-  { at: 1464, length: 26, ramp: 12, right: -4.2, open: "both" },
+];
+
+/** Mountain bends without a rail on the outside. */
+export const CLIFFS: readonly {
+  from: number;
+  to: number;
+  side: "left" | "right";
+}[] = [
+  { from: 1845, to: 1880, side: "left" },
+  // Round the second hairpin.
+  { from: 2176, to: 2202, side: "right" },
+  // On the way down.
+  { from: 2606, to: 2640, side: "left" },
+  { from: 2786, to: 2818, side: "left" },
+  { from: 2838, to: 2866, side: "right" },
 ];
 
 /** Where there's nothing in part of the road, but it goes on beside that. */
@@ -130,7 +180,7 @@ const SIDE_ROADS_PLAN: readonly SideRoadPlan[] = [
   { at: 95, way: 1, side: "left", length: 120, y: 9, isCutOff: true },
   { at: 262, way: 1, side: "right", length: 320, y: 24 },
   { at: 697, way: 1, side: "right", length: 320, y: 2 },
-  { at: 1300, way: 1, side: "right", length: 270, y: 18 },
+  { at: 1345, way: -1, side: "right", length: 130, y: 12, isCutOff: true },
 ];
 export const SIDE_ROADS = SIDE_ROADS_PLAN.map((plan) =>
   createSideRoad(plan, LINE, HALF_ROAD)
@@ -222,7 +272,8 @@ const PARAPETS = METRES.map((metre) => {
     return on > -1 && on < length + 1;
   });
   const isOpen = (side: Work["open"]) =>
-    NEARBY[metre].some(({ open }) => open === side || open === "both");
+    NEARBY[metre].some(({ open }) => open === side || open === "both") ||
+    CLIFFS.some((c) => c.side === side && metre >= c.from && metre < c.to);
   return {
     left: !isGap && !isOpen("left"),
     right: !isGap && !isOpen("right"),
@@ -251,8 +302,11 @@ export function deckAt(progress: number): { left: Edge; right: Edge } {
 let decked = { progress: 0, deck: findDeck(0) };
 
 function findDeck(progress: number) {
-  const left = { to: HALF_ROAD, change: 0 };
-  const right = { to: HALF_ROAD, change: 0 };
+  const [to, change] = [
+    COUNTRYSIDE.halfAt(progress),
+    COUNTRYSIDE.halfChange(progress),
+  ];
+  const [left, right] = [{ to, change }, { to, change }];
   for (const w of NEARBY[metreOf(progress)] ?? []) {
     const off = offFrom(w.at, progress);
     const { part, change } = eased(
@@ -319,6 +373,13 @@ export function freewayPlace({ progress, aside }: Beside) {
   return { x: x + right.x * aside, y, z: z + right.z * aside };
 }
 
+/** How far beside the road the parapets are, and how high they are. */
+export const halfRoadAt = COUNTRYSIDE.halfAt;
+export const parapetHeight = (progress: number, side: "left" | "right") =>
+  COUNTRYSIDE.has(progress) && COUNTRYSIDE.bankAt(progress, side) > 0.5
+    ? BANK
+    : PARAPET_HEIGHT;
+
 /** The parts that aren't finished have no asphalt yet. */
 const materialAt = (progress: number): MaterialName =>
   NEARBY[metreOf(progress)]?.length > 0 ? "concrete" : "asphalt";
@@ -355,6 +416,44 @@ export function freewayHeight(x: number, z: number) {
   return side ? side.road.heightAt(side) : heightAt(at.progress).y;
 }
 
+const ON_STREET: Surface = {
+  y: STREET,
+  normal: [0, 1, 0],
+  material: "asphalt",
+  lip: STREET_LIP,
+};
+
+/** The ground out of town, or the street. */
+function landAt(x: number, z: number): Surface {
+  const y = COUNTRYSIDE.groundAt(x, z);
+  if (y === STREET) return ON_STREET;
+  const [dx, dz] = [
+    COUNTRYSIDE.groundAt(x + 0.5, z) - COUNTRYSIDE.groundAt(x - 0.5, z),
+    COUNTRYSIDE.groundAt(x, z + 0.5) - COUNTRYSIDE.groundAt(x, z - 0.5),
+  ];
+  const up = 1 / Math.sqrt(1 + dx * dx + dz * dz);
+  return {
+    y,
+    normal: [-dx * up, up, -dz * up],
+    material: "grass",
+    lip: STREET_LIP,
+  };
+}
+
+/** Cars can still drive on land that's no further below the road than this. */
+const LOWEST_LAND = 0.9;
+/** Land beside the road that isn't below it, such as above a bank. */
+function hillside(x: number, z: number, { progress }: Beside) {
+  if (!COUNTRYSIDE.has(progress)) return null;
+  const road = heightAt(progress).y;
+  if (COUNTRYSIDE.groundAt(x, z) < road - LOWEST_LAND) return null;
+  return landAt(x, z);
+}
+
+/** How far below the road cars are out: there's less room below a hillside. */
+export const freewayDepth = (x: number, z: number) =>
+  COUNTRYSIDE.has(LINE.beside(x, z).progress) ? OUT_IN_COUNTRY : OUT_IN_CITY;
+
 /** The road, or null where there's nothing under it but the street. */
 export function freewaySurface(x: number, z: number): Surface | null {
   const at = LINE.beside(x, z);
@@ -366,7 +465,7 @@ export function freewaySurface(x: number, z: number): Surface | null {
     const normal = upFrom(road.headingAt(along), slope, 0);
     return { y, normal, material: "asphalt" };
   }
-  if (nearestDeck(at).distance > LEEWAY) return null;
+  if (nearestDeck(at).distance > LEEWAY) return hillside(x, z, at);
   const { y, slope } = heightAt(at.progress);
   const { heading } = LINE.at(at.progress);
   return {
@@ -424,18 +523,11 @@ function edgeOut(x: number, y: number, z: number) {
   return best;
 }
 
-const ON_STREET: Surface = {
-  y: STREET,
-  normal: [0, 1, 0],
-  material: "asphalt",
-  lip: STREET_LIP,
-};
-
 /** For cars that have fallen: the side of the road, or the street below it. */
 export function belowFreeway(x: number, y: number, z: number): Surface {
-  if (y < freewayHeight(x, z) - DECK) return ON_STREET;
+  if (y < freewayHeight(x, z) - DECK) return landAt(x, z);
   const road = freewaySurface(x, z);
-  return road ? { ...road, lip: 0 } : ON_STREET;
+  return road ? { ...road, lip: 0 } : landAt(x, z);
 }
 
 /** Cars further past the parapet than this went over it. */
@@ -471,11 +563,12 @@ function nearestOnSide(
 export function nearestParapet(x: number, y: number, z: number, reach: number) {
   const at = LINE.beside(x, z);
   const { progress, aside } = at;
-  const distance = HALF_ROAD - Math.abs(aside);
+  const distance = halfRoadAt(progress) - Math.abs(aside);
   if (distance >= reach) return null;
   if (distance < -PAST) return nearestOnSide(x, y, z, reach, at);
-  if (!parapetsAt(progress)[aside < 0 ? "left" : "right"]) return null;
-  if (y > heightAt(progress).y + PARAPET_HEIGHT) return null;
+  const side = aside < 0 ? "left" : "right";
+  if (!parapetsAt(progress)[side]) return null;
+  if (y > heightAt(progress).y + parapetHeight(progress, side)) return null;
   const right = rightOf(LINE.at(progress).heading);
   const way = aside < 0 ? -1 : 1;
   return {
@@ -495,20 +588,26 @@ export const PARAPET_LINES = (() => {
     const has = parapetsAt((i + 0.5) * gap);
     return ([["left", -1], ["right", 1]] as const)
       .filter(([side]) => has[side])
-      .map(([, way]) => {
-        const [a, b] = [i, i + 1].map((n) =>
-          freewayPlace({ progress: n * gap, aside: way * HALF_ROAD })
-        );
+      .map(([side, way]) => {
+        const [a, b] = [i, i + 1].map((n) => {
+          const progress = n * gap;
+          const aside = way * halfRoadAt(progress);
+          return freewayPlace({ progress, aside });
+        });
         const [from, to] = way > 0 ? [a, b] : [b, a];
-        const top = Math.max(a.y, b.y) + PARAPET_HEIGHT;
+        const top = Math.max(a.y, b.y) + parapetHeight((i + 0.5) * gap, side);
         return { x1: from.x, z1: from.z, x2: to.x, z2: to.z, top };
       });
   }).flat();
 })();
 
 /** Rows of pickups across the road: how far round the lap each one is. */
-const ROWS = [140, 300, 552, 722, 1010, 1260, 1405];
-const ACROSS = [-5.25, -1.75, 1.75, 5.25];
+const ROWS = [
+  ...[140, 300, 552, 722, 1010, 1260, 1405],
+  ...[1560, 1790, 2030, 2270, 2460, 2640, 2850, 3060],
+];
+/** Parts of the way to the edge. */
+const ACROSS = [-0.75, -0.25, 0.25, 0.75];
 /** A few more for those who take a risk. */
 const BONUSES: readonly Beside[] = [
   // On the strip past the hole.
@@ -520,7 +619,9 @@ const BONUSES: readonly Beside[] = [
 /** How high above the road: for those who jump over the gaps. */
 const HIGH = 1.4;
 export const FREEWAY_PICKUPS = [
-  ...ROWS.flatMap((progress) => ACROSS.map((aside) => ({ progress, aside }))),
+  ...ROWS.flatMap((progress) =>
+    ACROSS.map((part) => ({ progress, aside: part * halfRoadAt(progress) }))
+  ),
   ...BONUSES,
 ].map((at) => ({ ...freewayPlace(at), isHigh: false })).concat(
   GAPS.map(({ at, length }) => {
@@ -537,7 +638,7 @@ const GRID_AHEAD = 8;
 /** With a gap ahead, they also need this much to get up to speed. */
 const RUN_UP = 90;
 /** And there has to be this much road on both sides. */
-const GRID_ROOM = 6;
+const GRID_ROOM = 5;
 function hasRoom(start: number) {
   for (let on = -GRID_LENGTH; on <= RUN_UP; on += 2) {
     if (gapAt(start + on)) return false;

@@ -1,6 +1,7 @@
 /** The city round the freeway, at night. */
 // @ts-types="@types/three"
 import * as THREE from "three";
+import { CITY_END } from "../shared/countryside.ts";
 import { FREEWAY, SIDE_ROADS, STREET } from "../shared/freeway.ts";
 import {
   Boxes,
@@ -10,6 +11,7 @@ import {
   Quads,
   SIGN_FONT,
 } from "./boxes.ts";
+import { Buildings, GLSL_LUCK } from "./buildings.ts";
 import { seeThrough } from "./kit.ts";
 import {
   neonMaterial,
@@ -17,7 +19,7 @@ import {
   Screens,
   TICKER_HEIGHT,
 } from "./screens.ts";
-import { NOT_REFLECTED } from "./scene.ts";
+import { NIGHT_FOG, NOT_REFLECTED } from "./scene.ts";
 
 /** Streets go both ways, this far apart. The rest is in blocks of four lots. */
 const BLOCK = 54;
@@ -25,6 +27,8 @@ const STREET_WIDTH = 13;
 const LOT = (BLOCK - STREET_WIDTH) / 2;
 /** How far the city goes: this many blocks either way from the middle. */
 const BLOCKS = 10;
+/** Past that, there are plainer buildings, as far as can be seen from the road. */
+const OUTER_BLOCKS = 16;
 /** From the middle of the freeway to the middle of a lot, at least. */
 const CLEAR = 25;
 /** The same for a closed road. */
@@ -42,12 +46,13 @@ const FAR_WITH_SCREEN = 0.15;
 /** Above and below a screen. */
 const SCREEN_ROOM = 2;
 
-/** Where the tower is, how high, and how far its feet are from its middle. */
-const TOWER = { x: 32, z: -30, height: 128, foot: 20 };
+/**
+ * Where the tower is, how high, and how far its feet are from its middle. It has
+ * a block to itself, and has to stay off the streets round that.
+ */
+const TOWER = { x: BLOCK / 2, z: -BLOCK / 2, height: 128, foot: 17.5 };
 
-const WALLS = [0x6a6f80, 0x7a7480, 0x565d70, 0x80776f, 0x4c5266, 0x6e6478];
 const ROOF = 0x4a4e5c;
-const STEEL = 0x8b93a0;
 const RED = 0xff3b30;
 
 /** For the traffic and the signs, in seconds. */
@@ -55,11 +60,6 @@ const time = { value: 0 };
 export function updateTokyo(dt: number) {
   time.value = (time.value + dt) % 1000;
 }
-
-const GLSL_LUCK = `
-  float luck(vec2 at) {
-    return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
-  }`;
 
 /** Add to what a material's shader draws, given where in the world that is. */
 function lit(material: THREE.MeshLambertMaterial, glow: string) {
@@ -158,33 +158,6 @@ function buildStreets() {
   return mesh;
 }
 
-const WINDOWS = `
-  if (abs(vFacing.y) < 0.5) {
-    float u = abs(vFacing.x) > 0.5 ? vSpot.z : vSpot.x;
-    float v = vSpot.y - float(${STREET});
-    vec2 pane = vec2(u / 2.7, v / 3.3);
-    vec2 cell = floor(pane);
-    vec2 in_ = fract(pane);
-    float who = luck(floor(vSpot.xz / ${LOT.toFixed(1)}) + vFacing.xz);
-    vec2 blur = fwidth(pane);
-    vec2 side = smoothstep(vec2(0.14, 0.25) - blur, vec2(0.14, 0.25) + blur, in_)
-      * (1.0 - smoothstep(vec2(0.86, 0.8) - blur, vec2(0.86, 0.8) + blur, in_));
-    // Whole floors are lit in offices.
-    float chance = luck(cell + 17.0 * who);
-    float floor_ = luck(vec2(cell.y, who * 91.0));
-    float isLit = step(0.62, who > 0.5 ? mix(chance, floor_, 0.7) : chance);
-    float mask = mix(side.x * side.y * isLit, 0.16,
-      smoothstep(0.35, 0.9, max(blur.x, blur.y)));
-    vec3 tint = mix(vec3(1.0, 0.72, 0.38), vec3(0.7, 0.86, 1.0),
-      step(0.55, luck(vec2(who, 3.0)) * 0.7 + 0.3 * luck(cell)));
-    totalEmissiveRadiance += mask * tint * (0.45 + 0.5 * chance);
-    diffuseColor.rgb *= 1.0 - 0.45 * side.x * side.y;
-    // Shops on the ground floor.
-    float shop = step(v, 3.6) * step(0.6, v);
-    totalEmissiveRadiance += shop * 0.55 * mix(vec3(1.0, 0.5, 0.75),
-      vec3(1.0, 0.85, 0.5), luck(vec2(floor(u / 6.0), who)));
-  }`;
-
 /** In the order that they're in the picture: colour behind, and of the text. */
 const NEON = [
   ["ラーメン", "#c81e1e", "#fff3c4"],
@@ -279,7 +252,7 @@ function addTower(lights: Boxes) {
 }
 
 export function buildTokyo() {
-  const houses = new Boxes();
+  const buildings = new Buildings();
   const roofs = new Boxes();
   const lights = new Boxes();
   const neon = new Quads();
@@ -288,17 +261,20 @@ export function buildTokyo() {
   const neons = neonPictures();
   const adverts = billboardPictures();
   let count = 0;
-  for (let i = -2 * BLOCKS; i < 2 * BLOCKS; i++) {
-    for (let j = -2 * BLOCKS; j < 2 * BLOCKS; j++) {
+  for (let i = -2 * OUTER_BLOCKS; i < 2 * OUTER_BLOCKS; i++) {
+    for (let j = -2 * OUTER_BLOCKS; j < 2 * OUTER_BLOCKS; j++) {
       // Two lots between one street and the next.
       const middle = (n: number) =>
         Math.floor(n / 2) * BLOCK + STREET_WIDTH / 2 +
         (n - 2 * Math.floor(n / 2) + 0.5) * LOT;
       const [x, z] = [middle(i), middle(j)];
+      if (z < CITY_END + LOT / 2) continue;
       if (Math.hypot(x - TOWER.x, z - TOWER.z) < TOWER.foot + 20) continue;
       const { progress, aside } = FREEWAY.beside(x, z);
       const far = Math.abs(aside);
       if (far < CLEAR) continue;
+      const isOutside = [i, j].some((n) => n < -2 * BLOCKS || n >= 2 * BLOCKS);
+      if (isOutside && far > NIGHT_FOG.far) continue;
       const isInWay = SIDE_ROADS.some((road) => {
         const spot = road.beside(x, z);
         return spot && Math.abs(spot.out) < SIDE_CLEAR &&
@@ -313,29 +289,21 @@ export function buildTokyo() {
         ? Math.min(16 + 24 * a * a, near.y - STREET + ABOVE_ROAD)
         : 18 + 36 * a + (b > 0.88 ? 30 + 40 * c : 0);
       const wide = LOT - 1.5 - 3 * b, long = LOT - 1.5 - 3 * c;
-      const top = STREET + height;
-      const wall = WALLS[Math.floor(c * WALLS.length)];
-      houses.add([wide, height, long], [x, STREET + height / 2, z], wall);
-      // A ledge round the roof, and what's on it.
-      for (const side of [-1, 1]) {
-        roofs.add([wide, 0.7, 0.3], [x, top, z + side * long / 2], ROOF);
-        roofs.add([0.3, 0.7, long], [x + side * wide / 2, top, z], ROOF);
+      if (isOutside) {
+        buildings.addPlain({ i, j, x, z, wide, long, height });
+        continue;
       }
-      for (let k = 0; k < 4; k++) {
-        const [u, v] = [luck(i, j, 4 + k) - 0.5, luck(i, j, 9 + k) - 0.5];
-        roofs.add(
-          [1.5 + 2 * luck(k, i, j), 1.3 + k % 2, 1.5 + 1.5 * luck(k, j, i)],
-          [x + u * wide * 0.7, top + 0.6, z + v * long * 0.7],
-          k % 3 ? STEEL : ROOF,
-        );
-      }
-      if (height > 60) lights.add([0.7, 0.7, 0.7], [x, top + 2.2, z], RED);
-      if (far > 110) continue;
       // On whichever wall faces the cars that come towards it.
       const back: Place = [-Math.sin(near.heading), 0, -Math.cos(near.heading)];
       const isAlongX = Math.abs(back[0]) > Math.abs(back[2]);
       const way = Math.sign(isAlongX ? back[0] : back[2]);
       const [nx, nz] = isAlongX ? [way, 0] : [0, way];
+      const building = buildings.add({
+        ...{ i, j, x, z, wide, long, height, far, front: [nx, nz] },
+      });
+      const { walls, hasPlainWalls, hasFlatRoof } = building;
+      const top = STREET + walls;
+      if (far > 110 || !hasPlainWalls) continue;
       // To the right, when looking at it.
       const [rx, rz] = [nz, -nx];
       const out = (isAlongX ? wide : long) / 2;
@@ -356,13 +324,14 @@ export function buildTokyo() {
       };
       count++;
       const screenHigh = Math.min(
-        height - 2 * SCREEN_ROOM - TICKER_HEIGHT,
+        walls - 2 * SCREEN_ROOM - TICKER_HEIGHT,
         2 * (across - 0.7) / SCREEN_SHAPE,
       );
       const isNear = far < LOW_UNTIL;
       const isShowing = screenHigh > 4 &&
         luck(i, j, 20) < (isNear ? WITH_SCREEN : FAR_WITH_SCREEN);
       if (isShowing) {
+        building.hasScreen = true;
         const half = screenHigh * SCREEN_SHAPE / 2;
         const high = top - SCREEN_ROOM - TICKER_HEIGHT / 2;
         screens.addScreen(corners(0, half, high - screenHigh, high, 0.3));
@@ -381,7 +350,7 @@ export function buildTokyo() {
         screens.addTicker(line, 2 * across);
       }
       if (b > 0.35 && !isShowing) {
-        const high = Math.min(8, height - 5);
+        const high = Math.min(8, walls - 3);
         const off = (c > 0.5 ? 1 : -1) * (across - 1.6);
         const id = [count, 0, 0];
         neon.add(
@@ -390,7 +359,7 @@ export function buildTokyo() {
           [id, id, id, id],
         );
       }
-      if (c > 0.72) {
+      if (c > 0.72 && hasFlatRoof) {
         const part = adverts.part(count % BILLBOARDS.length);
         billboards.add(corners(0, 6, top + 1, top + 7, -0.4), part);
         roofs.add(
@@ -401,12 +370,13 @@ export function buildTokyo() {
       }
     }
   }
+  buildings.addBridges();
   addTower(lights);
   const glowing = (map: THREE.Texture) =>
     seeThrough(new THREE.MeshBasicMaterial({ map }));
   const solid = new THREE.MeshLambertMaterial();
   return [
-    houses.build(lit(seeThrough(new THREE.MeshLambertMaterial()), WINDOWS)),
+    ...buildings.build(time),
     roofs.build(seeThrough(solid)),
     lights.build(new THREE.MeshBasicMaterial()),
     neon.build(neonMaterial(neons.texture, time)),

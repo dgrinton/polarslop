@@ -30,6 +30,7 @@ import { type Grip, MATERIALS } from "./materials.ts";
 import {
   ALL_WALLS,
   ARCH_HEIGHT,
+  depthOut,
   gridSlot,
   hasSea,
   heightAbove,
@@ -314,7 +315,7 @@ export function hasFallen(car: Pick<Car, "x" | "y" | "z">) {
 
 /** In the sea, or that far down the mountain: out of the round. */
 export function isOut(car: Car) {
-  return heightAbove(car) < SEA_LEVEL;
+  return heightAbove(car) < -depthOut(car.x, car.z);
 }
 
 export function isAirborne(car: Car) {
