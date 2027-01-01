@@ -181,6 +181,12 @@ function buildField(
   );
 }
 
+/**
+ * Land that's level with the street would flicker, so it goes below that. It does
+ * so bit by bit from a metre up, or its edge would be jagged.
+ */
+const offStreet = (y: number) => y - 0.5 * Math.max(0, 1 - (y - STREET));
+
 function buildSquares(
   xs: number[],
   zs: number[],
@@ -196,8 +202,7 @@ function buildSquares(
       // Below the strips, and below the road.
       y -= 1.2 * (1 - smooth(10, 15, out));
       if (out < 5) y = Math.min(y, FREEWAY.heightAt(progress).y - 1.5);
-      if (y < STREET + 0.05) y = STREET - 0.5;
-      places.push(x, y, z);
+      places.push(x, offStreet(y), z);
     }
   }
   const faces: number[] = [];
@@ -227,7 +232,7 @@ function buildVerges(material: THREE.Material) {
   const at = (n: number) => FROM + (TO - FROM) * n / count;
   const grounded = (progress: number, way: number, out: number): Place => {
     const { x, z } = beside(progress, way, out);
-    return [x, groundAt(x, z), z];
+    return [x, offStreet(groundAt(x, z)), z];
   };
   for (const way of [-1, 1]) {
     for (let n = 0; n < count; n++) {
