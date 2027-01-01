@@ -5,12 +5,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { spotOn } from "../shared/body.ts";
 import { isAirborne, isStranded } from "../shared/sim.ts";
-import {
-  heightAbove,
-  heightNear,
-  isOverRoad,
-  MAX_PLAYERS,
-} from "../shared/track.ts";
+import { heightAbove, isOverRoad, MAX_PLAYERS } from "../shared/track.ts";
 import {
   aimGun,
   aimMortar,
@@ -30,6 +25,7 @@ import { scorch } from "./marks.ts";
 import { onMirror } from "./mirror.ts";
 import { objectPerItem } from "./objects.ts";
 import { fire, NOISE, smoke } from "./particles.ts";
+import { createDraped, drape, heightInAir, inFront } from "./drape.ts";
 import { lieOn, NOT_REFLECTED, scene } from "./scene.ts";
 import { showBite, showSplat } from "./snake.ts";
 import { addSpark, burst } from "./sparks.ts";
@@ -232,9 +228,13 @@ const updateLasers = objectPerItem<Beam>(
   },
 );
 
+/** See inFront. */
+const AIM_IN_FRONT = 0.5;
+const WAVE_IN_FRONT = 0.3;
+
 /** Round a mortar's target, in the colour of the car that's aiming. */
 const aimGeometry = mergeGeometries([
-  new THREE.RingGeometry(2.3, 2.42, 48),
+  new THREE.RingGeometry(2.3, 2.42, 40),
   // Four thick pieces outside it, and pointers inwards.
   ...[0, 1, 2, 3].flatMap((i) => [
     new THREE.RingGeometry(2.55, 2.85, 12, 1, i * Math.PI / 2 - 0.4, 0.8),
@@ -245,18 +245,20 @@ const aimGeometry = mergeGeometries([
 ]).rotateX(-Math.PI / 2);
 const aimMaterials = Array.from(
   { length: MAX_PLAYERS },
-  () => glow(0xffffff, 0.85),
+  () => inFront(glow(0xffffff, 0.85), AIM_IN_FRONT),
 );
+const createAim = () => createDraped(aimGeometry, aimMaterials[0]);
 
 const updateMortarAims = objectPerItem<
   { id: number; x: number; y: number; z: number }
 >(
-  () => new THREE.Mesh(aimGeometry),
+  createAim,
   (object, { id, x, y, z }) => {
     aimMaterials[id].color.set(carColor(id));
-    (object as THREE.Mesh).material = aimMaterials[id];
-    object.position.set(x, y + 0.08, z);
-    object.rotation.y = performance.now() / 1000;
+    const mesh = object as THREE.Mesh;
+    mesh.material = aimMaterials[id];
+    const heading = performance.now() / 1000;
+    drape(mesh, { x, z, heading, height: 0.08 + heightInAir({ x, y, z }) });
   },
 );
 
@@ -293,15 +295,11 @@ export function updateWeapons(game: Prediction | null, alpha: number) {
       const target = aimMortar(game!.world, racer);
       const at = target ? game!.pose(target.id, alpha) : {
         x: x + Math.sin(heading) * mortarDistance(car),
-        y: 0,
+        // On the ground, however high that is.
+        y: -Infinity,
         z: z + Math.cos(heading) * mortarDistance(car),
       };
-      mortarAims.push({
-        id,
-        x: at.x,
-        y: Math.max(heightNear(at.x, at.z), at.y),
-        z: at.z,
-      });
+      mortarAims.push({ id, x: at.x, y: at.y, z: at.z });
     }
     if (racer.boost > 0) {
       EXHAUSTS.forEach((end, side) =>
@@ -399,14 +397,14 @@ const between = (a: THREE.Color, b: THREE.Color) =>
   a.clone().lerp(b, Math.random());
 
 /** The wave that explosions send out along the road. */
-const waveGeometry = new THREE.RingGeometry(0.5, 1, 64, 2)
+const waveGeometry = new THREE.RingGeometry(0.5, 1, 48, 4)
   .rotateX(-Math.PI / 2);
 {
   // Only its middle shows, so both of its edges are soft.
   const at = waveGeometry.getAttribute("position");
   const colors = Array.from({ length: at.count }, (_, i) => {
     const out = Math.hypot(at.getX(i), at.getZ(i));
-    return [1, 1, 1, out > 0.6 && out < 0.9 ? 1 : 0];
+    return [1, 1, 1, 1 - Math.abs(out - 0.75) / 0.25];
   });
   waveGeometry.setAttribute(
     "color",
@@ -415,13 +413,17 @@ const waveGeometry = new THREE.RingGeometry(0.5, 1, 64, 2)
 }
 
 function createWave() {
-  const material = glow(0xffe6c0, 0.6);
+  const material = inFront(glow(0xffe6c0, 0.6), WAVE_IN_FRONT);
   material.vertexColors = true;
-  return { wave: new THREE.Mesh(waveGeometry, material), material };
+  return { wave: createDraped(waveGeometry, material), material };
 }
 
 /** One of each kind, for warm_up.ts. */
-export const createSamples = () => [createLaser(), createWave().wave];
+export const createSamples = () => [
+  createLaser(),
+  createWave().wave,
+  createAim(),
+];
 
 function explode({ x, y, z }: THREE.Vector3Like) {
   flash({ x, y: y + 0.6, z }, 15, 0xffc070, 0.22);
@@ -458,9 +460,8 @@ function explode({ x, y, z }: THREE.Vector3Like) {
   if (above > 2 || above < -1 || !isOverRoad(x, z)) return;
   scorch(x, z);
   const { wave, material } = createWave();
-  lieOn(wave, x, z, 0.12);
   play(wave, material, 0.4, (t) => {
-    wave.scale.setScalar(1 + 6 * (1 - (1 - t) ** 2));
+    drape(wave, { x, z, height: 0.12, size: 1 + 6 * (1 - (1 - t) ** 2) });
     material.opacity = 0.6 * (1 - t) ** 2;
   });
 }

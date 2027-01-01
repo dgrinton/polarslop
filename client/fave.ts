@@ -11,7 +11,8 @@ import { type Effect, isAlive } from "../shared/world.ts";
 import { play } from "./effects.ts";
 import { powder, smoke, spread } from "./particles.ts";
 import type { Pose as CarPose, Prediction } from "./prediction.ts";
-import { lieOn, NOT_REFLECTED, scene } from "./scene.ts";
+import { createDraped, drape, inFront } from "./drape.ts";
+import { NOT_REFLECTED, scene } from "./scene.ts";
 import { heightAbove } from "../shared/track.ts";
 
 /** Off white, like something that has been left out in the snow. */
@@ -46,16 +47,20 @@ const material = new THREE.MeshStandardMaterial({
   roughness: 0.85,
 });
 const eyeMaterial = new THREE.MeshBasicMaterial({ color: EYES });
-const markMaterial = new THREE.MeshBasicMaterial({
-  color: MARK_COLOR,
-  transparent: true,
-  opacity: 0.45,
-  depthWrite: false,
-});
+const markMaterial = inFront(
+  new THREE.MeshBasicMaterial({
+    color: MARK_COLOR,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  }),
+  0.5,
+);
 const markGeometry = new THREE.RingGeometry(
   STOMP_RADIUS * 0.7,
   STOMP_RADIUS,
   40,
+  3,
 )
   .rotateX(-Math.PI / 2);
 
@@ -263,7 +268,7 @@ function nextModel() {
 
 function nextMark() {
   if (marksUsed === marks.length) {
-    const mark = new THREE.Mesh(markGeometry, markMaterial);
+    const mark = createDraped(markGeometry, markMaterial);
     mark.layers.set(NOT_REFLECTED);
     scene.add(mark);
     marks.push(mark);
@@ -320,9 +325,8 @@ export function updateFaves(
       // Where it's going to come down, for whoever is there.
       const landing = landingOf(fave);
       const mark = nextMark();
-      lieOn(mark, landing.x, landing.z, 0.03);
-      const pulse = 1 + 0.08 * Math.sin(performance.now() / 1000 * MARK_PULSE);
-      mark.scale.setScalar(pulse);
+      const size = 1 + 0.08 * Math.sin(performance.now() / 1000 * MARK_PULSE);
+      drape(mark, { x: landing.x, z: landing.z, height: 0.05, size });
     }
   }
   for (let i = used; i < models.length; i++) models[i].root.visible = false;

@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Weapon } from "../shared/weapons.ts";
 import { alarmOf, BOMB_COLOR, createFuse } from "./fuse.ts";
 import { carColor } from "./colors.ts";
+import { drape } from "./drape.ts";
 import type { Pose } from "./prediction.ts";
 import { createCarModel, sootAt, wheelMesh } from "./car_model.ts";
 import { PIVOT } from "./car_parts.ts";
@@ -524,9 +525,11 @@ buildSupports();
 buildSeaShadow();
 
 const startLine = mesh(
-  new THREE.PlaneGeometry(TRACK_HALF_WIDTH * 2 - 0.8, 1).rotateX(-Math.PI / 2),
+  new THREE.PlaneGeometry(TRACK_HALF_WIDTH * 2 - 0.8, 1, 16)
+    .rotateX(-Math.PI / 2),
   0x20242c,
 );
+startLine.frustumCulled = false;
 scene.add(startLine);
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -553,7 +556,7 @@ export function lieOn(
 /** Move the start line to some progress along the lap. */
 export function placeStartLine(start: number) {
   const { x, z } = centreline(start);
-  lieOn(startLine, x, z, 0.015, headingAt(start));
+  drape(startLine, { x, z, height: 0.015, heading: headingAt(start) });
 }
 placeStartLine(STARTS[0]);
 
