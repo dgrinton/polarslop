@@ -301,7 +301,7 @@ export const passHeight = (x: number, z: number) =>
   PASS.heightAt(PASS.beside(x, z).progress).y;
 
 /** Straight up from something that climbs this much, along and to the right. */
-function upFrom(heading: number, along: number, aside: number): Vec {
+export function upFrom(heading: number, along: number, aside: number): Vec {
   const right = rightOf(heading);
   const length = Math.hypot(along, 1, aside);
   return [

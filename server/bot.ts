@@ -33,7 +33,7 @@ import {
   type World,
 } from "../shared/world.ts";
 import { judgeShot } from "./gunner.ts";
-import { lineAt } from "./line.ts";
+import { lanesInUse, lineAt } from "./line.ts";
 import type { Pickup } from "./pickups.ts";
 
 /** How hard to steer for where it's going, and to turn as the line does. */
@@ -124,6 +124,39 @@ const AIM_SPEED = 0.6;
 const AIM_SWAY = 0.42;
 const SWAY_SECONDS = 4;
 
+/** Where there are lanes, move across to another this fast, in m/s. */
+const LANE_SPEED = 5;
+/** Usually it keeps to one for this many seconds, at least and at most. */
+const LANE_SECONDS = [4, 10] as const;
+/** With someone this close in front of it, it looks for a better one... */
+const BLOCKED_AHEAD = 14;
+/** ...but not more often than this, in seconds. */
+const LANE_RETHINK = 1;
+/** Anyone this close in front of or behind it is beside it. */
+const BESIDE = 6;
+/** Closer than this to the middle of a lane, a car is in it. */
+const IN_LANE = 2;
+
+/** Bots get bored: from this many seconds into a round, and by then, fully. */
+const BORED_FROM = 12;
+const BORED_BY = 50;
+/** Some get there sooner than others, by up to this part. */
+const BORED_LUCK = 0.35;
+/** Then they notice whom to fire at this many times as quickly... */
+const BORED_NOTICE = 4;
+/** ...and wait only this part as long for a good moment. */
+const BORED_PATIENCE = 0.25;
+/** And about this often, in seconds, they ram someone... */
+const RAM_EVERY = 4;
+/** ...who is no further off than this. */
+const RAM_SIGHT = 14;
+/** They give up after this long. */
+const RAM_TICKS = 90;
+/** Steer for where they'll be this much later, in seconds. */
+const RAM_LEAD = 0.25;
+/** And this far in front of that, or it would fall behind. */
+const RAM_AHEAD = 3;
+
 /** How often it times its start well enough for a boost. */
 export const GOOD_START_CHANCE = 0.8;
 
@@ -165,6 +198,16 @@ export class Bot {
   /** How wrong it is about where it is, while off the screen. */
   #lost = { across: 0, along: 0, nextAcross: 0, nextAlong: 0, ticks: 0 };
 
+  /** Where it drives, and which lane it's on the way to, if there are any. */
+  #lane: { now: number; to: number; ticks: number; since: number } | null =
+    null;
+
+  /** For how long it has been racing, and how quickly it gets bored. */
+  #racing = 0;
+  #temper: number | null = null;
+  /** Whom it's ramming. */
+  #ram: { id: number; ticks: number } | null = null;
+
   /** When in the countdown it will accelerate. */
   #startAt: number | null = null;
 
@@ -177,10 +220,12 @@ export class Bot {
     this.#aim = null;
     if (world.locked > 0) {
       // Whatever it was doing when the last round ended, that's over.
-      this.#stuck = this.#reversing = 0;
+      this.#stuck = this.#reversing = this.#racing = 0;
+      this.#lane = this.#ram = this.#temper = null;
       return this.#start(world.locked);
     }
     this.#startAt = null;
+    this.#racing++;
     if (racer.blind > BLIND_FADE_TICKS * BLINDING) return { ...IDLE };
     const isSeen = fromLeader(world, racer) <= MAX_IN_VIEW;
     if (!isSeen) racer = this.#guess(racer);
@@ -196,7 +241,11 @@ export class Bot {
     const { car } = racer;
     const speed = Math.hypot(car.vx, car.vz);
     const progress = progressAt(car.x, car.z);
-    const which = isSeen ? "quick" : "middle";
+    const which = !isSeen
+      ? "middle"
+      : lanesInUse().length > 0
+      ? this.#keepLane(racer, world)
+      : "quick";
     // Flashbangs blind whoever fires them too, which is no way to take a turn.
     const isTurnNear = distanceToBend(progress) < flashRoom();
     // Off the screen they can't aim, but these may bring them back.
@@ -205,6 +254,7 @@ export class Bot {
     const fire = canFire && this.#trigger(racer, world, isSeen) &&
       !(racer.weapon === "flashbang" && isTurnNear);
     const wanted = (isSeen && (this.#victim(racer, world, progress) ||
+      this.#rammed(racer, world) ||
       this.#wantedPickup(racer, pickups, progress))) ||
       lineAt(progress + LOOK_METRES + speed * LOOK_SECONDS, which);
     const target = isSeen ? this.#around(car, wanted, world, progress) : wanted;
@@ -257,6 +307,90 @@ export class Bot {
       fire,
       aim: null,
     };
+  }
+
+  /** How bored it is, from 0 to 1: more and more as the round goes on. */
+  #boredom() {
+    this.#temper ??= 1 + (this.random() * 2 - 1) * BORED_LUCK;
+    const seconds = this.#racing * DT * this.#temper;
+    const part = (seconds - BORED_FROM) / (BORED_BY - BORED_FROM);
+    return Math.max(0, Math.min(1, part));
+  }
+
+  /** How far to the right of the middle to drive, where there are lanes. */
+  #keepLane(racer: Racer, world: World) {
+    const { car } = racer;
+    const here = besideTrack(car.x, car.z);
+    const ahead = (r: Racer) => {
+      const gap = besideTrack(r.car.x, r.car.z).progress - here.progress;
+      return gap - Math.round(gap / LAP_LENGTH) * LAP_LENGTH;
+    };
+    const others = world.racers
+      .filter((r) => r.id !== racer.id && isAlive(r))
+      .map((r) => ({
+        gap: ahead(r),
+        aside: besideTrack(r.car.x, r.car.z).aside,
+      }))
+      .filter(({ gap }) => gap > -BESIDE && gap < 2 * BLOCKED_AHEAD);
+    const lane = this.#lane ??= {
+      ...{ now: here.aside, to: here.aside, ticks: 0, since: 0 },
+    };
+    const isBlocked = others.some(({ gap, aside }) =>
+      gap > 0 && gap < BLOCKED_AHEAD && Math.abs(aside - lane.to) < IN_LANE
+    );
+    lane.since += DT;
+    if (--lane.ticks <= 0 || isBlocked && lane.since > LANE_RETHINK) {
+      const cost = (to: number) => {
+        let sum = 2 * this.random() + Math.abs(to - here.aside) / 6;
+        for (const { gap, aside } of others) {
+          // Not into, nor through, whoever is beside it.
+          const isBetween = (aside - here.aside) * (aside - to) < 0;
+          const isThere = Math.abs(aside - to) < IN_LANE;
+          if (Math.abs(gap) < BESIDE && (isBetween || isThere)) sum += 4;
+          else if (gap > 0 && isThere) sum += 3 - gap / BLOCKED_AHEAD;
+        }
+        return sum;
+      };
+      const costs = lanesInUse().map((to) => ({ to, cost: cost(to) }));
+      lane.to = costs.reduce((a, b) => b.cost < a.cost ? b : a).to;
+      const [least, most] = LANE_SECONDS;
+      const seconds = least + this.random() * (most - least);
+      lane.ticks = seconds * (1 - this.#boredom() / 2) / DT;
+      lane.since = 0;
+    }
+    const step = LANE_SPEED * DT;
+    lane.now += Math.max(-step, Math.min(step, lane.to - lane.now));
+    return lane.now;
+  }
+
+  /** Once it's bored: where to steer to shove someone close by. */
+  #rammed(racer: Racer, world: World) {
+    const { car } = racer;
+    const away = (r: Racer) => Math.hypot(r.car.x - car.x, r.car.z - car.z);
+    const canRam = (r: Racer) =>
+      r.id !== racer.id && isAlive(r) && !areFriends(r, racer) &&
+      // Touching a bomb would only make it one.
+      r.fuse === 0 && away(r) < RAM_SIGHT && isRoadBetween(car, r.car);
+    if (!this.#ram) {
+      if (this.random() >= this.#boredom() * DT / RAM_EVERY) return null;
+      const near = world.racers.filter(canRam);
+      if (near.length === 0) return null;
+      const { id } = near.reduce((a, b) => away(b) < away(a) ? b : a);
+      this.#ram = { id, ticks: RAM_TICKS };
+    }
+    const ram = this.#ram;
+    const other = world.racers.find((r) => r.id === ram.id);
+    if (ram.ticks-- <= 0 || !other || !canRam(other)) {
+      this.#ram = null;
+      return null;
+    }
+    const { x, z, vx, vz } = other.car;
+    const forwards = headingAt(progressAt(x, z));
+    const to = {
+      x: x + vx * RAM_LEAD + Math.sin(forwards) * RAM_AHEAD,
+      z: z + vz * RAM_LEAD + Math.cos(forwards) * RAM_AHEAD,
+    };
+    return isOverRoad(to.x, to.z) ? to : null;
   }
 
   /** The racer, but where it thinks it is when it can't see itself. */
@@ -346,6 +480,7 @@ export class Bot {
       if (!isOverRoad(x, z)) return false;
     }
     this.#holding++;
+    const patience = this.#patience();
     // On its roof, a mortar might get it back on its wheels.
     const shot = racer.weapon === "mortar" && isStranded(racer.car)
       ? "good"
@@ -355,8 +490,8 @@ export class Bot {
       ? this.#judgeFlames(racer, world, isSeen)
       : judgeShot(world, racer);
     if (shot === "bad") this.#firing = 0;
-    else if (shot === "good" || this.#holding > PATIENCE_TICKS) {
-      if (this.#firing > 0 || this.random() < NOTICE_CHANCE) {
+    else if (shot === "good" || this.#holding > PATIENCE_TICKS * patience) {
+      if (this.#firing > 0 || this.random() < this.#noticeChance()) {
         this.#firing = FIRE_ON_TICKS;
       }
     } // Let go of a laser, and it would have to charge all over again.
@@ -364,10 +499,18 @@ export class Bot {
     return this.#firing > 0;
   }
 
+  /** How much of its patience it has left, and how quick it is to fire. */
+  #patience() {
+    return 1 + (BORED_PATIENCE - 1) * this.#boredom();
+  }
+  #noticeChance() {
+    return NOTICE_CHANCE * (1 + (BORED_NOTICE - 1) * this.#boredom());
+  }
+
   /** Whether it's time to use a weapon that also gets it further ahead. */
   #wantsGround(racer: Racer, world: World) {
     return fromLeader(world, racer) > CATCH_UP_BEHIND * MAX_IN_VIEW ||
-      this.#holding >= GET_AHEAD_TICKS;
+      this.#holding >= GET_AHEAD_TICKS * this.#patience();
   }
 
   /** Whether to burn someone, or else to let the flames push it along. */

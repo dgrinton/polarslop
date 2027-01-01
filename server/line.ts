@@ -44,7 +44,7 @@ interface Point {
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 /** Shift each point sideways until the line bends as little as it can. */
-function smoothLine(count: number, margin: number) {
+function smoothLine(count: number, margin: number, lane: number) {
   const posts = Array.from({ length: count }, (_, i) => {
     const progress = i * LAP_LENGTH / count;
     const { x, z } = centreline(progress);
@@ -52,11 +52,11 @@ function smoothLine(count: number, margin: number) {
     return {
       ...{ x, z, right: rightOf(headingAt(progress)) },
       // To the right of the middle. The same place twice where it's too narrow.
-      least: Math.min(0, margin - left),
-      most: Math.max(0, right - margin),
+      least: Math.min(lane, margin - left),
+      most: Math.max(lane, right - margin),
     };
   });
-  const aside = posts.map(() => 0);
+  const aside = posts.map(() => lane);
   const at = (i: number) => {
     const k = (i + count) % count;
     const { x, z, right } = posts[k];
@@ -86,10 +86,10 @@ function smoothLine(count: number, margin: number) {
   return posts.map((_, i) => at(i));
 }
 
-function findLine(margin: number): Point[] {
+function findLine(margin: number, lane = 0): Point[] {
   // So that every step goes into it evenly.
   const count = Math.round(LAP_LENGTH / GAP / ROUGHNESS[0]) * ROUGHNESS[0];
-  const line = smoothLine(count, margin);
+  const line = smoothLine(count, margin, lane);
   const from = (i: number) => line[(i + count) % count];
   const apart = (a: { x: number; z: number }, b: { x: number; z: number }) =>
     Math.hypot(b.x - a.x, b.z - a.z);
@@ -105,9 +105,16 @@ function findLine(margin: number): Point[] {
       bend: 2 * turn / (apart(a, here) + apart(here, b)),
     };
   });
-  const limits = shape.map(({ bend }, i) =>
-    Math.sqrt(CORNERING * grips[i] / Math.max(Math.abs(bend), 1e-4))
-  );
+  const limits = shape.map(({ bend, heading }, i) => {
+    // On a bank, its own weight also pulls a car round.
+    const [x, , z] = surfaceAt(line[i].x, line[i].z)?.normal ?? [0, 1, 0];
+    const right = rightOf(heading);
+    const pull = -Math.sign(bend) * (x * right.x + z * right.z) * GRAVITY;
+    return Math.sqrt(
+      Math.max(1, CORNERING * grips[i] + pull) /
+        Math.max(Math.abs(bend), 1e-4),
+    );
+  });
   // Twice round, backwards: slow enough to slow down for what's next.
   for (let i = 2 * count - 1; i >= 0; i--) {
     const [k, next] = [i % count, (i + 1) % count];
@@ -124,29 +131,62 @@ function findLine(margin: number): Point[] {
   return line.map((at, i) => ({ ...at, ...shape[i], limit: limits[i] }));
 }
 
-type Lines = Record<"quick" | "middle", Point[]>;
+/**
+ * Lanes, where the road is so wide and its bends so gentle that any of them will
+ * do: how far each is to the right of the middle.
+ */
+const LANES: Partial<Record<TrackName, readonly number[]>> = {
+  speedway: [-6, -3, 0, 3, 6],
+};
+export const lanesInUse = () => LANES[trackInUse()] ?? [];
+
+interface Lines {
+  quick: Point[];
+  middle: Point[];
+  lanes: Point[][];
+}
 const lines = new Map<TrackName, Lines>();
 
 /**
  * The line at some progress round the lap: the quick one, or the middle of the
- * road, for those who can't see where they are.
+ * road, for those who can't see where they are. Or a lane, or somewhere between
+ * two of them, by how far it is to the right of the middle.
  */
 export function lineAt(
   progress: number,
-  which: keyof Lines = "quick",
+  which: "quick" | "middle" | number = "quick",
 ): Point {
   const track = trackInUse();
-  let both = lines.get(track);
-  if (!both) {
-    both = { quick: findLine(MARGIN), middle: findLine(Infinity) };
-    lines.set(track, both);
+  let all = lines.get(track);
+  if (!all) {
+    all = {
+      quick: findLine(MARGIN),
+      middle: findLine(Infinity),
+      lanes: lanesInUse().map((lane) => findLine(Infinity, lane)),
+    };
+    lines.set(track, all);
   }
-  const line = both[which];
+  if (typeof which !== "number") return pointOn(all[which], progress);
+  const lanes = lanesInUse();
+  const after = lanes.findIndex((lane) => lane >= which);
+  if (after === 0) return pointOn(all.lanes[0], progress);
+  if (after < 0) return pointOn(all.lanes.at(-1)!, progress);
+  const [from, to] = [lanes[after - 1], lanes[after]];
+  return between(
+    pointOn(all.lanes[after - 1], progress),
+    pointOn(all.lanes[after], progress),
+    (which - from) / (to - from),
+  );
+}
+
+function pointOn(line: Point[], progress: number) {
   const lap = progress / LAP_LENGTH;
   const on = (lap - Math.floor(lap)) * line.length;
   const i = Math.floor(on) % line.length;
-  const [a, b] = [line[i], line[(i + 1) % line.length]];
-  const part = on - Math.floor(on);
+  return between(line[i], line[(i + 1) % line.length], on - Math.floor(on));
+}
+
+function between(a: Point, b: Point, part: number): Point {
   const mix = (from: number, to: number) => from + (to - from) * part;
   return {
     x: mix(a.x, b.x),

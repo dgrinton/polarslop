@@ -25,8 +25,10 @@ import {
   onWharf,
   ROAD_COLORS,
   scene,
+  showWeather,
   wharf,
 } from "./scene.ts";
+import { showSpeedway } from "./speedway.ts";
 import { buildSnowGums, updateSnowGums } from "./snow_gums.ts";
 
 /** From one slice of the road to the next, more or less. */
@@ -544,6 +546,8 @@ export function showTrack(track: TrackName) {
     );
     scene.add(mountain);
   }
+  showSpeedway(track === "speedway");
+  showWeather(track === "speedway");
   if (mountain) mountain.visible = track === "mountain";
   if (track !== "mountain") return;
   hideInFog(land);

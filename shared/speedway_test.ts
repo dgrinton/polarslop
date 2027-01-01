@@ -1,0 +1,211 @@
+import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import { Game } from "../server/game.ts";
+import { dot, type Vec } from "./body.ts";
+import {
+  type Car,
+  CAR_RADIUS,
+  IDLE,
+  isFlipped,
+  spawnCar,
+  stepCar,
+  TOP_SPEED,
+} from "./sim.ts";
+import { HALF_WIDTH } from "./speedway.ts";
+import {
+  besideTrack,
+  distanceToBend,
+  headingAt,
+  heightNear,
+  LAP_LENGTH,
+  PICKUP_SPOTS,
+  placeAt,
+  STARTS,
+  surfaceAt,
+  useTrack,
+  wallAlong,
+} from "./track.ts";
+import { isAlive } from "./world.ts";
+
+function onSpeedway(name: string, test: () => void) {
+  Deno.test(name, () => {
+    useTrack("speedway");
+    try {
+      test();
+    } finally {
+      useTrack("wharf");
+    }
+  });
+}
+
+const LANES = [-7, -3, 0, 4, 7.5];
+
+function carAt(progress: number, aside: number, speed: number, turn = 0): Car {
+  const heading = headingAt(progress) + turn;
+  return {
+    ...spawnCar(),
+    ...placeAt({ progress, aside }),
+    heading,
+    vx: Math.sin(heading) * speed,
+    vz: Math.cos(heading) * speed,
+  };
+}
+
+/** Flat out, steering along a lane. */
+function drive(car: Car, lane: number) {
+  const speed = Math.hypot(car.vx, car.vz);
+  const { progress } = besideTrack(car.x, car.z);
+  const to = placeAt({ progress: progress + 6 + speed * 0.35, aside: lane });
+  const error = Math.atan2(to.x - car.x, to.z - car.z) - car.heading;
+  const turn = headingAt(progress + 1) - headingAt(progress);
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  const steer = 3 * wrap(error) - 0.8 * (car.yawRate - wrap(turn) * speed);
+  stepCar(car, {
+    ...IDLE,
+    throttle: 1,
+    steer: Math.max(-1, Math.min(1, steer)),
+  });
+}
+
+onSpeedway("every lane of the speedway can be held flat out", () => {
+  for (const lane of LANES) {
+    const car = carAt(20, lane, TOP_SPEED * 0.9);
+    for (let i = 0; i < 60 * 40; i++) {
+      drive(car, lane);
+      const { aside } = besideTrack(car.x, car.z);
+      const speed = Math.hypot(car.vx, car.vz);
+      assert(Math.abs(aside - lane) < 3, `${aside} m in lane ${lane}`);
+      assert(speed > TOP_SPEED * 0.85, `${speed} m/s in lane ${lane}`);
+      assert(!isFlipped(car));
+    }
+  }
+});
+
+onSpeedway("the banks are smooth, and steeper in the bends", () => {
+  const off = 1e-3;
+  const steepest: number[] = [];
+  for (let progress = 1; progress < LAP_LENGTH; progress += 7) {
+    for (const aside of [-20, ...LANES]) {
+      const { x, z } = placeAt({ progress, aside });
+      const { y, normal } = surfaceAt(x, z)!;
+      assertEquals(y, heightNear(x, z));
+      // Along the ground, either way, is level with it.
+      for (const [dx, dz] of [[off, 0], [0, off]]) {
+        const rise = (heightNear(x + dx, z + dz) - y) / off;
+        const along: Vec = [dx / off, rise, dz / off];
+        assertAlmostEquals(dot(along, normal), 0, 0.01);
+      }
+      if (aside < -HALF_WIDTH) assertEquals(y, 0);
+      if (aside === 0) steepest.push(normal[1]);
+    }
+  }
+  const middle = surfaceAt(...at(LAP_LENGTH / 2 + 40))!.normal[1];
+  assert(Math.min(...steepest) < middle - 0.05);
+});
+const at = (progress: number): [number, number] => {
+  const { x, z } = placeAt({ progress, aside: 0 });
+  return [x, z];
+};
+
+onSpeedway("nobody gets through the fence", () => {
+  for (const progress of [60, 200, 317, 500]) {
+    for (const turn of [-0.3, -0.8, -Math.PI / 2]) {
+      const car = carAt(progress, 0, TOP_SPEED, turn);
+      for (let i = 0; i < 60 * 5; i++) {
+        stepCar(car, { ...IDLE, throttle: 1 });
+        const { aside } = besideTrack(car.x, car.z);
+        assert(aside < HALF_WIDTH + CAR_RADIUS, `${aside} m`);
+      }
+    }
+  }
+});
+
+onSpeedway("shots hit the fence from inside, but not from outside", () => {
+  for (const progress of [60, 317, 700]) {
+    const inside = placeAt({ progress, aside: 0 });
+    const outside = placeAt({ progress, aside: 9 });
+    const [dx, dz] = [outside.x - inside.x, outside.z - inside.z];
+    const out = wallAlong(0, inside.x, inside.z, 2 * dx, 2 * dz, inside.y);
+    assertAlmostEquals(out, (HALF_WIDTH + 0.3) / 18, 0.02);
+    const [x, z] = [inside.x + 2 * dx, inside.z + 2 * dz];
+    assertEquals(wallAlong(0, x, z, -2 * dx, -2 * dz, inside.y), Infinity);
+  }
+});
+
+onSpeedway("there's grass in the middle, all level", () => {
+  assertEquals(surfaceAt(0, 0)!.material, "grass");
+  assertEquals(surfaceAt(0, 0)!.y, 0);
+  assertEquals(surfaceAt(...at(317))!.material, "asphalt");
+});
+
+onSpeedway("rounds start on the straights, and boxes are on the ground", () => {
+  for (const start of STARTS) assert(distanceToBend(start) > 20, `${start}`);
+  for (const { x, y, z } of PICKUP_SPOTS) {
+    assertAlmostEquals(y, heightNear(x, z), 1e-9);
+  }
+});
+
+Deno.test("bots go round the speedway nearly flat out", () => {
+  const game = new Game({ minPlayers: 1, pickups: false });
+  game.world.track = "speedway";
+  const bot = game.addBot()!;
+  try {
+    let total = 0;
+    const from = 60 * 15, ticks = 60 * 60;
+    for (let i = 0; i < ticks; i++) {
+      game.tick();
+      assert(isAlive(bot));
+      if (i >= from) total += Math.hypot(bot.car.vx, bot.car.vz);
+    }
+    const speed = total / (ticks - from);
+    assert(speed > TOP_SPEED * 0.9, `${speed} m/s`);
+  } finally {
+    useTrack("wharf");
+  }
+});
+
+/** The same luck every time. */
+function dice(seed: number) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+}
+
+Deno.test("bots use the whole width of the speedway, and get restless", () => {
+  let touches = 0, early = 0, spread = 0, count = 0;
+  try {
+    for (const seed of [1, 2, 3]) {
+      const random = dice(seed);
+      const game = new Game({ minPlayers: 1, pickups: false, random });
+      game.world.track = "speedway";
+      const bots = Array.from({ length: 6 }, () => game.addBot()!);
+      for (let i = 0; i < 60 * 60; i++) {
+        game.tick();
+        const places = bots.filter(isAlive).map(({ car }) => ({
+          car,
+          ...besideTrack(car.x, car.z),
+        }));
+        if (i > 60 * 8 && places.length > 1) {
+          const asides = places.map(({ aside }) => aside);
+          spread += Math.max(...asides) - Math.min(...asides);
+          count++;
+        }
+        const close = places.some((a) =>
+          places.some((b) =>
+            a !== b &&
+            Math.hypot(a.car.x - b.car.x, a.car.z - b.car.z) <
+              2.1 * CAR_RADIUS
+          )
+        );
+        if (!close) continue;
+        // Not at the start, which is a squeeze.
+        if (i > 60 * 8 && i < 60 * 20) early++;
+        if (i >= 60 * 30 && i < 60 * 42) touches++;
+      }
+    }
+  } finally {
+    useTrack("wharf");
+  }
+  assert(spread / count > HALF_WIDTH / 2, `${spread / count} m`);
+  assert(touches > early, `${early} early, ${touches} later`);
+});
