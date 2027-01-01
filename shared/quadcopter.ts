@@ -18,6 +18,7 @@ import {
   heightAbove,
   heightNear,
   isDrivable,
+  isJumping,
   nearestRoad,
   progressAt,
   type Standing,
@@ -169,6 +170,8 @@ function findEdge(
     const ground = surfaceAt(at.x, at.z);
     if (ground && ground.y > heightNear(at.x, at.z)) return null;
     if (isDrivable(at.x, at.z)) continue;
+    // So are gaps, for those who are fast enough.
+    if (isJumping(at.x, at.z, vx, vz)) return null;
     const isStopped = wallAlong(walls, x, z, at.x - x, at.z - z, y) <= 1;
     return isStopped ? null : at;
   }

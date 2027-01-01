@@ -176,6 +176,7 @@ const TRACK_LABELS: Record<TrackName, string> = {
   wharf: "Wharf",
   mountain: "Mountain",
   speedway: "Speedway",
+  freeway: "Tokyo freeway",
 };
 /** A picture of each, to choose from. */
 const trackCards = TRACK_NAMES.map((track) => {

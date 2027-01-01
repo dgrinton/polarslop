@@ -42,6 +42,12 @@ and only those that join the straights still change.
 The speedway has an "Icy" option: the road freezes over, and stands in
 the open sea, without the fence or the stands.
 
+The Tokyo freeway is still being built. Where there's no parapet, you can drive
+right off it, and in two places there's no road at all: keep your foot down, and
+jump. The roads that join it are closed, and the barriers there are solid. The
+cones, signs and striped boards can be knocked about, but they won't stop you.
+They're put back for the next round.
+
 Mirror mode, also for the host to choose in the lobby, swaps left and right on
 the track for everyone in the room.
 

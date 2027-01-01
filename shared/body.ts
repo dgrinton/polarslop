@@ -52,8 +52,11 @@ interface Side {
   depth: number;
   normal: Vec;
 }
-/** Null where there is nothing to stand on. */
-export type Ground = (x: number, z: number) => Surface | null;
+/**
+ * Null where there is nothing to stand on. It also gets how high the thing is
+ * that asks, for where there's something above something else.
+ */
+export type Ground = (x: number, z: number, y: number) => Surface | null;
 
 export const GRAVITY = 25;
 /** Height of the centre of mass, when standing still. */
@@ -260,7 +263,7 @@ const fromCentre = ([left, up, front]: Vec[], [x, y, z]: Vec, size: number) =>
  * far down to get back up bounce off the edge of the road.
  */
 export function touching(ground: Ground, [x, y, z]: Vec) {
-  const surface = ground(x, z);
+  const surface = ground(x, z, y);
   if (!surface) return null;
   const { normal, side, edge, material, lip = MAX_DEPTH } = surface;
   const depth = (surface.y - y) * normal[1];

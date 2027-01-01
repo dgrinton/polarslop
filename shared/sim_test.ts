@@ -127,7 +127,7 @@ Deno.test("a car reverses as fast as it drives forwards", () => {
 });
 
 Deno.test("the engine stops at a top speed, but boosts raise it", () => {
-  const flat: Ground = () => plain(0, 0);
+  const flat: Ground = () => plain(0, 0, 0);
   const fastest = (throttle: number, boost: number) => {
     // Far away from everything.
     const car = { ...spawnCar(), x: 1e4, z: 0 };
@@ -349,7 +349,7 @@ Deno.test("each axle grips what's under it", () => {
       1,
       0,
       0,
-      (x, z) => levelOn(z > 0 ? front : rear)(x, z),
+      (x, z, y) => levelOn(z > 0 ? front : rear)(x, z, y),
     );
     return car.yawRate;
   };
@@ -540,7 +540,8 @@ Deno.test("orientations survive the trip to axes and back", () => {
 /** Speed and turning gained in a tick, with ground only under one axle. */
 function onOneAxle(isFront: boolean, input: Input) {
   const car = { ...spawnCar(), x: 0, z: 0, vz: 10 };
-  const ground: Ground = (x, z) => (z > 0) === isFront ? plain(x, z) : null;
+  const ground: Ground = (x, z, y) =>
+    (z > 0) === isFront ? plain(x, z, y) : null;
   const coasting = { ...car };
   stepCar(car, input, false, 1, undefined, 0, ground);
   stepCar(coasting, idle, false, 1, undefined, 0, ground);
@@ -568,8 +569,8 @@ Deno.test("a car can stand on a slope, and take off from a ramp", () => {
     normal: [0, Math.cos(angle), -Math.sin(angle)],
     material: "concrete",
   };
-  const ramp: Ground = (x, z) =>
-    z > 0 && z < 10 ? { ...hill, y: z * Math.tan(angle) } : plain(x, z);
+  const ramp: Ground = (x, z, y) =>
+    z > 0 && z < 10 ? { ...hill, y: z * Math.tan(angle) } : plain(x, z, y);
   const parked = { ...spawnCar(), x: 0, z: 5, y: 5 * Math.tan(angle) };
   roll(parked, 20, ramp);
   assertAlmostEquals(parked.pitch, -angle, 0.05);

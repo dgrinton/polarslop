@@ -226,7 +226,7 @@ onMountain("cars that go over the edge tumble down the mountain", () => {
       let lowest = Infinity;
       for (let i = 0; i < 60 * 20; i++) {
         stepCar(car, { ...IDLE, throttle: i < 200 ? 1 : 0 });
-        const { y } = groundBelow(car.x, car.z)!;
+        const { y } = groundBelow(car.x, car.z, car.y)!;
         if (isOut(car)) lowest = Math.min(lowest, car.y - y);
       }
       const name = `${speed} m/s at ${progress}`;

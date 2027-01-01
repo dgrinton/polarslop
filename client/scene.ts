@@ -112,14 +112,36 @@ export function hideInFog(meshes: (THREE.Mesh | THREE.InstancedMesh)[]) {
 }
 
 /** The colour of the sky, and how far off the fog starts and ends. */
+interface Weather {
+  sky: THREE.Color;
+  near: number;
+  far: number;
+  /** How bright the sky and the ground are, and the sun or the moon. */
+  light?: { above: number; below: number; strength: number; sun: number };
+}
+const DAYLIGHT = {
+  above: 0xdfefff,
+  below: 0x8a9a80,
+  strength: 1.95,
+  sun: 0.6,
+};
 const WEATHER = {
   snowy: { sky: new THREE.Color(FOG_COLOR), near: FOG_NEAR, far: FOG_FAR },
   clear: { sky: new THREE.Color(0x9cc3e2), near: 90, far: 480 },
   /** It snows, but the other side of the speedway can still be seen. */
   overcast: { sky: new THREE.Color(0xa9bdca), near: 50, far: 360 },
-};
+  /** The sky over a city that never gets dark. */
+  night: {
+    ...{ sky: new THREE.Color(0x2b2547), near: 110, far: 520 },
+    light: { above: 0xb9b4ff, below: 0x8a5f6a, strength: 1.25, sun: 0.55 },
+  },
+} satisfies Record<string, Weather>;
 export function showWeather(kind: keyof typeof WEATHER) {
-  const { sky, near, far } = WEATHER[kind];
+  const { sky, near, far, light = DAYLIGHT }: Weather = WEATHER[kind];
+  daylight.color.set(light.above);
+  daylight.groundColor.set(light.below);
+  daylight.intensity = light.strength;
+  sun.intensity = light.sun;
   const fog = scene.fog as THREE.Fog;
   fog.color.copy(sky);
   (scene.background as THREE.Color).copy(sky);
@@ -147,8 +169,13 @@ export const resolution = () =>
 
 // It's snowing, so most of the light comes from the clouds. For darker shadows,
 // move some of it to the sun.
-scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a9a80, 1.95));
-const sun = new THREE.DirectionalLight(0xf6f1ea, 0.6);
+const daylight = new THREE.HemisphereLight(
+  DAYLIGHT.above,
+  DAYLIGHT.below,
+  DAYLIGHT.strength,
+);
+scene.add(daylight);
+const sun = new THREE.DirectionalLight(0xf6f1ea, DAYLIGHT.sun);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.normalBias = 0.05;

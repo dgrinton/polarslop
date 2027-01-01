@@ -5,10 +5,10 @@
  */
 import type { Surface } from "./body.ts";
 import {
+  groundUnder,
   isOn,
   isStanding,
   LANE_WIDTH,
-  mountainside,
   type Rect,
   rockFaceAt,
   SEA_LEVEL,
@@ -290,9 +290,9 @@ export function groundAt(
 }
 
 /** For cars that have fallen: they can't get back up, but the edges are solid. */
-export function groundBelow(x: number, z: number): Surface | null {
-  const slope = mountainside(x, z);
-  if (slope) return slope;
+export function groundBelow(x: number, z: number, y: number): Surface | null {
+  const under = groundUnder(x, z, y);
+  if (under) return under;
   const road = surfaceAt(x, z);
   return road ? { ...road, side: undefined, lip: 0 } : floatingAt(x, z);
 }

@@ -22,7 +22,9 @@ import {
 import { updateColors } from "./colors.ts";
 import { Demo, NOBODY } from "./demo.ts";
 import { Devices } from "./devices.ts";
+import { updateCones } from "./cones.ts";
 import { updateDebris } from "./debris.ts";
+import { updateTokyo } from "./tokyo.ts";
 import { updateBalls } from "./ball.ts";
 import { emitFuses } from "./fuse_sparks.ts";
 import { updateFaves } from "./fave.ts";
@@ -349,6 +351,8 @@ function frame(now: number) {
   updateScorches(dt);
   updateBurns(dt);
   updateDebris(game, dt);
+  updateCones(game, effects, dt);
+  updateTokyo(dt);
   if (game) {
     emitDamageSmoke(game, alpha, dt);
     emitWheelspin(game, alpha, dt);

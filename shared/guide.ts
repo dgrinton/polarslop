@@ -59,8 +59,20 @@ export const rightOf = (heading: number) => ({
   z: Math.sin(heading),
 });
 
-/** The lap starts on the way out of the last corner. */
-export function createGuide(corners: readonly Corner[]) {
+/** How high the line is somewhere, in metres along the lap. */
+export interface Height {
+  at: number;
+  y: number;
+}
+
+/**
+ * The lap starts on the way out of the last corner. It climbs from one bend to
+ * the next, or between these heights if there are any, in the order of the lap.
+ */
+export function createGuide(
+  corners: readonly Corner[],
+  climb?: readonly Height[],
+) {
   const count = corners.length;
   const headings = corners.map((to, i) => {
     const from = corners[(i + count - 1) % count];
@@ -88,7 +100,7 @@ export function createGuide(corners: readonly Corner[]) {
 
   const pieces: Piece[] = [];
   /** How high the line is, in the middle of each bend. */
-  const heights: { at: number; y: number }[] = [];
+  const inBends: Height[] = [];
   let length = 0;
   function add(
     piece: Pick<Piece, "x" | "z" | "heading" | "length" | "centre">,
@@ -126,7 +138,7 @@ export function createGuide(corners: readonly Corner[]) {
       length: straight,
       centre: null,
     });
-    heights.push({ at: length + round / 2, y: corner.y ?? 0 });
+    inBends.push({ at: length + round / 2, y: corner.y ?? 0 });
     add({ ...start, heading, length: round, centre });
   });
 
@@ -141,28 +153,32 @@ export function createGuide(corners: readonly Corner[]) {
     return pieces[i];
   }
 
+  const heights = climb ?? inBends;
   const isFlat = heights.every(({ y }) => y === heights[0].y);
-  /** From each bend to the next: how far that is, and how steep. */
+  /** From each height to the next: how far that is, and how steep. */
   const climbs = heights.map(({ at, y }, i) => {
-    const next = heights[(i + 1) % count];
+    const next = heights[(i + 1) % heights.length];
     const gap = onLap(next.at - at) || length;
     return { gap, slope: (next.y - y) / gap };
   });
   // Level at every top and bottom, and never steeper than it has to be.
   const slopes = climbs.map(({ slope }, i) => {
-    const before = climbs[(i + count - 1) % count].slope;
+    const before = climbs[(i + climbs.length - 1) % climbs.length].slope;
     return slope * before <= 0 ? 0 : 2 * slope * before / (slope + before);
   });
 
   /** How high the line is, and how much it climbs per metre. */
   function heightAt(p: number) {
     if (isFlat) return { y: heights[0].y, slope: 0 };
-    const i = (Math.max(0, heights.findIndex(({ at }) => at > p)) + count - 1) %
-      count;
+    const next = Math.max(0, heights.findIndex(({ at }) => at > p));
+    const i = (next + heights.length - 1) % heights.length;
     const { at, y } = heights[i];
     const { gap, slope } = climbs[i];
     const t = onLap(p - at) / gap;
-    const [from, to] = [slopes[i] - slope, slopes[(i + 1) % count] - slope];
+    const [from, to] = [
+      slopes[i] - slope,
+      slopes[(i + 1) % slopes.length] - slope,
+    ];
     // A straight climb, bent to meet the slopes at both ends.
     return {
       y: y + gap * (slope * t + t * (1 - t) * (from * (1 - t) - to * t)),

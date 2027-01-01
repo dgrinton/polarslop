@@ -1,7 +1,7 @@
 /**
  * The tracks. Everything asks here where the road is, and gets answers about the
- * one in use: see useTrack. The mountain is in mountain.ts, and the speedway in
- * speedway.ts. This is the wharf:
+ * one in use: see useTrack. The mountain is in mountain.ts, the speedway in
+ * speedway.ts, and the freeway in freeway.ts. This is the wharf:
  * two long straights along z, open to the sea on both sides,
  * joined at each end by a walled yard with stepped corners. Halfway along each
  * straight, a side lane on the outside holds extra pickups. It ends in a jump
@@ -10,6 +10,20 @@
  */
 
 import type { Surface } from "./body.ts";
+import {
+  belowFreeway,
+  clearAt,
+  FREEWAY,
+  FREEWAY_PICKUPS,
+  FREEWAY_STARTS,
+  freewayHeight,
+  freewaySurface,
+  isOnFreeway,
+  nearestOnFreeway,
+  nearestParapet,
+  PARAPET_LINES,
+  willClear,
+} from "./freeway.ts";
 import { type Beside, createGuide, rightOf } from "./guide.ts";
 import type { MaterialName } from "./materials.ts";
 import {
@@ -44,7 +58,12 @@ import {
   ovalSurface,
 } from "./speedway.ts";
 
-export const TRACK_NAMES = ["wharf", "speedway", "mountain"] as const;
+export const TRACK_NAMES = [
+  "wharf",
+  "speedway",
+  "mountain",
+  "freeway",
+] as const;
 export type TrackName = typeof TRACK_NAMES[number];
 let inUse: TrackName = "wharf";
 /** Whether that's the track in use. */
@@ -334,6 +353,7 @@ export function nearestRoad(x: number, z: number): {
 } {
   if (isOn("mountain")) return nearestOnPass(x, z);
   if (isOn("speedway")) return nearestOnOval(x, z, icy);
+  if (isOn("freeway")) return nearestOnFreeway(x, z);
   let best = { x, z, distance: Infinity, material: ROAD[0].material };
   for (const { x1, z1, x2, z2, material } of ROAD) {
     const nx = Math.max(Math.min(x1, x2), Math.min(Math.max(x1, x2), x));
@@ -358,6 +378,7 @@ export function isOverRoad(x: number, z: number) {
 export function isDrivable(x: number, z: number) {
   if (isOn("mountain")) return isOnPass(x, z);
   if (isOn("speedway")) return !icy || isOnOval(x, z);
+  if (isOn("freeway")) return isOnFreeway(x, z);
   // Usually it's well inside, which is much quicker to check.
   return ROAD.some((r) =>
     (x - r.x1) * (x - r.x2) <= 0 && (z - r.z1) * (z - r.z2) <= 0
@@ -369,7 +390,13 @@ export function isDrivable(x: number, z: number) {
  * wharf that's always 0.
  */
 export const heightNear = (x: number, z: number) =>
-  isOn("mountain") ? passHeight(x, z) : isOn("speedway") ? ovalHeight(x, z) : 0;
+  isOn("mountain")
+    ? passHeight(x, z)
+    : isOn("speedway")
+    ? ovalHeight(x, z)
+    : isOn("freeway")
+    ? freewayHeight(x, z)
+    : 0;
 
 /** How high something is above that. */
 export const heightAbove = (
@@ -382,9 +409,20 @@ export const onRoad = <T extends { x: number; z: number }>(place: T) => ({
   y: heightNear(place.x, place.z),
 });
 
-/** What's under the edge of the mountain road, for cars that went over it. */
-export const mountainside = (x: number, z: number) =>
-  isOn("mountain") ? belowPass(x, z) : null;
+/**
+ * What's under the edge of the mountain road or the freeway, for cars that went
+ * over it. Under the freeway, that depends on how far down they are.
+ */
+export const groundUnder = (x: number, z: number, y: number) =>
+  isOn("mountain")
+    ? belowPass(x, z)
+    : isOn("freeway")
+    ? belowFreeway(x, y, z)
+    : null;
+
+/** Whether it's over a gap in the freeway, and fast enough to get across. */
+export const isJumping = (x: number, z: number, vx: number, vz: number) =>
+  isOn("freeway") && willClear(x, z, vx, vz);
 
 /** The rock beside the mountain road, where cars can ride up it. */
 export const rockFaceAt = (x: number, z: number) =>
@@ -394,12 +432,14 @@ export const rockFaceAt = (x: number, z: number) =>
 export const isNearRockFace = (x: number, z: number, margin: number) =>
   isOn("mountain") && isByRock(x, z, margin);
 
-/** The rock or the fence that cars can't get past, if that's within reach. */
+/** The rock, the fence or the parapet that cars can't get past, if that's within reach. */
 export const rockNear = (x: number, y: number, z: number, reach: number) =>
   isOn("mountain")
     ? nearestRock(x, y, z, reach)
     : isOn("speedway") && !icy
     ? nearestFence(x, z, reach)
+    : isOn("freeway")
+    ? nearestParapet(x, y, z, reach)
     : null;
 
 type Direction = [x: number, y: number, z: number];
@@ -429,6 +469,7 @@ function rampHeight(x: number, z: number) {
 export function surfaceAt(x: number, z: number): Surface | null {
   if (isOn("mountain")) return passSurface(x, z);
   if (isOn("speedway")) return ovalSurface(x, z, icy);
+  if (isOn("freeway")) return freewaySurface(x, z);
   if (!isDrivable(x, z)) return null;
   const y = rampHeight(x, z);
   const { material } = nearestRoad(x, z);
@@ -516,11 +557,15 @@ export function wallAlong(
       ...onTheWay(ROCKS, x, z, dx, dz),
       ...LODGE_SIDES.filter(({ top }) => y < top),
     ]
-    : isOn("speedway")
+    : !isOn("wharf")
     // Missiles come in from outside of it.
-    ? onTheWay(icy ? [] : FENCES, x, z, dx, dz).filter((f) =>
-      y < f.top && isOutwards(f, dx, dz)
-    )
+    ? onTheWay(
+      isOn("freeway") ? PARAPET_LINES : icy ? [] : FENCES,
+      x,
+      z,
+      dx,
+      dz,
+    ).filter((f) => y < f.top && isOutwards(f, dx, dz))
     : [
       ...WALL_SIDES.filter((_, i) =>
         isStanding(walls, i) && y < WALL_THINGS[i].height
@@ -580,17 +625,18 @@ export function placeAt({ progress, aside }: Beside) {
  * usual, from here until this much further on.
  */
 export function roomFrom(progress: number, ahead = 0) {
-  if (!isOn("mountain")) return TRACK_HALF_WIDTH;
+  if (isOn("wharf") || isOn("speedway")) return TRACK_HALF_WIDTH;
   let room = TRACK_HALF_WIDTH;
   for (let on = 0; on <= ahead; on += 3) {
-    const { left, right } = edgesAt(progress + on);
-    room = Math.min(room, left.to, right.to);
+    const { left, right } = roadEdges(progress + on);
+    room = Math.min(room, left, right);
   }
   return room;
 }
 
 /** From the middle of the road to its edges, for driving on. */
 export function roadEdges(progress: number) {
+  if (isOn("freeway")) return clearAt(progress);
   if (!isOn("mountain")) {
     const half = isOn("speedway") ? HALF_WIDTH : TRACK_HALF_WIDTH;
     return { left: half, right: half };
@@ -718,11 +764,17 @@ const LIMITS: Record<TrackName, Limits> = {
   mountain: { inView: 25, behind: 50 },
   // Being left behind is the only way to go out.
   speedway: { inView: 30, behind: 45 },
+  freeway: { inView: 30, behind: 55 },
 };
 const COURSES = {
   wharf: { guide: WHARF, starts: WHARF_STARTS, pickups: WHARF_PICKUPS },
   mountain: { guide: PASS, starts: PASS_STARTS, pickups: PASS_PICKUPS },
   speedway: { guide: OVAL, starts: OVAL_STARTS, pickups: OVAL_PICKUPS },
+  freeway: {
+    guide: FREEWAY,
+    starts: FREEWAY_STARTS,
+    pickups: FREEWAY_PICKUPS,
+  },
 };
 export let MAX_IN_VIEW = LIMITS[inUse].inView;
 export let MAX_BEHIND = LIMITS[inUse].behind;

@@ -116,7 +116,11 @@ export function seeThrough<T extends THREE.Material>(material: T) {
       .replace(
         "#include <project_vertex>",
         `#include <project_vertex>
-        vNear = vec2(-mvPosition.z, (modelMatrix * vec4(transformed, 1.0)).y);`,
+        vec4 placed = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          placed = instanceMatrix * placed;
+        #endif
+        vNear = vec2(-mvPosition.z, (modelMatrix * placed).y);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(

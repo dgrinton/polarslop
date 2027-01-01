@@ -17,6 +17,7 @@ import {
   VALLEY,
 } from "../shared/mountain.ts";
 import { isIcy, type TrackName } from "../shared/track.ts";
+import { showFreeway } from "./freeway.ts";
 import { buildLodge } from "./lodge.ts";
 import { DRAWN_NOISE, noisePicture } from "./noise_picture.ts";
 import {
@@ -547,8 +548,15 @@ export function showTrack(track: TrackName) {
     scene.add(mountain);
   }
   showSpeedway(track === "speedway", isIcy());
+  showFreeway(track === "freeway");
   showWeather(
-    track !== "speedway" ? "snowy" : isIcy() ? "overcast" : "clear",
+    track === "freeway"
+      ? "night"
+      : track !== "speedway"
+      ? "snowy"
+      : isIcy()
+      ? "overcast"
+      : "clear",
   );
   if (mountain) mountain.visible = track === "mountain";
   if (track !== "mountain") return;

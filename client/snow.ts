@@ -80,7 +80,7 @@ scene.add(snow);
 
 /** Call once the camera is in place. */
 export function updateSnow(dt: number) {
-  snow.visible = !isOn("speedway") || isIcy();
+  snow.visible = isIcy() || isOn("wharf") || isOn("mountain");
   if (!snow.visible) return;
   const { middle, fallen, seconds } = material.uniforms;
   seconds.value += dt;

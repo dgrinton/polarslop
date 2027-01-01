@@ -62,7 +62,7 @@ const KICK_SPEED = 4;
 /** But not again right away. */
 const KICK_PAUSE = 0.4;
 
-interface Piece {
+export interface Piece {
   position: THREE.Vector3;
   turn: THREE.Quaternion;
   velocity: THREE.Vector3;
@@ -92,11 +92,11 @@ debris.add(shardMesh);
 const SHARD_HALF = new THREE.Vector3(0.11, 0.11, 0.01);
 
 const spread = (width: number) => (Math.random() - 0.5) * width;
-const anyWay = (most: number) =>
+export const anyWay = (most: number) =>
   new THREE.Vector3(spread(2 * most), spread(2 * most), spread(2 * most));
 
 /** Push a piece towards the nearest edge, after a hit at some speed. */
-function pushToEdge({ position, velocity }: Piece, speed: number) {
+export function pushToEdge({ position, velocity }: Piece, speed: number) {
   const { x, z } = position;
   const ways = Array.from({ length: EDGE_WAYS }, (_, i) => {
     const angle = i / EDGE_WAYS * 2 * Math.PI;
@@ -206,7 +206,8 @@ function flatten({ turn, half }: Piece, dt: number) {
   turn.slerp(flat, 1 - Math.exp(-FLATTENING * dt)).normalize();
 }
 
-function move(p: Piece, walls: Standing | undefined, dt: number) {
+/** For a tick, or however long a frame takes. */
+export function move(p: Piece, walls: Standing | undefined, dt: number) {
   const { position, velocity, spin, turn, half } = p;
   p.age += dt;
   velocity.y -= GRAVITY * dt;
@@ -231,8 +232,10 @@ function move(p: Piece, walls: Standing | undefined, dt: number) {
     turn.premultiply(step.setFromAxisAngle(axis, rate * dt)).normalize();
   }
 
-  const ground = groundAt(position.x, position.z, walls ?? ALL_WALLS) ??
-    groundBelow(position.x, position.z);
+  const { x, y, z } = position;
+  const road = groundAt(x, z, walls ?? ALL_WALLS);
+  // Once it's below the edge of the road, that's no use to it.
+  const ground = road && y >= road.y - MAX_DEPTH ? road : groundBelow(x, z, y);
   if (!ground) return;
   const up = upwards(turn);
   const reach = Math.abs(up.x) * half.x + Math.abs(up.y) * half.y +

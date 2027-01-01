@@ -51,6 +51,7 @@ let isHeld = false;
 /** What to circle behind the menus, and from how far. */
 const WHARF_VIEW = { x: 0, y: 0, z: 0, away: 60, up: 28 };
 const MOUNTAIN_VIEW = { x: 145, y: 32, z: 110, away: 75, up: 45 };
+const FREEWAY_VIEW = { x: -150, y: 14, z: 30, away: 75, up: 42 };
 const SPEEDWAY_VIEW = { x: 0, y: 0, z: 90, away: 130, up: 50 };
 
 /** Behind the start screen: circle slowly over the middle of the track. */
@@ -60,6 +61,8 @@ export function showAround(seconds: number) {
     ? WHARF_VIEW
     : isOn("mountain")
     ? MOUNTAIN_VIEW
+    : isOn("freeway")
+    ? FREEWAY_VIEW
     : SPEEDWAY_VIEW;
   camera.position.set(
     x + Math.sin(angle) * away,

@@ -19,6 +19,8 @@ import {
 
 /** How far the middle of a car stays from the edges of the road. */
 const MARGIN = 3;
+/** But where the road is narrow, lanes and the middle are only this far in. */
+const LEAST_MARGIN = 2;
 /** The line is a loop of points about this far apart, in metres. */
 const GAP = 3;
 /** It's found roughly first: every so many of those points, then more of them. */
@@ -52,14 +54,18 @@ function smoothLine(count: number, margin: number, lane: number) {
     const progress = i * LAP_LENGTH / count;
     const { x, z } = centreline(progress);
     const { left, right } = roadEdges(progress);
+    const near = Math.min(margin, LEAST_MARGIN);
+    const on = Math.max(near - left, Math.min(right - near, lane));
     return {
       ...{ x, z, right: rightOf(headingAt(progress)) },
       // To the right of the middle. The same place twice where it's too narrow.
-      least: Math.min(lane, margin - left),
-      most: Math.max(lane, right - margin),
+      least: Math.min(on, margin - left),
+      most: Math.max(on, right - margin),
     };
   });
-  const aside = posts.map(() => lane);
+  const aside = posts.map(({ least, most }) =>
+    Math.max(least, Math.min(most, lane))
+  );
   const at = (i: number) => {
     const k = (i + count) % count;
     const { x, z, right } = posts[k];

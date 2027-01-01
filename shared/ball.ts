@@ -113,8 +113,8 @@ function roll(ball: Ball, { walls }: World) {
   const isGone = hasFallen(ball);
   if (isGone && hasSea()) return tipOver(ball);
   const at: Vec = [ball.x, ball.y, ball.z];
-  const ground = (x: number, z: number) =>
-    isGone ? groundBelow(x, z) : groundAt(x, z, walls);
+  const ground = (x: number, z: number, y: number) =>
+    isGone ? groundBelow(x, z, y) : groundAt(x, z, walls);
   const touch = touching(ground, at);
   if (touch) {
     const { depth, normal } = touch;

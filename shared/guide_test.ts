@@ -80,3 +80,17 @@ Deno.test("bends need to fit between their corners", () => {
     createGuide(CORNERS.map((corner) => ({ ...corner, radius: 200 })))
   );
 });
+
+Deno.test("a guide line can climb between heights anywhere on the lap", () => {
+  const heights = [{ at: 20, y: 3 }, { at: 60, y: 9 }, { at: 90, y: 1 }];
+  const hilly = createGuide(CORNERS, heights);
+  for (const { at, y } of heights) {
+    assertAlmostEquals(hilly.heightAt(at).y, y);
+    assertAlmostEquals(hilly.heightAt(at + hilly.length).y, y);
+  }
+  assertAlmostEquals(
+    hilly.heightAt(0).y,
+    hilly.heightAt(hilly.length - 1e-6).y,
+    1e-3,
+  );
+});
