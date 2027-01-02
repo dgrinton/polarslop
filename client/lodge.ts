@@ -3,68 +3,40 @@
 import * as THREE from "three";
 import { rightOf } from "../shared/guide.ts";
 import { edgesAt, LODGE, PASS } from "../shared/mountain.ts";
-import type { Position } from "./car_parts.ts";
+import {
+  addIronRoof,
+  addWalls as addCladding,
+  EAVES,
+  RUBBLE,
+} from "./houses.ts";
 import { HULL, Kit } from "./kit.ts";
 import { NOT_REFLECTED } from "./scene.ts";
 
-const LOGS = 0x6b4a33;
-const DARK_LOGS = 0x4a3325;
-const STONE = 0x7f8588;
-const TILES = 0x3a4047;
+const WALL = 0xa89a86;
+const POSTS = 0x5b4938;
+const IRON = 0x8fa399;
 const SNOW = 0xf3f8fb;
 const WARM = 0xffd58a;
 const UNLIT = 0x33424e;
-const FRAME = 0xe9e2d2;
+const FRAME = 0x33383b;
 const DOOR = 0x9b3a2c;
 const SKIS = [0xc9382b, 0x2d6d9e, 0xe0a423];
 
 /** Each wing: along the road, and how far it reaches out over the drop. */
 const WIDE = 9.8;
 const DEEP = 7.5;
-/** Its foot is stone up to here, and goes down this far to meet the slope. */
-const FOOT = 0.8;
+/** Its foot goes down this far to meet the slope. */
 const FOOTING = 10.5;
 /** On the side of the valley it has this many more floors, this high. */
 const FLOORS_BELOW = 3;
 const FLOOR = 2.6;
-/** How far the roof sticks out, and how thick the snow on it is. */
-const EAVES = 0.9;
-const SNOW_DEPTH = 0.38;
+/** How far the roof goes up. */
 const RISE = 2.9;
 /** The one in the middle has its steep gable towards the road. */
 const GABLE_RISE = 5.4;
 
 // Here +x is towards the road, with the front of the building at 0, and z goes
 // along it.
-
-/** A roof with its ridge along z, or towards the road. */
-export function addRoof(
-  kit: Kit,
-  [across, rise, length]: Position,
-  at: Position,
-  isFacing: boolean,
-) {
-  const shape = (wide: number, high: number) =>
-    new THREE.Shape([
-      new THREE.Vector2(-wide / 2, 0),
-      new THREE.Vector2(wide / 2, 0),
-      new THREE.Vector2(0, high),
-    ]);
-  const roof = (wide: number, high: number, long: number) => {
-    const g = new THREE.ExtrudeGeometry(shape(wide, high), {
-      depth: long,
-      bevelEnabled: false,
-    }).translate(0, 0, -long / 2);
-    return isFacing ? g.rotateY(Math.PI / 2) : g;
-  };
-  const [x, y, z] = at;
-  kit.add(roof(across, rise, length), TILES, at);
-  kit.add(roof(across - 0.3, rise - 0.05, length - 0.35), SNOW, [
-    x,
-    y + SNOW_DEPTH,
-    z,
-  ]);
-}
 
 /** On the front, with a frame round it and a bar across. */
 function addWindow(
@@ -83,22 +55,29 @@ function addWindow(
 }
 
 function addWalls(kit: Kit, height: number, wide: number) {
-  kit.box([DEEP + 0.3, FOOT + FOOTING, wide + 0.1], STONE, [
-    -DEEP / 2,
-    (FOOT - FOOTING) / 2,
-    0,
-  ]);
-  // Further down it's of wood again, with windows all round.
+  // Of stone at the bottom, and boards from there, with windows all round.
   const below = FLOORS_BELOW * FLOOR;
-  kit.box([DEEP + 0.4, below, wide + 0.2], LOGS, [
-    ...[-DEEP / 2 - 0.1, -0.3 - below / 2, 0] as const,
-  ], { surface: "planks" });
+  const foot = -0.3 - below;
+  addCladding(
+    kit,
+    [DEEP + 0.6, foot + FOOTING, wide + 0.3],
+    RUBBLE,
+    [-DEEP / 2 - 0.1, (foot - FOOTING) / 2, 0],
+    "rubble",
+  );
+  addCladding(
+    kit,
+    [DEEP + 0.3, below + 0.3, wide + 0.2],
+    WALL,
+    [-DEEP / 2 - 0.15, foot / 2, 0],
+    "boards",
+  );
   const back = -DEEP - 0.3;
   const end = wide / 2 + 0.1;
   for (let floor = 0; floor < FLOORS_BELOW; floor++) {
     const y = -0.3 - (floor + 0.5) * FLOOR;
-    kit.box([DEEP + 0.5, 0.16, wide + 0.3], DARK_LOGS, [
-      ...[-DEEP / 2 - 0.1, y - FLOOR / 2, 0] as const,
+    kit.box([DEEP + 0.4, 0.16, wide + 0.4], POSTS, [
+      ...[-DEEP / 2 - 0.15, y - FLOOR / 2, 0] as const,
     ]);
     [-3.3, -1.1, 1.1, 3.3].forEach((z, i) => {
       const isLit = (i + floor + Math.round(height)) % 3 > 0;
@@ -117,16 +96,13 @@ function addWalls(kit: Kit, height: number, wide: number) {
       });
     }
   }
-  const rows = Math.round((height - FOOT) / 0.45);
-  for (let row = 0; row < rows; row++) {
-    const high = (height - FOOT) / rows;
-    // Logs, one on top of the other.
-    kit.box([DEEP - (row % 2) * 0.1, high, wide], row % 2 ? DARK_LOGS : LOGS, [
-      -DEEP / 2,
-      FOOT + (row + 0.5) * high,
-      0,
-    ]);
-  }
+  addCladding(
+    kit,
+    [DEEP, height, wide],
+    WALL,
+    [-DEEP / 2, height / 2, 0],
+    "boards",
+  );
 }
 
 /** Little lamps in a row under the edge of the roof. */
@@ -138,30 +114,31 @@ function addLights(kit: Kit, y: number, x: number) {
 
 function buildWing(kit: Kit, height: number, index: number) {
   addWalls(kit, height, WIDE);
-  addRoof(
+  addIronRoof(
     kit,
     [DEEP + 2 * EAVES, RISE, WIDE + 0.3],
     [-DEEP / 2, height, 0],
-    false,
+    { isFacing: false, color: IRON, wall: WALL, ends: 0.15 },
   );
   [-3.3, -1.1, 1.1, 3.3].forEach((z, i) =>
     addWindow(kit, 2.1, z, [1.15, 1.3], (i + index) % 3 !== 0)
   );
   addLights(kit, height - 0.15, EAVES - 0.1);
   if (index !== 1) return;
-  // A chimney.
+  // A chimney up the back, from the ground. It covers a window on each floor.
   const top = height + RISE + 1.5;
-  kit.box([1.3, top, 1.5], STONE, [-DEEP / 2 - 1.2, top / 2, -2]);
-  kit.box([1.6, 0.3, 1.8], SNOW, [-DEEP / 2 - 1.2, top + 0.1, -2]);
+  const at = [-DEEP - 0.6, (top - FOOTING) / 2, -1.1] as const;
+  addCladding(kit, [1.5, top + FOOTING, 1.8], RUBBLE, [...at], "rubble");
+  kit.box([1.7, 0.3, 2], SNOW, [at[0], top + 0.1, at[2]]);
 }
 
 function buildMiddle(kit: Kit, height: number) {
   addWalls(kit, height, WIDE);
-  addRoof(
+  addIronRoof(
     kit,
     [WIDE + 2 * EAVES, GABLE_RISE, DEEP + 2 * EAVES],
     [-DEEP / 2, height, 0],
-    true,
+    { isFacing: true, color: IRON, wall: WALL, ends: 0.02 },
   );
   // Glass all the way up the gable, with beams in front of it.
   const front = EAVES + 0.06;
@@ -174,27 +151,27 @@ function buildMiddle(kit: Kit, height: number) {
       ]),
       { depth: 0.05, bevelEnabled: false },
     ).rotateY(Math.PI / 2);
-  kit.add(pane(6.4, 3.6), WARM, [front - 0.03, height + 0.45, 0], {
+  kit.add(pane(6.4, 3.6), WARM, [front - 0.08, height + 0.45, 0], {
     isLit: true,
   });
   for (const z of [-1.6, 0, 1.6]) {
     const high = 3.6 * (1 - Math.abs(z) / 3.2);
-    kit.box([0.12, high, 0.14], DARK_LOGS, [
+    kit.box([0.12, high, 0.14], POSTS, [
       front + 0.03,
       height + 0.45 + high / 2,
       z,
     ]);
   }
-  kit.box([0.12, 0.16, 6.4], DARK_LOGS, [front + 0.03, height + 0.45, 0]);
+  kit.box([0.12, 0.16, 6.4], POSTS, [front + 0.03, height + 0.45, 0]);
   for (const way of [-1, 1]) {
     kit.beam(
       [front + 0.05, height + 0.1, way * (WIDE / 2 + EAVES - 0.1)],
       [front + 0.05, height + GABLE_RISE, 0],
       0.26,
-      LOGS,
+      POSTS,
     );
     // The posts that hold it up.
-    kit.box([0.3, height, 0.3], LOGS, [0.1, height / 2, way * 4.5]);
+    kit.box([0.3, height, 0.3], POSTS, [0.1, height / 2, way * 4.5]);
   }
   for (const z of [-3.1, 3.1]) {
     addWindow(kit, 2.1, z, [1.3, 1.5], true);
@@ -203,7 +180,7 @@ function buildMiddle(kit: Kit, height: number) {
   addWindow(kit, 4.8, 0, [1.2, 1.5], true);
   kit.box([0.12, 2.5, 2.1], FRAME, [0.02, 1.25, 0]);
   kit.box([0.12, 2.3, 1.8], DOOR, [0.07, 1.15, 0]);
-  kit.box([0.14, 2.3, 0.06], DARK_LOGS, [0.09, 1.15, 0]);
+  kit.box([0.14, 2.3, 0.06], POSTS, [0.09, 1.15, 0]);
   // The same firm as the ship.
   kit.box([0.1, 0.85, 3.4], HULL, [0.14, 3.35, 0], { surface: "name" });
   kit.box([0.3, 0.12, 3.6], SNOW, [0.12, 3.84, 0]);

@@ -11,7 +11,7 @@ import { onMirror } from "./mirror.ts";
 import { wharf } from "./scene.ts";
 
 const WIDTH = 1024;
-const HEIGHT = 512;
+const HEIGHT = 1024;
 type Patch = [x: number, y: number, wide: number, high: number];
 /** In pixels of the picture, from its top left. */
 const PATCHES = {
@@ -21,6 +21,9 @@ const PATCHES = {
   shutter: [768, 0, 256, 256],
   planks: [0, 256, 512, 256],
   name: [512, 256, 360, 90],
+  boards: [0, 512, 512, 256],
+  rubble: [512, 512, 512, 256],
+  iron: [0, 768, 512, 256],
 } satisfies Record<string, Patch>;
 export type Surface = keyof typeof PATCHES;
 /** Behind the ship's name, in the colour of its hull. */
@@ -79,6 +82,54 @@ function picture() {
     const shade = 205 + (i * 37) % 46;
     fill(`rgb(${shade},${shade},${shade})`, i * 32, 256, 32, 256);
     fill("#6d6d6d", i * 32, 256, 2, 256);
+  }
+  // Weatherboards, each in the shadow of the one above.
+  const boards = 16;
+  for (let i = 0; i < boards; i++) {
+    const y = 512 + i * 16;
+    const shade = 222 + (i * 29) % 28;
+    fill(`rgb(${shade},${shade},${shade})`, 0, y, 512, 16);
+    fill("#6f6f6f", 0, y, 512, 3);
+    fill("#fff", 0, y + 13, 512, 2);
+    fill("#a0a0a0", (i * 197) % 500, y + 3, 2, 13);
+  }
+  // Stones of all sizes, with gaps in between.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(512, 512, 512, 256);
+  ctx.clip();
+  fill("#6c6762", 512, 512, 512, 256);
+  for (let row = 0; row < 9; row++) {
+    for (let i = -1; i < 14; i++) {
+      const n = (row * 53 + i * 97 + 300) % 101;
+      const shade = 185 + n * 7 % 70;
+      const warm = n % 3 * 8;
+      ctx.fillStyle = `rgb(${shade},${shade - warm},${shade - 2 * warm})`;
+      ctx.beginPath();
+      ctx.ellipse(
+        512 + (i + 0.5 * (row % 2)) * 40 + n % 9,
+        512 + row * 30 + 12 + n % 7,
+        ...[
+          18 + n % 6,
+          13 + n % 4,
+          (n % 11 - 5) * 0.06,
+          0,
+          Math.PI * 2,
+        ] as const,
+      );
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+  // Corrugated iron, in sheets.
+  const waves = 32;
+  for (let i = 0; i < waves; i++) {
+    const x = i * 16;
+    fill("#a2a2a2", x, 768, 4, 256);
+    fill("#dcdcdc", x + 4, 768, 4, 256);
+    fill("#fff", x + 8, 768, 4, 256);
+    fill("#c6c6c6", x + 12, 768, 4, 256);
+    if (i % 8 === 0) fill("#8a8a8a", x, 768, 2, 256);
   }
   ctx.font = "900 62px sans-serif";
   ctx.textAlign = "center";
