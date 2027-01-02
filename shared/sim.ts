@@ -142,6 +142,14 @@ const YAW_DAMPING = 2.5;
 /** Catching one takes some skill, though: steering into it loses this part. */
 const CATCH_LOSS = 0.2;
 /**
+ * And the further sideways a car is, the more it spins freely: this part is gone
+ * in a big slide. The higher, the sooner it's too late to catch one.
+ */
+const SLIDE_LOSS = 0.7;
+/** Between these angles, in radians. */
+const SMALL_SLIDE = 0.3;
+const BIG_SLIDE = 0.9;
+/**
  * Flat out, cars are nervous: from FAST_SPEED on, only this part of CASTER is
  * left. The rest fades over the FAST_FADE m/s before that. The lower it is, the
  * less it takes to spin on a straight.
@@ -786,9 +794,12 @@ function drive(
     twist(car, plus(plus([0, 0, 0], ahead, axle), normal, lean), push);
   });
   [car.vx, car.vy, car.vz] = plus(velocity, total);
+  const sideways = Math.atan2(Math.abs(side), Math.abs(forward));
+  const sliding = (sideways - SMALL_SLIDE) / (BIG_SLIDE - SMALL_SLIDE);
   car.yawRate *= Math.exp(
     -YAW_DAMPING * (1 - SPIN_FREE * spin + CALM_DAMPING * calm) *
       (isCountering ? 1 - CATCH_LOSS * Math.abs(car.steering) : 1) *
+      (1 - SLIDE_LOSS * Math.max(0, Math.min(1, sliding))) *
       (oiled ? OILED_GRIP : 1) * time,
   );
 }

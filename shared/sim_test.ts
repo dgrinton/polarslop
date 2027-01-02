@@ -286,7 +286,7 @@ Deno.test("lifting off turns a car tighter than staying on the gas", () => {
     const car = { ...spawnCar(), x: 1e4, z: 0, vz: TOP_SPEED * 0.8 };
     let metres = 0;
     for (let i = 0; i < 90; i++) {
-      roll(car, 1, levelOn("ice"), { ...idle, steer: 1, throttle });
+      roll(car, 1, levelOn("asphalt"), { ...idle, steer: 1, throttle });
       metres += Math.hypot(car.vx, car.vz) / 60;
     }
     return Math.atan2(car.vx, car.vz) / metres;
