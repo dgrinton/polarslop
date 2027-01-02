@@ -17,6 +17,7 @@ import {
   PASS_STARTS,
   PLOUGH,
   ROADWORKS,
+  shoulder,
   TOWN_HOUSES,
   TRUCK,
   VALLEY,
@@ -41,6 +42,7 @@ import {
   nearestRoad,
   placeAt,
   roadEdges,
+  rockNear,
   STARTS,
   surfaceAt,
   useTrack,
@@ -149,21 +151,32 @@ onMountain("the houses by the drop have ground behind them", () => {
   }
 });
 
-onMountain("there's ice from near the top until just past the hairpin", () => {
-  const isIce = places.map((p) => {
-    const { x, z } = placeAt({ progress: p, aside: 0 });
-    return nearestRoad(x, z).material === "ice";
-  });
+const materialAt = (progress: number, aside: number) => {
+  const { x, z } = placeAt({ progress, aside });
+  return nearestRoad(x, z).material;
+};
+
+onMountain("there's ice from near the top until halfway round a bend", () => {
+  const isIce = places.map((p) => materialAt(p, 0) === "ice");
   const first = isIce.indexOf(true);
   const last = isIce.lastIndexOf(true);
   assert(isIce.slice(first, last + 1).every((ice) => ice));
   const height = (p: number) => PASS.heightAt(p).y;
   const top = places.reduce((a, b) => height(b) > height(a) ? b : a);
   assert(first < top && height(first) > 0.7 * height(top));
-  const hairpin = LODGE.at(-1)!.progress;
-  assert(last > hairpin && last < hairpin + 80);
-  assert(last < ROADWORKS.at - ROADWORKS.length);
+  assert(last > top && last < TOWN_HOUSES[0].progress);
 });
+
+onMountain(
+  "the hairpin has asphalt on the inside, and snow further out",
+  () => {
+    const hairpin = LODGE[(LODGE.length - 1) / 2].progress;
+    for (const aside of [-5, 0, 5]) {
+      assertEquals(materialAt(hairpin, aside), "asphalt");
+    }
+    assertEquals(materialAt(hairpin, edgesAt(hairpin).right.to - 2), "snow");
+  },
+);
 
 onMountain("cars wait on a sloping grid without rolling off", () => {
   const game = newGame(1);
@@ -293,13 +306,14 @@ function hitPlough(off: number, speed: number) {
   car.heading = headingAt(progress);
   car.vx = Math.sin(car.heading) * speed;
   car.vz = Math.cos(car.heading) * speed;
-  let least = aside, highest = 0;
+  let least = aside, highest = 0, lean = 0;
   for (let i = 0; i < 60 * 3 && !isOut(car); i++) {
     stepCar(car, { ...IDLE, throttle: i < 30 ? 1 : 0 });
     least = Math.min(least, besideTrack(car.x, car.z).aside);
     highest = Math.max(highest, heightAbove(car));
+    lean = Math.min(lean, car.roll);
   }
-  return { car, least, highest, aside };
+  return { car, least, highest, aside, lean };
 }
 
 onMountain(
@@ -309,10 +323,19 @@ onMountain(
       const { car, least, aside, highest } = hitPlough(-1.5, speed);
       assert(!isOut(car), `${speed}`);
       assert(least < aside - 1.5, `only to ${least}`);
-      assert(highest < 1.5, `${highest}`);
+      // Nothing like the other side.
+      assert(highest < hitPlough(1.5, speed).highest / 2, `${highest}`);
     }
   },
 );
+
+onMountain("that tips them up on the two wheels away from it", () => {
+  const { car, lean } = hitPlough(-1.5, 28);
+  assert(lean < -0.3, `${lean}`);
+  assert(!isFlipped(car));
+  // Slowly, it's only a bump.
+  assert(hitPlough(-1.5, 8).lean > lean / 2);
+});
 
 onMountain("the other side of its blade throws them off the mountain", () => {
   let last = 0;
@@ -352,6 +375,32 @@ onMountain("the boulders at the edges of the road stop cars", () => {
   // None of them are in the way of the pickups.
   for (const { x, z } of PASS_PICKUPS) {
     assertEquals(nearestRoad(x, z).distance, 0);
+  }
+});
+
+onMountain("the boulders by the drop are solid at their ends too", () => {
+  for (const { progress, length } of BOULDERS_RIGHT) {
+    for (const way of [1, -1]) {
+      for (const out of [0.5, 1.5, 2.5]) {
+        const from = progress - way * (length / 2 + 7);
+        const aside = edgesAt(from).right.to + out;
+        const { x, z } = placeAt({ progress: from, aside });
+        const car = { ...spawnCar(), x, z, y: shoulder(x, z)!.y };
+        car.heading = headingAt(from) + (way > 0 ? 0 : Math.PI);
+        car.vx = Math.sin(car.heading) * 25;
+        car.vz = Math.cos(car.heading) * 25;
+        let hits = 0;
+        for (let i = 0; i < 40; i++) {
+          const { vx, vz } = car;
+          stepCar(car, IDLE);
+          if (Math.hypot(car.vx - vx, car.vz - vz) > 5) hits++;
+          const rock = rockNear(car.x, car.y, car.z, 5);
+          // Hardly into it, and never through it.
+          if (rock) assert(rock.distance > 0.5, `${progress}, ${out}`);
+        }
+        assert(hits > 0, `missed ${progress}, ${out}`);
+      }
+    }
   }
 });
 

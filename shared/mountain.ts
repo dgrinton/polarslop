@@ -37,8 +37,8 @@ const SNOWY_EDGE = 0.8;
 export const ICY_FROM = 31.5;
 /** ...over the top, which is here along the lap... */
 export const TOP = 820;
-/** ...and down to here, just past the hairpin. */
-export const ICY_UNTIL = 1125;
+/** ...and down to here, halfway round the last bend before the town. */
+export const ICY_UNTIL = 917;
 /** Cars can hang over the edge by this much before they fall. */
 const LEEWAY = 0.6;
 
@@ -54,8 +54,6 @@ export interface Stretch {
   right?: number;
   /** Cleared of snow all the way across. */
   isCleared?: boolean;
-  /** What's added on the right is concrete, like in the yards of the wharf. */
-  isYard?: boolean;
 }
 /** The middle of the hairpin. */
 const HAIRPIN = 1068;
@@ -71,10 +69,8 @@ const WIDER: readonly Stretch[] = [
   { at: 826, length: 44, ramp: 24, right: 9, isCleared: true },
   // A shoulder on the outside of the last bend before the hairpin.
   { at: 928, length: 60, ramp: 26, left: 6.5 },
-  {
-    ...{ at: HAIRPIN, length: 50, ramp: 16, right: 9 },
-    ...{ isCleared: true, isYard: true },
-  },
+  // In front of the lodge, under snow.
+  { at: HAIRPIN, length: 50, ramp: 16, right: 9 },
   { at: 1366, length: 30, ramp: 22, right: 4.5 },
 ];
 /**
@@ -141,7 +137,7 @@ export const BANKED: readonly Banked[] = [
   { at: 471, length: 58, ramp: 24, camber: toLeft(5) },
   { at: 558, length: 42, ramp: 24, camber: toRight(6.5) },
   { at: 641, length: 56, ramp: 24, camber: toLeft(6.5) },
-  // The last one before the hairpin, on ice.
+  // The last one before the hairpin, where the ice ends.
   { at: 920, length: 66, ramp: 30, camber: toRight(6.5) },
   { at: 1366, length: 44, ramp: 20, camber: toLeft(5) },
 ];
@@ -164,8 +160,6 @@ const edgeAt = (
   change: far * turn * Math.cos(progress * turn),
   /** Snow lies further out than this. */
   cleared: CLEARED,
-  /** Inside that, it's concrete further out than this. */
-  paved: Infinity,
 });
 type Edge = Readonly<ReturnType<typeof edgeAt>>;
 interface Edges {
@@ -198,7 +192,6 @@ function findEdges(progress: number): Edges {
       edge.to += more * part;
       edge.change += more * change;
       if (s.isCleared) edge.cleared += more * part;
-      if (s.isYard && more > 0) edge.paved = TO_DROP - SNOWY_EDGE;
     }
   }
   left.cleared = Math.min(left.cleared, left.to - SNOWY_EDGE);
@@ -274,7 +267,7 @@ export const TOWN_HOUSES: readonly Building[] = [
 ];
 /**
  * Granite boulders as big as houses, right at the edge of the drop, on the other
- * side of the mountain. They stop cars just like those.
+ * side of the mountain. They stop cars from every side.
  */
 export const BOULDERS_RIGHT: readonly Building[] = [
   { progress: 150, length: 10, height: 5 },
@@ -282,7 +275,7 @@ export const BOULDERS_RIGHT: readonly Building[] = [
   { progress: 505, length: 11, height: 5 },
   { progress: 664, length: 10, height: 5 },
 ];
-const BUILDINGS = [...LODGE, ...TOWN_HOUSES, ...BOULDERS_RIGHT];
+const BUILDINGS = [...LODGE, ...TOWN_HOUSES];
 const buildingAt = (progress: number) =>
   BUILDINGS.find((b) => Math.abs(progress - b.progress) <= b.length / 2 + 1e-9);
 const topOf = ({ progress, height }: Building) =>
@@ -309,8 +302,133 @@ export function roomAt(progress: number) {
   return { left: left.to, right: right.to + CLEAR_OF_PLOUGH.right! * part };
 }
 
+/** What something solid looks like from above, clockwise round its middle. */
+type Shape = readonly (readonly [right: number, ahead: number])[];
+type Flat = { x: number; z: number };
+
+/** The sides of that, as straight lines, when it stands somewhere. */
+function sidesOf(
+  shape: Shape,
+  { x, z, right, ahead }: Flat & { right: Flat; ahead: Flat },
+  top: number,
+) {
+  return shape.map((from, i) => {
+    const [a, b] = [from, shape[(i + 1) % shape.length]].map(([r, f]) => ({
+      x: x + right.x * r + ahead.x * f,
+      z: z + right.z * r + ahead.z * f,
+    }));
+    const long = Math.hypot(b.x - a.x, b.z - a.z);
+    return {
+      ...{ x1: a.x, z1: a.z, x2: b.x, z2: b.z, top },
+      /** Straight out of it. */
+      out: { x: -(b.z - a.z) / long, z: (b.x - a.x) / long },
+    };
+  });
+}
+type Side = ReturnType<typeof sidesOf>[number];
+
+/** The nearest place on those sides, if that's within reach, or it's inside. */
+function nearestSide(
+  sides: readonly Side[],
+  x: number,
+  z: number,
+  reach: number,
+) {
+  let nearest = { x, z, distance: Infinity, side: sides[0] };
+  let deepest = -Infinity;
+  let inside = sides[0];
+  for (const side of sides) {
+    const { x1, z1, x2, z2, out } = side;
+    const over = (x - x1) * out.x + (z - z1) * out.z;
+    if (over > deepest) [deepest, inside] = [over, side];
+    const [ex, ez] = [x2 - x1, z2 - z1];
+    const t = ((x - x1) * ex + (z - z1) * ez) / (ex * ex + ez * ez);
+    const on = Math.max(0, Math.min(1, t));
+    const at = { x: x1 + ex * on, z: z1 + ez * on };
+    const distance = Math.hypot(x - at.x, z - at.z);
+    if (distance < nearest.distance) nearest = { ...at, distance, side };
+  }
+  const { distance } = nearest;
+  if (deepest <= 0) {
+    const { out } = inside;
+    return { ...nearest, side: inside, out, distance: deepest };
+  }
+  if (distance >= reach) return null;
+  const out = { x: (x - nearest.x) / distance, z: (z - nearest.z) / distance };
+  return { ...nearest, out };
+}
+
+/**
+ * The front of something straight at the side of the road, clear of its edge. The
+ * road bends, and its edge isn't straight either.
+ */
+export function frontOf(
+  progress: number,
+  wide: number,
+  side: "left" | "right",
+) {
+  const way = side === "left" ? -1 : 1;
+  const middle = PASS.at(progress);
+  const right = rightOf(middle.heading);
+  let most = 0;
+  for (let on = -wide / 2; on <= wide / 2; on += 0.5) {
+    const at = PASS.at(progress + on);
+    const there = rightOf(at.heading);
+    const edge = way * edgesAt(progress + on)[side].to;
+    const x = at.x + there.x * edge - middle.x;
+    const z = at.z + there.z * edge - middle.z;
+    most = Math.max(most, way * (x * right.x + z * right.z));
+  }
+  const aside = way * (most + 0.15);
+  return {
+    x: middle.x + right.x * aside,
+    y: middle.y,
+    z: middle.z + right.z * aside,
+    heading: middle.heading,
+  };
+}
+
+/** How far back the boulders go, and how deep down the slope they're solid. */
+const BOULDER_DEEP = 7.6;
+const BOULDER_FOOT = 6.5;
+/** Flat towards the road, and round at the back, where they're widest. */
+const boulderShape = (length: number): Shape => {
+  const half = length / 2;
+  return [
+    ...[[0, -half], [3, -1.17 * half], [6, -0.8 * half]] as const,
+    ...[[BOULDER_DEEP, -0.3 * half], [BOULDER_DEEP, 0.3 * half]] as const,
+    ...[[6, 0.8 * half], [3, 1.17 * half], [0, half]] as const,
+  ];
+};
+const BOULDERS = BOULDERS_RIGHT.map(({ progress, length, height }) => {
+  const { x, y, z, heading } = frontOf(progress, length, "right");
+  const ahead = { x: Math.sin(heading), z: Math.cos(heading) };
+  const place = { x, z, right: rightOf(heading), ahead };
+  return {
+    ...{ x, y, z, reach: length + BOULDER_DEEP },
+    sides: sidesOf(boulderShape(length), place, y + height),
+  };
+});
+/** The sides of those by the drop, which stop shots too. */
+export const BOULDER_SIDES = BOULDERS.flatMap(({ sides }) => sides);
+
+/** The nearest point of one of those, if that's within reach. */
+export function nearestBoulder(x: number, y: number, z: number, reach: number) {
+  for (const { x: bx, y: by, z: bz, reach: far, sides } of BOULDERS) {
+    if (Math.hypot(x - bx, z - bz) > far + reach) continue;
+    if (y >= sides[0].top || y < by - BOULDER_FOOT) continue;
+    const found = nearestSide(sides, x, z, reach);
+    if (!found) continue;
+    return {
+      ...{ x: found.x, z: found.z, distance: found.distance },
+      ...{ outX: found.out.x, outZ: found.out.z, blade: undefined },
+    };
+  }
+  return null;
+}
+
 /** What the plough looks like from above, from the tip of the blade clockwise. */
-const PLOUGH_SHAPE: readonly [right: number, ahead: number][] = [
+const PLOUGH_SHAPE: Shape = [
   [0, -BLADE.tip],
   [BLADE.half, -BLADE.right],
   [TRUCK.half, TRUCK.back],
@@ -326,21 +444,11 @@ const PLOUGH_PLACE = (() => {
   };
 })();
 /** The sides of it, which stop shots, as straight lines. */
-export const PLOUGH_SIDES = PLOUGH_SHAPE.map((from, i) => {
-  const { x, y, z, right, ahead } = PLOUGH_PLACE;
-  const [a, b] = [from, PLOUGH_SHAPE[(i + 1) % PLOUGH_SHAPE.length]].map(
-    ([r, f]) => ({
-      x: x + right.x * r + ahead.x * f,
-      z: z + right.z * r + ahead.z * f,
-    }),
-  );
-  const long = Math.hypot(b.x - a.x, b.z - a.z);
-  return {
-    ...{ x1: a.x, z1: a.z, x2: b.x, z2: b.z, top: y + BLADE.height },
-    /** Straight out of it. */
-    out: { x: -(b.z - a.z) / long, z: (b.x - a.x) / long },
-  };
-});
+export const PLOUGH_SIDES = sidesOf(
+  PLOUGH_SHAPE,
+  PLOUGH_PLACE,
+  PLOUGH_PLACE.y + BLADE.height,
+);
 /** Straight out of the side of the blade by the drop, and along it, outwards. */
 const [SCOOP] = PLOUGH_SIDES;
 const BLADE_LEFT = PLOUGH_SIDES[PLOUGH_SIDES.length - 1];
@@ -352,34 +460,18 @@ function nearestPlough(x: number, y: number, z: number, reach: number) {
   if (Math.hypot(dx, dz) > BLADE.tip + BLADE.half + reach) return null;
   if (y >= SCOOP.top) return null;
   const aside = dx * right.x + dz * right.z;
-  let nearest = { x, z, distance: Infinity, side: SCOOP };
-  let deepest = -Infinity;
-  let inside = SCOOP;
-  for (const side of PLOUGH_SIDES) {
-    const { x1, z1, x2, z2, out } = side;
-    const over = (x - x1) * out.x + (z - z1) * out.z;
-    if (over > deepest) [deepest, inside] = [over, side];
-    const [ex, ez] = [x2 - x1, z2 - z1];
-    const t = ((x - x1) * ex + (z - z1) * ez) / (ex * ex + ez * ez);
-    const on = Math.max(0, Math.min(1, t));
-    const at = { x: x1 + ex * on, z: z1 + ez * on };
-    const distance = Math.hypot(x - at.x, z - at.z);
-    if (distance < nearest.distance) nearest = { ...at, distance, side };
-  }
-  const isInside = deepest <= 0;
-  if (!isInside && nearest.distance >= reach) return null;
-  let side = isInside ? inside : nearest.side;
+  const nearest = nearestSide(PLOUGH_SIDES, x, z, reach);
+  if (!nearest) return null;
+  let { side } = nearest;
   // The tip is part of both halves of the blade.
   if (dx * ahead.x + dz * ahead.z < -BLADE.right) {
     side = aside > 0 ? SCOOP : BLADE_LEFT;
   }
-  const { distance } = nearest;
   const isBlade = side === SCOOP || side === BLADE_LEFT;
+  const out = isBlade ? side.out : nearest.out;
   return {
-    ...{ x: nearest.x, z: nearest.z },
-    outX: isInside || isBlade ? side.out.x : (x - nearest.x) / distance,
-    outZ: isInside || isBlade ? side.out.z : (z - nearest.z) / distance,
-    distance: isInside ? deepest : distance,
+    ...{ x: nearest.x, z: nearest.z, distance: nearest.distance },
+    ...{ outX: out.x, outZ: out.z },
     /** What happens to cars that run into it. */
     blade: side === SCOOP
       ? "scoop" as const
@@ -485,8 +577,6 @@ const materialAt = (
 ) =>
   aside > right.cleared || aside < -left.cleared
     ? "snow"
-    : aside > right.paved
-    ? "concrete"
     : isIcy(progress, y)
     ? "ice"
     : "asphalt";
@@ -563,12 +653,13 @@ export function passSurface(x: number, z: number): Surface | null {
 }
 
 /**
- * The nearest point of the wall above the rock, of a building, or of the snow
- * plough, within reach.
+ * The nearest point of the wall above the rock, of a building, of a boulder, or
+ * of the snow plough, within reach.
  */
 export function nearestRock(x: number, y: number, z: number, reach: number) {
-  const plough = nearestPlough(x, y, z, reach);
-  if (plough) return plough;
+  const thing = nearestPlough(x, y, z, reach) ??
+    nearestBoulder(x, y, z, reach);
+  if (thing) return thing;
   const { progress, aside } = PASS.beside(x, z);
   const { left, right } = edgesAt(progress);
   const { heading } = PASS.at(progress);

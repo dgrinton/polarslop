@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { rightOf } from "../shared/guide.ts";
 import {
   edgesAt,
+  frontOf,
   landHeight,
   LODGE,
   PASS,
@@ -490,20 +491,9 @@ export function frontAt(
   wide: number,
   side: "left" | "right",
 ) {
-  const way = side === "left" ? -1 : 1;
-  const { heading } = PASS.at(progress);
-  const right = rightOf(heading);
-  const middle = beside(progress, 0);
-  // The road bends, and its edge isn't straight, but the front of a house is.
-  let most = 0;
-  for (let on = -wide / 2; on <= wide / 2; on += 0.5) {
-    const edge = edgesAt(progress + on)[side].to;
-    const { x, z } = beside(progress + on, way * edge);
-    const out = way * ((x - middle.x) * right.x + (z - middle.z) * right.z);
-    most = Math.max(most, out);
-  }
+  const { x, y, z, heading } = frontOf(progress, wide, side);
   return {
-    position: beside(progress, way * (most + 0.15)),
+    position: new THREE.Vector3(x, y, z),
     heading: side === "left" ? heading + Math.PI : heading,
   };
 }

@@ -51,7 +51,7 @@ const YELLOW = 0xe8b02c;
 /** Ice and asphalt are mixed over this much of the climb, in metres up. */
 const BLEND = 2.4;
 /** And over this much of the way down, in metres along the road. */
-const BLEND_LENGTH = 40;
+const BLEND_LENGTH = 20;
 
 /** Then from its top to where the grid takes over, in even steps. */
 const ABOVE = 3;
@@ -170,19 +170,19 @@ const roadMaterial = withShader(
   {
     declare: `
       attribute vec4 across;
-      attribute vec2 paved;
-      varying vec2 vPaved;
+      attribute float middle;
+      varying float vMiddle;
       varying vec4 vAcross;
       varying vec3 vPlace;`,
-    set: "vAcross = across;\nvPaved = paved;\nvPlace = position;",
+    set: "vAcross = across;\nvMiddle = middle;\nvPlace = position;",
   },
   {
     // across: how far to the right of the middle, how far that is from where the
     // snow starts on the left and on the right, and how far along the lap.
-    // paved: how far inside the concrete, and how high the middle is.
+    // middle: how high the middle of the road is.
     declare: `
       varying vec4 vAcross;
-      varying vec2 vPaved;
+      varying float vMiddle;
       varying vec3 vPlace;
       float icy = 0.0;
       float snowy = 0.0;`,
@@ -191,14 +191,12 @@ const roadMaterial = withShader(
       float patches = clouds(flatAt * 0.28);
       float fine = clouds(flatAt * 1.7);
       // First in patches, which join up further on.
-      float cold = (vPaved.y - float(${ICY_FROM})) / float(${BLEND});
+      float cold = (vMiddle - float(${ICY_FROM})) / float(${BLEND});
       if (vAcross.w > float(${TOP})) {
         cold = (float(${ICY_UNTIL}) - vAcross.w) / float(${BLEND_LENGTH});
       }
       icy = smoothstep(-0.09, 0.09,
         cold + 1.3 * (patches - 0.5) + 0.25 * (fine - 0.5));
-      // Not on the concrete.
-      icy *= step(vPaved.x, 0.0);
       float frost = smoothstep(-0.9, 0.2, cold + 0.8 * (fine - 0.5));
       float grain = hash(floor(flatAt * 9.0));
       vec3 tar = ${glsl(ROAD_COLORS.asphalt)}
@@ -206,14 +204,6 @@ const roadMaterial = withShader(
       tar = mix(tar, ${glsl(0x93a3ae)}, 0.45 * frost);
       float dash = step(abs(vAcross.x), 0.14) * step(fract(vAcross.w / 7.5), 0.4);
       tar = mix(tar, ${glsl(PAINT)}, dash * (0.6 + 0.3 * fine));
-      // Slabs, with a painted line where they start.
-      vec2 slab = abs(fract(vec2(vAcross.x, vAcross.w * 2.2) / 4.0) - 0.5);
-      float joint = smoothstep(0.485, 0.495, max(slab.x, slab.y));
-      vec3 yard = ${glsl(ROAD_COLORS.concrete)}
-        * (0.8 + 0.22 * patches + 0.1 * (grain - 0.5)) * (1.0 - 0.3 * joint);
-      yard = mix(yard, ${glsl(YELLOW)},
-        0.8 * step(vPaved.x, 0.3) * step(0.25, fine));
-      tar = mix(tar, yard, step(0.0, vPaved.x));
       vec3 frozen = ${glsl(ROAD_COLORS.ice)}
         * (0.9 + 0.14 * clouds(flatAt * vec2(0.5, 0.9)));
       float outside = max(vAcross.y, vAcross.z);
@@ -399,14 +389,11 @@ function buildSides() {
   return [...facets(points), ...facets(land, normals)];
 }
 
-/** Further out than any road goes. */
-const NEVER = 99;
-
 /** The road, as wide as it is everywhere. */
 function buildRoad() {
   const points: number[] = [];
   const across: number[] = [];
-  const paved: number[] = [];
+  const middles: number[] = [];
   const faces: number[] = [];
   const parts = 6;
   // The last slice is the first one again, but a lap further on.
@@ -421,7 +408,7 @@ function buildRoad() {
         aside - right.cleared,
         progress + (i === SLICES ? PASS.length : 0),
       );
-      paved.push(aside - Math.min(NEVER, right.paved), heightAt(0));
+      middles.push(heightAt(0));
       if (i === 0 || part === 0) continue;
       const here = i * (parts + 1) + part;
       const before = here - parts - 1;
@@ -431,7 +418,7 @@ function buildRoad() {
   const geometry = new THREE.BufferGeometry()
     .setAttribute("position", new THREE.Float32BufferAttribute(points, 3))
     .setAttribute("across", new THREE.Float32BufferAttribute(across, 4))
-    .setAttribute("paved", new THREE.Float32BufferAttribute(paved, 2))
+    .setAttribute("middle", new THREE.Float32BufferAttribute(middles, 1))
     .setIndex(faces);
   geometry.computeVertexNormals();
   if (geometry.getAttribute("normal").getY(0) < 0) {

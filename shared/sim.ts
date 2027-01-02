@@ -30,6 +30,7 @@ import { type Grip, MATERIALS } from "./materials.ts";
 import {
   ALL_WALLS,
   ARCH_HEIGHT,
+  boulderNear,
   depthOut,
   gridSlot,
   hasSea,
@@ -717,7 +718,11 @@ export type Mover = Pick<
 
 /** Cars bounce off walls and other solid things, but can fly over them. */
 export function hitWalls(car: Mover, walls: Standing) {
-  if (hasFallen(car)) return;
+  if (hasFallen(car)) {
+    const boulder = boulderNear(car.x, car.y, car.z, CAR_RADIUS * car.size);
+    if (boulder) bounceOut(car, boulder);
+    return;
+  }
   for (const box of wallsInWay(car, walls)) {
     bounceOff(car, nearestOn(box, car.x, car.z));
   }
@@ -747,12 +752,24 @@ export function touchedWalls(
 /** Slower than this, cars bounce off the blade of the snow plough. */
 const BLADE_SPEED = 4;
 /**
+ * The wheels on that side ride up the half of it by the road, as on the side of a
+ * ramp. So cars are tipped up on the other two: this much of their speed goes up,
+ * but no more than that.
+ */
+const TIP_UP = 0.1;
+const MOST_TIP = 2.6;
+/** How far from the middle that is. */
+const TIP_SIDE = 0.85;
+/**
  * Which way the half of it by the drop throws them: this much away from it and
  * up, for 1 along it. They keep this part of their speed.
  */
 const SCOOP_OUT = 0.25;
 const SCOOP_UP = 0.8;
 const SCOOP_KEEPS = 0.95;
+
+/** Balls don't tip over. */
+const isCar = (mover: Mover): mover is Car => "rollRate" in mover;
 
 /** Off the rock, and out of it for a car that was shoved in. */
 function bounceOut(
@@ -771,6 +788,12 @@ function bounceOut(
   const speed = Math.hypot(car.vx, car.vz);
   car.vx += outX * into * (1 + bounce);
   car.vz += outZ * into * (1 + bounce);
+  if (blade === "slide") {
+    const up = Math.min(MOST_TIP, TIP_UP * speed);
+    car.vy += up;
+    const side = TIP_SIDE * car.size;
+    if (isCar(car)) twist(car, [-outX * side, 0, -outZ * side], [0, up, 0]);
+  }
   if (blade !== "scoop") return;
   // This half of it is curved: it turns them outwards, and up into the air.
   const along = Math.hypot(car.vx, car.vz);

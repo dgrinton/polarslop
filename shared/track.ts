@@ -30,10 +30,12 @@ import { type Beside, createGuide, rightOf } from "./guide.ts";
 import type { MaterialName } from "./materials.ts";
 import {
   belowPass,
+  BOULDER_SIDES,
   BUILDING_SIDES,
   isByRock,
   isOnPass,
   LAKE,
+  nearestBoulder,
   nearestOnPass,
   nearestRock,
   PASS,
@@ -449,6 +451,10 @@ export const shoulderAt = (x: number, z: number) =>
 export const isNearRockFace = (x: number, z: number, margin: number) =>
   isOn("mountain") && isByRock(x, z, margin);
 
+/** Those also stop cars that are tumbling down the mountain. */
+export const boulderNear = (x: number, y: number, z: number, reach: number) =>
+  isOn("mountain") ? nearestBoulder(x, y, z, reach) : null;
+
 /** The rock, the fence or the parapet that cars can't get past, if that's within reach. */
 export const rockNear = (x: number, y: number, z: number, reach: number) =>
   isOn("mountain")
@@ -573,7 +579,7 @@ export function wallAlong(
     ? [
       ...onTheWay(ROCKS, x, z, dx, dz),
       ...BUILDING_SIDES.filter(({ top }) => y < top),
-      ...PLOUGH_SIDES.filter(({ top }) => y < top),
+      ...[...PLOUGH_SIDES, ...BOULDER_SIDES].filter(({ top }) => y < top),
     ]
     : !isOn("wharf")
     // Missiles come in from outside of it.
