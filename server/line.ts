@@ -6,6 +6,7 @@ import { rightOf } from "../shared/guide.ts";
 import { MATERIALS } from "../shared/materials.ts";
 import { GRAVITY } from "../shared/sim.ts";
 import {
+  besideTrack,
   centreline,
   headingAt,
   heightNear,
@@ -190,6 +191,28 @@ export function lineAt(
     pointOn(all.lanes[after], progress),
     (which - from) / (to - from),
   );
+}
+
+/** The line, but this far to the right of it, as long as there's room. */
+export function besideLine(
+  progress: number,
+  which: Parameters<typeof lineAt>[1],
+  shift: number,
+): Point {
+  const line = lineAt(progress, which);
+  if (shift === 0) return line;
+  const { aside } = besideTrack(line.x, line.z);
+  const { left, right } = roadEdges(progress);
+  const to = Math.max(
+    Math.min(aside, MARGIN - left),
+    Math.min(Math.max(aside, right - MARGIN), aside + shift),
+  );
+  const side = rightOf(headingAt(progress));
+  return {
+    ...line,
+    x: line.x + side.x * (to - aside),
+    z: line.z + side.z * (to - aside),
+  };
 }
 
 function pointOn(line: Point[], progress: number) {

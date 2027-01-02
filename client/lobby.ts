@@ -29,7 +29,11 @@ import {
 } from "./hud.ts";
 import type { Devices } from "./devices.ts";
 import { onPress } from "./input.ts";
-import { MAX_GUESTS } from "../shared/protocol.ts";
+import {
+  DIFFICULTIES,
+  MAX_GUESTS,
+  USUAL_DIFFICULTY,
+} from "../shared/protocol.ts";
 import { isMirrored } from "./mirror.ts";
 import type { Prediction } from "./prediction.ts";
 import { rememberSettings } from "./settings.ts";
@@ -60,11 +64,12 @@ const allWeaponsEl = el("all-weapons");
 const deathMissilesEl = el("death-missiles") as HTMLInputElement;
 const advancedEl = el("advanced");
 const teamsEl = el("teams");
+const difficultyEl = el("difficulty");
 const backEl = el("back-to-lobby");
 const watchEl = el("watch");
 
 /** Settings that only matter here, and to the server. */
-export type Options = Pick<Snapshot, "endWalls" | "banned">;
+export type Options = Pick<Snapshot, "endWalls" | "difficulty" | "banned">;
 
 let send: (message: ClientMessage) => void = () => {};
 let isLobby = false;
@@ -259,6 +264,19 @@ const countButtons = TEAM_COUNTS.map((count) => {
   return button;
 });
 
+const difficultyButtons = DIFFICULTIES.map((level) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = String(level);
+  button.ariaLabel = `Bot difficulty ${level}`;
+  button.addEventListener(
+    "click",
+    () => change({ type: "difficulty", level }),
+  );
+  difficultyEl.append(button);
+  return button;
+});
+
 /** One button for each team, to put a player in it. */
 function teamPicker(id: number, name: string, current: number, count: number) {
   const picker = document.createElement("div");
@@ -436,7 +454,7 @@ export function updateLobby(
   if (!game || lobbyEl.hidden) return;
 
   const { rules, deathMissiles, track, icy } = game.world;
-  const { endWalls, banned } = options;
+  const { endWalls, difficulty, banned } = options;
   const isHost = !!game.me && host === game.id;
   const { locals } = game;
   const isShared = locals.length > 1;
@@ -466,6 +484,7 @@ export function updateLobby(
     icy,
     rules,
     endWalls,
+    difficulty,
     deathMissiles,
     banned,
     round,
@@ -475,6 +494,7 @@ export function updateLobby(
   if (isHost && performance.now() < changingUntil) {
     rememberSettings({
       bots: players.filter((p) => p.isBot).length,
+      difficulty,
       teams: teamCount,
       goal,
       suddenDeath: rounds.suddenDeath,
@@ -589,6 +609,9 @@ export function updateLobby(
   countButtons.forEach((button, i) => {
     button.ariaPressed = String(TEAM_COUNTS[i] === teamCount);
   });
+  difficultyButtons.forEach((button, i) => {
+    button.ariaPressed = String(DIFFICULTIES[i] === difficulty);
+  });
   addEl.disabled = players.length >= MAX_PLAYERS;
   addGuestEl.hidden = hasResults;
   // They can take a bot's place.
@@ -617,7 +640,10 @@ export function updateLobby(
     ? `${
       (track === "wharf" && endWalls ? "Walled ends. " : "") +
       settingsText(goal, rounds.suddenDeath, rules, options) +
-      (deathMissiles ? "" : " No death missiles.")
+      (deathMissiles ? "" : " No death missiles.") +
+      (difficulty === USUAL_DIFFICULTY || !players.some((p) => p.isBot)
+        ? ""
+        : ` Bot difficulty ${difficulty}.`)
     } Waiting for ${hostName} to start the game.`
     : players.length < 2
     ? "On your own, you can only practise."

@@ -2,10 +2,12 @@
 import { isStandingStill } from "../shared/fave.ts";
 import {
   type ClientMessage,
+  type Difficulty,
   type GuestInput,
   MAX_GUESTS,
   type Round,
   type Snapshot,
+  USUAL_DIFFICULTY,
 } from "../shared/protocol.ts";
 import {
   type Car,
@@ -153,6 +155,8 @@ export class Game {
   mirror = false;
   /** The far sides of the yards have all their walls in every round. */
   endWalls = false;
+  /** How good the bots are. */
+  difficulty: Difficulty = USUAL_DIFFICULTY;
   /** Weapons that are never in the boxes. */
   banned: Weapon[] = [];
   rounds: Rounds;
@@ -396,6 +400,10 @@ export class Game {
         );
         this.#pickups?.ban(this.banned);
       }
+    } else if (message.type === "difficulty") {
+      if (player === this.host && this.round.phase === "lobby") {
+        this.difficulty = message.level;
+      }
     } else if (message.type === "teams") {
       if (player === this.host && this.round.phase === "lobby") {
         this.#setTeams(message.count);
@@ -458,7 +466,12 @@ export class Game {
     this.#updateRound();
     for (const p of this.players) {
       if (p.bot && !this.#isStopped) {
-        p.input = p.bot.drive(p, this.pickups, this.world);
+        p.input = p.bot.drive(
+          p,
+          this.pickups,
+          this.world,
+          this.difficulty,
+        );
       } else if (!p.bot && p.owner === null) this.#takeInput(p);
     }
     if (this.#isStopped) {
@@ -782,7 +795,7 @@ export class Game {
     const effects = this.#effects;
     this.#effects = [];
     const { round, goal, rounds, mirror, teams, start, pickups } = this;
-    const { endWalls, banned } = this;
+    const { endWalls, difficulty, banned } = this;
     const host = this.host?.id ?? -1;
     return this.players.map((p) => [
       p,
@@ -797,6 +810,7 @@ export class Game {
         rounds: { ...rounds },
         mirror,
         endWalls,
+        difficulty,
         banned,
         teams,
         start,

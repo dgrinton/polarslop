@@ -4,6 +4,7 @@ import type {
   ServerMessage,
   Snapshot,
 } from "../shared/protocol.ts";
+import { USUAL_DIFFICULTY } from "../shared/protocol.ts";
 import type { Rounds } from "../shared/scoring.ts";
 import { updateMenuPad } from "./menu_pad.ts";
 import { isLaunched, planFlight } from "../shared/quadcopter.ts";
@@ -96,7 +97,11 @@ let isPrivate = false;
 let host = -1;
 let teams: number[] = [];
 let goal = 0;
-let options: Options = { endWalls: false, banned: [] };
+let options: Options = {
+  endWalls: false,
+  difficulty: USUAL_DIFFICULTY,
+  banned: [],
+};
 let rounds: Rounds = { number: 0, suddenDeath: 0 };
 /** We only just joined. */
 let isNew = false;

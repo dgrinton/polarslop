@@ -1,6 +1,10 @@
 import { useTrack } from "../shared/track.ts";
 import { assert, assertEquals } from "@std/assert";
-import { parseClientMessage } from "../shared/protocol.ts";
+import {
+  type Difficulty,
+  parseClientMessage,
+  USUAL_DIFFICULTY,
+} from "../shared/protocol.ts";
 import {
   isMatchPoint,
   MAX_GOAL,
@@ -278,6 +282,23 @@ Deno.test("only the host walls in the ends and bans weapons, in the lobby", () =
       { type: "allow", weapon: "trebuchet", on: true },
     ]
   ) assertEquals(parseClientMessage(JSON.stringify(message)), null);
+});
+
+Deno.test("only the host chooses how good the bots are, in the lobby", () => {
+  const game = new Game({ lobby: true });
+  const [host, other] = [game.join()!, game.join()!];
+  const change = (player: typeof host, level: Difficulty) => {
+    game.receive(player, { type: "difficulty", level });
+    return game.snapshots()[0][1].difficulty;
+  };
+  assertEquals(change(other, 1), USUAL_DIFFICULTY);
+  assertEquals(change(host, 1), 1);
+  game.receive(host, { type: "start" });
+  assertEquals(change(host, 4), 1);
+  for (const level of [0, 5, 1.5, "2", null, undefined]) {
+    const message = JSON.stringify({ type: "difficulty", level });
+    assertEquals(parseClientMessage(message), null);
+  }
 });
 
 Deno.test("only the host turns off death missiles, in the lobby", () => {

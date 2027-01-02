@@ -58,6 +58,8 @@ export type ClientMessage =
   | { type: "deathMissiles"; on: boolean }
   /** From the host, in the lobby: whether a weapon can be in the boxes. */
   | { type: "allow"; weapon: Weapon; on: boolean }
+  /** From the host, in the lobby: how good the bots are. */
+  | { type: "difficulty"; level: Difficulty }
   /** From the host, in the lobby: play in this many teams, or 0 for none. */
   | { type: "teams"; count: number }
   /** In the lobby: join a team, or put a guest or, as the host, a bot in one. */
@@ -72,6 +74,11 @@ export type ClientMessage =
   | { type: "weapon"; weapon: Weapon }
   /** Test explosion beside the sender's car. Only while waiting. */
   | { type: "boom" };
+
+/** How good the bots are, from the easiest to the hardest. */
+export const DIFFICULTIES = [1, 2, 3, 4] as const;
+export type Difficulty = typeof DIFFICULTIES[number];
+export const USUAL_DIFFICULTY: Difficulty = 3;
 
 export interface Round {
   /**
@@ -107,6 +114,8 @@ export interface Snapshot {
   mirror: boolean;
   /** The far sides of the yards have all their walls in every round. */
   endWalls: boolean;
+  /** How good the bots are. */
+  difficulty: Difficulty;
   /** Weapons that are never in the boxes. Without any left, there are no boxes. */
   banned: Weapon[];
   /** Points of each team. Empty when there are none. */
@@ -258,6 +267,11 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   if (m?.type === "allow") {
     return WEAPON_NAMES.includes(m.weapon) && typeof m.on === "boolean"
       ? { type: "allow", weapon: m.weapon, on: m.on }
+      : null;
+  }
+  if (m?.type === "difficulty") {
+    return DIFFICULTIES.includes(m.level)
+      ? { type: "difficulty", level: m.level }
       : null;
   }
   if (m?.type === "teams") {

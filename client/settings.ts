@@ -4,8 +4,11 @@
  */
 import {
   type ClientMessage,
+  DIFFICULTIES,
+  type Difficulty,
   type Snapshot,
   TEAM_COUNTS,
+  USUAL_DIFFICULTY,
 } from "../shared/protocol.ts";
 import {
   DEFAULT_SUDDEN_DEATH,
@@ -18,6 +21,7 @@ import { RULE_LIMITS, type Rules, USUAL_RULES } from "../shared/world.ts";
 
 export interface Settings {
   bots: number;
+  difficulty: Difficulty;
   teams: number;
   goal: number;
   suddenDeath: number;
@@ -57,11 +61,13 @@ export function parseSettings(text: string | null): Settings | null {
       icy = false,
       deathMissiles = true,
       banned = [],
+      difficulty = USUAL_DIFFICULTY,
     } = JSON.parse(text ?? "");
     const isValid = isUpTo(bots, MAX_PLAYERS - 1) && isUpTo(goal, MAX_GOAL) &&
       isUpTo(suddenDeath, MAX_SUDDEN_DEATH) &&
       isAllowed("damage", damage) && isAllowed("knockback", knockback) &&
       isAllowed("size", size) &&
+      DIFFICULTIES.includes(difficulty) &&
       TEAM_COUNTS.includes(teams) && typeof mirror === "boolean" &&
       typeof endWalls === "boolean" && TRACK_NAMES.includes(track) &&
       typeof icy === "boolean" &&
@@ -71,6 +77,7 @@ export function parseSettings(text: string | null): Settings | null {
     return isValid
       ? {
         bots,
+        difficulty,
         teams,
         goal,
         suddenDeath,
@@ -107,11 +114,13 @@ export function rememberSettings(settings: Settings) {
 
 /** Those of a room as it is now. */
 export function settingsOf(
-  { world, teams, goal, rounds, mirror, endWalls, banned }: Snapshot,
+  { world, teams, goal, rounds, mirror, endWalls, difficulty, banned }:
+    Snapshot,
 ): Settings {
   const { track, icy, deathMissiles, rules } = world;
   return {
     bots: world.racers.filter((r) => r.isBot).length,
+    difficulty,
     teams: teams.length,
     goal,
     suddenDeath: rounds.suddenDeath,
@@ -129,6 +138,7 @@ export function settingsOf(
 export function setUp(
   {
     bots,
+    difficulty,
     teams,
     goal,
     suddenDeath,
@@ -148,6 +158,7 @@ export function setUp(
       { length: Math.max(0, bots - botIds.length) },
       () => ({ type: "addBot" as const }),
     ),
+    { type: "difficulty", level: difficulty },
     // After the bots, to split them evenly.
     { type: "teams", count: teams },
     { type: "goal", points: goal },

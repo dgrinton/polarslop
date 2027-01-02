@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { Game } from "../server/game.ts";
-import { parseClientMessage } from "../shared/protocol.ts";
+import { parseClientMessage, USUAL_DIFFICULTY } from "../shared/protocol.ts";
 import { DEFAULT_SUDDEN_DEATH } from "../shared/scoring.ts";
 import { MAX_PLAYERS } from "../shared/track.ts";
 import { RULE_LIMITS, USUAL_RULES } from "../shared/world.ts";
@@ -14,6 +14,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
       const host = game.join()!;
       const settings: Settings = {
         bots,
+        difficulty: 2,
         teams: 2,
         goal: 5,
         suddenDeath: 4,
@@ -31,7 +32,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
       }
       assertEquals(game.players.filter((p) => p.isBot).length, bots);
       assertEquals([game.teams.length, game.goal, game.mirror], [2, 5, true]);
-      assertEquals(game.rounds.suddenDeath, 4);
+      assertEquals([game.rounds.suddenDeath, game.difficulty], [4, 2]);
       assertEquals(game.world.rules, settings.rules);
       assertEquals([game.world.track, game.world.icy], ["speedway", true]);
       assertEquals([game.endWalls, game.banned], [true, settings.banned]);
@@ -45,6 +46,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
 Deno.test("only sensible settings are remembered", () => {
   const good = {
     bots: 3,
+    difficulty: 4,
     teams: 2,
     goal: 10,
     suddenDeath: 5,
@@ -60,6 +62,8 @@ Deno.test("only sensible settings are remembered", () => {
   const bad = [
     { ...good, bots: MAX_PLAYERS },
     { ...good, bots: "3" },
+    { ...good, difficulty: 0 },
+    { ...good, difficulty: 5 },
     { ...good, teams: 99 },
     { ...good, goal: -1 },
     { ...good, suddenDeath: 1.5 },
@@ -87,6 +91,7 @@ Deno.test("only sensible settings are remembered", () => {
     endWalls: _e,
     deathMissiles: _d,
     banned: _b,
+    difficulty: _f,
     ...old
   } = good;
   assertEquals(parseSettings(JSON.stringify(old)), {
@@ -98,6 +103,7 @@ Deno.test("only sensible settings are remembered", () => {
     endWalls: false,
     deathMissiles: true,
     banned: [],
+    difficulty: USUAL_DIFFICULTY,
   });
   // And from before cars came in sizes.
   const { size: ___, ...rules } = good.rules;

@@ -15,6 +15,7 @@ function dice(seed: number) {
 
 const SETTINGS: Settings = {
   bots: 0,
+  difficulty: 3,
   teams: 0,
   goal: 10,
   suddenDeath: 20,
@@ -67,6 +68,7 @@ Deno.test("one bot can lap the track alone, for watching", () => {
 Deno.test("the bots to watch play by the settings of the room", () => {
   const settings: Settings = {
     bots: 4,
+    difficulty: 1,
     teams: 2,
     goal: 3,
     suddenDeath: 7,

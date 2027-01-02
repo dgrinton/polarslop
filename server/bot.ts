@@ -8,7 +8,15 @@
 import { BLINK_DISTANCE, blinkTo } from "../shared/blink.ts";
 import { isStandingStill } from "../shared/fave.ts";
 import { LOCK_TICKS } from "../shared/missiles.ts";
-import { DT, IDLE, type Input, isAirborne, isStranded } from "../shared/sim.ts";
+import { type Difficulty, USUAL_DIFFICULTY } from "../shared/protocol.ts";
+import {
+  DT,
+  IDLE,
+  type Input,
+  isAirborne,
+  isStranded,
+  TOP_SPEED,
+} from "../shared/sim.ts";
 import { rightOf } from "../shared/guide.ts";
 import {
   besideTrack,
@@ -33,8 +41,9 @@ import {
   type Racer,
   type World,
 } from "../shared/world.ts";
+import { Lookout } from "./edge.ts";
 import { judgeShot } from "./gunner.ts";
-import { lanesInUse, lineAt } from "./line.ts";
+import { besideLine, lanesInUse, lineAt } from "./line.ts";
 import type { Pickup } from "./pickups.ts";
 
 /** How hard to steer for where it's going, and to turn as the line does. */
@@ -155,6 +164,17 @@ const BESIDE = 6;
 /** Closer than this to the middle of a lane, a car is in it. */
 const IN_LANE = 2;
 
+/**
+ * From the grid, they don't all go for the line at once, as there isn't room on
+ * it. Each moves over this fast, in m/s, once nobody is in the way: that's anyone
+ * this far ahead or behind, in metres, and this close on that side.
+ */
+const MERGE_SPEED = 1.5;
+const MERGE_ALONG = 9;
+const MERGE_ACROSS = 4.5;
+/** But they only do so if there are others within this many metres at first. */
+const CROWD = 12;
+
 /** Bots get bored: from this many seconds into a round, and by then, fully. */
 const BORED_FROM = 12;
 const BORED_BY = 50;
@@ -177,6 +197,24 @@ const RAM_AHEAD = 3;
 
 /** How often it times its start well enough for a boost. */
 export const GOOD_START_CHANCE = 0.8;
+
+/** What makes bots better or worse than usual, by the difficulty of the room. */
+interface Skill {
+  /** The part of the usual speed they drive at. */
+  pace: number;
+  /** How quickly they notice whom to fire at, and aim missiles. */
+  aim: number;
+  /** How often they get a good start. */
+  starts: number;
+  /** Whether they look where they're going, so as not to drive off. */
+  isCareful: boolean;
+}
+const SKILLS: Record<Difficulty, Skill> = {
+  1: { pace: 0.7, aim: 0.25, starts: 0.2, isCareful: false },
+  2: { pace: 0.85, aim: 0.5, starts: 0.5, isCareful: false },
+  3: { pace: 1, aim: 1, starts: GOOD_START_CHANCE, isCareful: false },
+  4: { pace: 1.1, aim: 1.5, starts: 0.95, isCareful: true },
+};
 
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -243,9 +281,38 @@ export class Bot {
   /** When in the countdown it will accelerate. */
   #startAt: number | null = null;
 
+  #skill = SKILLS[USUAL_DIFFICULTY];
+  /** Only the best have one. */
+  #lookout: Lookout | null = null;
+  /** How far to the right of the line it still is, since the start. */
+  #shift: number | null = null;
+  /** The line it's on. */
+  #which: Parameters<typeof lineAt>[1] = "quick";
+
   constructor(readonly random: () => number) {}
 
-  drive(racer: Racer, pickups: Pickup[], world: World): Input {
+  drive(
+    racer: Racer,
+    pickups: Pickup[],
+    world: World,
+    difficulty: Difficulty = USUAL_DIFFICULTY,
+  ): Input {
+    this.#skill = SKILLS[difficulty];
+    const plan = this.#plan(racer, pickups, world);
+    if (!this.#skill.isCareful || !isAlive(racer) || world.locked > 0) {
+      return plan;
+    }
+    this.#lookout ??= new Lookout(this.random);
+    return this.#lookout.check(
+      plan,
+      racer,
+      world,
+      this.#which,
+      this.#shift ?? 0,
+    );
+  }
+
+  #plan(racer: Racer, pickups: Pickup[], world: World): Input {
     if (!isAlive(racer)) {
       return this.#haunt(racer, world);
     }
@@ -253,7 +320,11 @@ export class Bot {
     if (world.locked > 0) {
       // Whatever it was doing when the last round ended, that's over.
       this.#stuck = this.#reversing = this.#racing = 0;
-      this.#lane = this.#ram = this.#temper = null;
+      this.#lane =
+        this.#ram =
+        this.#temper =
+        this.#shift =
+          null;
       this.#isBackwards = false;
       return this.#start(world.locked);
     }
@@ -286,6 +357,8 @@ export class Bot {
       : lanesInUse().length > 0
       ? this.#keepLane(racer, world)
       : "quick";
+    this.#which = which;
+    const shift = this.#merge(racer, world, which);
     // Flashbangs blind whoever fires them too, which is no way to take a turn.
     const isTurnNear = distanceToBend(progress) < flashRoom();
     // Off the screen they can't aim, but these may bring them back.
@@ -296,7 +369,7 @@ export class Bot {
     const wanted = (isSeen && (this.#victim(racer, world, progress) ||
       this.#rammed(racer, world) ||
       this.#wantedPickup(racer, pickups, progress))) ||
-      lineAt(progress + LOOK_METRES + speed * LOOK_SECONDS, which);
+      besideLine(progress + LOOK_METRES + speed * LOOK_SECONDS, which, shift);
     const target = isSeen ? this.#around(car, wanted, world, progress) : wanted;
     const error = wrap(
       Math.atan2(target.x - car.x, target.z - car.z) - facing,
@@ -324,7 +397,7 @@ export class Bot {
       return { throttle, steer, handbrake: false, fire, aim: null };
     }
 
-    const line = lineAt(progress, which);
+    const line = besideLine(progress, which, shift);
     const right = rightOf(line.heading);
     const aside = (car.x - line.x) * right.x + (car.z - line.z) * right.z +
       (car.vx * right.x + car.vz * right.z) * WIDE_SECONDS;
@@ -334,7 +407,12 @@ export class Bot {
     const { limit } = lineAt(progress + speed * LIMIT_SECONDS, which);
     const most = (this.#isBackwards ? backwardsLimit(progress, which) : limit) *
       (1 - ease) * (isSeen ? 1 : BLIND_SPEED);
-    const wantedSpeed = turning ? TURNING_SPEED : most;
+    const { pace } = this.#skill;
+    const wantedSpeed = turning
+      ? TURNING_SPEED
+      : pace < 1
+      ? Math.min(most, TOP_SPEED) * pace
+      : most * pace;
     const [pull, damp] = this.#isBackwards
       ? [BACKWARDS_PULL, BACKWARDS_DAMP]
       : [STEER_PULL, STEER_DAMP];
@@ -348,6 +426,41 @@ export class Bot {
       fire,
       aim: null,
     };
+  }
+
+  /** How far to the right of the line to drive for now. */
+  #merge(
+    { id, car }: Racer,
+    world: World,
+    which: Parameters<typeof lineAt>[1],
+  ) {
+    // Lanes keep them apart already.
+    if (which !== "quick") return this.#shift = 0;
+    if (this.#shift === 0) return 0;
+    const { progress, aside } = besideTrack(car.x, car.z);
+    const line = lineAt(progress);
+    const onLine = besideTrack(line.x, line.z).aside;
+    this.#shift ??= world.racers.some((r) =>
+        r.id !== id && isAlive(r) &&
+        Math.hypot(r.car.x - car.x, r.car.z - car.z) < CROWD
+      )
+      ? aside - onLine
+      : 0;
+    const way = -Math.sign(this.#shift);
+    const side = rightOf(line.heading);
+    const [sin, cos] = [Math.sin(line.heading), Math.cos(line.heading)];
+    const isInTheWay = world.racers.some((r) => {
+      if (r.id === id || !isAlive(r)) return false;
+      const [dx, dz] = [r.car.x - car.x, r.car.z - car.z];
+      const across = way * (dx * side.x + dz * side.z);
+      return Math.abs(dx * sin + dz * cos) < MERGE_ALONG && across > 0 &&
+        across < MERGE_ACROSS;
+    });
+    if (!isInTheWay) {
+      const step = MERGE_SPEED * DT;
+      this.#shift = Math.abs(this.#shift) < step ? 0 : this.#shift + way * step;
+    }
+    return this.#shift;
   }
 
   /** How bored it is, from 0 to 1: more and more as the round goes on. */
@@ -456,7 +569,7 @@ export class Bot {
   /** Wait for the countdown, and perhaps earn a boost. */
   #start(locked: number): Input {
     if (this.#startAt === null) {
-      const good = this.random() < GOOD_START_CHANCE;
+      const good = this.random() < this.#skill.starts;
       // Comfortably inside the window, or well before it.
       const early = 1 + this.random() * (BOOST_WINDOW_TICKS - 3);
       this.#startAt = (good ? 0 : COUNT_TICKS) + early;
@@ -486,7 +599,7 @@ export class Bot {
       aim.angle = this.random() * Math.PI * 2;
       aim.far = AIM_FROM;
     }
-    aim.far = Math.max(0, aim.far - AIM_SPEED * DT);
+    aim.far = Math.max(0, aim.far - AIM_SPEED * this.#skill.aim * DT);
     // Drift round while closing in.
     aim.angle += DT;
     const sway = Math.sin(aim.angle * Math.PI / SWAY_SECONDS) ** 2;
@@ -548,7 +661,8 @@ export class Bot {
     return 1 + (BORED_PATIENCE - 1) * this.#boredom();
   }
   #noticeChance() {
-    return NOTICE_CHANCE * (1 + (BORED_NOTICE - 1) * this.#boredom());
+    return NOTICE_CHANCE * this.#skill.aim *
+      (1 + (BORED_NOTICE - 1) * this.#boredom());
   }
 
   /** Whether it's time to use a weapon that also gets it further ahead. */
