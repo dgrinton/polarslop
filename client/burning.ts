@@ -10,6 +10,7 @@ import {
   SLICK_RADIUS,
 } from "../shared/weapons.ts";
 import { spotOn } from "../shared/body.ts";
+import { onLeave } from "./leftovers.ts";
 import { fire, jet, JET_SECONDS, Pacer, smoke, spread } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
 
@@ -44,6 +45,7 @@ interface Spot {
   age: number;
 }
 let spots: Spot[] = [];
+onLeave(() => spots = []);
 const pacer = new Pacer();
 
 interface Place {

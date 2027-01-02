@@ -9,6 +9,7 @@ import { isAirborne, isFlipped } from "../shared/sim.ts";
 import { heightNear, MAX_PLAYERS, ROAD, surfaceAt } from "../shared/track.ts";
 import { isAlive, MAX_HEALTH, type Racer } from "../shared/world.ts";
 import { PIVOT } from "./car_parts.ts";
+import { onLeave } from "./leftovers.ts";
 import type { Pose, Prediction } from "./prediction.ts";
 import { camera, NOT_REFLECTED, onWharf, scene, THROUGH_FOG } from "./scene.ts";
 
@@ -312,6 +313,7 @@ interface Point {
   age: number;
 }
 let paths = new Map<number, Point[]>();
+onLeave(() => paths.clear());
 
 const matrix = new THREE.Matrix4();
 const scale = new THREE.Vector3();

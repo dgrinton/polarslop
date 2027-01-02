@@ -9,6 +9,7 @@ import { MATERIALS } from "../shared/materials.ts";
 import { type Car, isAirborne, isFlipped } from "../shared/sim.ts";
 import { heightNear, isOverRoad, surfaceAt } from "../shared/track.ts";
 import { isAlive } from "../shared/world.ts";
+import { onLeave } from "./leftovers.ts";
 import type { Prediction } from "./prediction.ts";
 import { NOT_REFLECTED, scene } from "./scene.ts";
 import { spinOf } from "./spin.ts";
@@ -144,6 +145,13 @@ const oiliness = new Map<number, number>();
 let now = 0;
 let next = 0;
 const color = new THREE.Color();
+
+onLeave(() => {
+  used = next = 0;
+  geometry.setDrawRange(0, 0);
+  ends.clear();
+  oiliness.clear();
+});
 
 function draw({ index, from, fromEdge, toEdge, oily, spin, share }: Piece) {
   const first = index * CORNERS;

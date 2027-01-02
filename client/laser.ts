@@ -14,6 +14,7 @@ import {
 } from "../shared/weapons.ts";
 import { type Effect, isAlive } from "../shared/world.ts";
 import { flash, glow, halo } from "./effects.ts";
+import { onLeave } from "./leftovers.ts";
 import { burnLine } from "./marks.ts";
 import { motes, NOISE, spread } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
@@ -311,6 +312,7 @@ function scatter(shot: LaserShot, game: Prediction) {
 }
 
 let shots = new Map<number, { shot: LaserShot; age: number }>();
+onLeave(() => shots.clear());
 
 export function updateLaserCannons(
   game: Prediction | null,

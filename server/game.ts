@@ -545,6 +545,8 @@ export class Game {
   #goTo(track: TrackName) {
     this.world.track = track;
     useTrack(track, this.world.icy);
+    // Any that haven't been sent yet happened on the old one.
+    this.#effects = [];
     this.#clear();
     this.#lineUp();
   }

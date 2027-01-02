@@ -250,6 +250,31 @@ Deno.test("explosions hit everyone nearby and falling cars respawn", () => {
   assert(fell && !isOut(a.car));
 });
 
+Deno.test("nothing is left of one track on the next", () => {
+  const game = sandbox();
+  const host = game.join()!;
+  const arm = () => {
+    game.receive(host, { type: "boom" });
+    game.tick();
+    const near = { id: 1, x: 0, z: 0 };
+    game.world.slicks = [{ ...near, ticks: 99, fresh: 0, burning: true }];
+    game.world.mines = [{ ...near, arming: 0 }];
+  };
+  arm();
+  assert(game.snapshots()[0][1].effects.length > 0);
+  arm();
+  game.receive(host, { type: "lobby" });
+  game.receive(host, { type: "track", track: "mountain" });
+  const [[, { world, effects }]] = game.snapshots();
+  assertEquals(world.track, "mountain");
+  assertEquals(effects, []);
+  const { shells, slicks, mines, missiles, faves, snakes, balls } = world;
+  for (const left of [shells, slicks, mines, missiles, faves, snakes, balls]) {
+    assertEquals(left, []);
+  }
+  useTrack("wharf");
+});
+
 Deno.test("the game holds 8 players and reuses free places", () => {
   const game = sandbox();
   const players = Array.from({ length: MAX_PLAYERS }, () => game.join()!);

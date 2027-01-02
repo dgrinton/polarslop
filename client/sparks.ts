@@ -2,6 +2,7 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { surfaceAt } from "../shared/track.ts";
+import { onLeave } from "./leftovers.ts";
 import { scene } from "./scene.ts";
 
 const MOST = 900;
@@ -24,6 +25,7 @@ interface Spark {
   color?: THREE.Color;
 }
 let sparks: Spark[] = [];
+onLeave(() => sparks = []);
 
 const mesh = new THREE.InstancedMesh(
   new THREE.BoxGeometry(1, 1, 1),

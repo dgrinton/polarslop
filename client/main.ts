@@ -28,6 +28,7 @@ import { updateDebris } from "./debris.ts";
 import { updateGiants } from "./giants.ts";
 import { updateTokyo } from "./tokyo.ts";
 import { updateBalls } from "./ball.ts";
+import { groundInUse } from "./drape.ts";
 import { emitFuses } from "./fuse_sparks.ts";
 import { updateFaves } from "./fave.ts";
 import "./ice.ts";
@@ -52,6 +53,7 @@ import { updateHelicopter } from "./helicopter.ts";
 import { Inbox } from "./inbox.ts";
 import { updateLights } from "./lights.ts";
 import { showLaps } from "./laps.ts";
+import { arriveAt } from "./leftovers.ts";
 import { enableLobby, type Options, updateLobby } from "./lobby.ts";
 import { flip, setMirrored } from "./mirror.ts";
 import { showTrack } from "./mountain.ts";
@@ -176,6 +178,8 @@ function show(snapshot: Snapshot) {
   setMirrored(snapshot.mirror);
   // First, as all the rest depends on it.
   useTrack(snapshot.world.track, snapshot.world.icy);
+  // The bots that we watch are somewhere else, even on the same track.
+  arriveAt(`${demo ? "demo" : `room ${room}`} ${groundInUse()}`);
   showTrack(snapshot.world.track);
   placeStartLine(snapshot.start);
   showWalls(snapshot.world.walls);
@@ -400,7 +404,7 @@ function frame(now: number) {
     devices,
   );
   const isInMenus = !started || round?.phase === "lobby";
-  updateWrecks(isInMenus, dt);
+  updateWrecks(isInMenus && isOn("wharf"), dt);
   const helicopter = updateHelicopter(
     isInMenus && isOn("wharf"),
     now / 1000,

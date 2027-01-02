@@ -21,6 +21,7 @@ import { carColor } from "./colors.ts";
 import { showBlink } from "./blink.ts";
 import { EXHAUSTS } from "./car_parts.ts";
 import { showBreak, showStomp } from "./fave.ts";
+import { onLeave } from "./leftovers.ts";
 import { scorch } from "./marks.ts";
 import { onMirror } from "./mirror.ts";
 import { objectPerItem } from "./objects.ts";
@@ -552,6 +553,16 @@ export function showEffect(effect: Effect) {
   else if (effect.kind === "blink") showBlink(effect);
 }
 
+function stop({ object, material }: Playing) {
+  scene.remove(object);
+  material.dispose();
+}
+
+onLeave(() => {
+  playing.forEach(stop);
+  playing = [];
+});
+
 export function updateEffects(dt: number) {
   playing = playing.filter((p) => {
     p.age += dt;
@@ -560,8 +571,7 @@ export function updateEffects(dt: number) {
       p.animate(t);
       return true;
     }
-    scene.remove(p.object);
-    p.material.dispose();
+    stop(p);
     return false;
   });
 }

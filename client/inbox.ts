@@ -14,7 +14,11 @@ export class Inbox {
 
   add(snapshot: Snapshot) {
     // All else is in the newest one, but each effect is only ever sent once.
-    const missed = this.#waiting?.effects ?? [];
+    // Those from another track would show up in the wrong place.
+    const last = this.#waiting;
+    const { track, icy } = snapshot.world;
+    const isSame = last?.world.track === track && last.world.icy === icy;
+    const missed = isSame ? last.effects : [];
     const effects = [...missed, ...snapshot.effects].slice(-MAX_EFFECTS);
     this.#waiting = { ...snapshot, effects };
   }

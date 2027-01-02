@@ -24,6 +24,7 @@ import { trackInUse, type TrackName } from "../shared/track.ts";
 import type { Effect } from "../shared/world.ts";
 import { luck, pictures, SIGN_FONT } from "./boxes.ts";
 import { anyWay, move, type Piece, pushToEdge } from "./debris.ts";
+import { onLeave } from "./leftovers.ts";
 import { isMirrored } from "./mirror.ts";
 import type { Prediction } from "./prediction.ts";
 import { scene } from "./scene.ts";
@@ -456,6 +457,8 @@ function putBack({ props, draw }: ReturnType<typeof build>) {
     draw(p);
   }
 }
+
+onLeave(() => Object.values(built).forEach(putBack));
 
 function loosen(p: Prop) {
   p.isLoose = true;

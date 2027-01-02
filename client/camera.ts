@@ -79,6 +79,7 @@ export function resetCamera() {
   heading = position = group = null;
   isHeld = false;
   glide.cut();
+  clearUntil.value = 0;
 }
 
 export function updateCamera(game: Prediction, alpha: number, dt: number) {

@@ -5,6 +5,7 @@ import { isOverRoad, ROAD, surfaceAt } from "../shared/track.ts";
 import { LASER_RADIUS, SLICK_RADIUS } from "../shared/weapons.ts";
 import type { Slick } from "../shared/world.ts";
 import { createDraped, drape, groundHeight, groundInUse } from "./drape.ts";
+import { onLeave } from "./leftovers.ts";
 import { objectPerItem } from "./objects.ts";
 import { NOISE, Pacer, smoke, spread } from "./particles.ts";
 import { NOT_REFLECTED, onWharf, scene, THROUGH_FOG } from "./scene.ts";
@@ -431,6 +432,10 @@ export function burnLine(from: THREE.Vector3Like, to: THREE.Vector3Like) {
   });
   burns = burns.slice(-MOST_BURNS);
 }
+
+// Those from leaveScorches stay, as they aren't from the game.
+onLeave(() => scorches = []);
+onLeave(() => burns = []);
 
 const pacer = new Pacer();
 

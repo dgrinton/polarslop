@@ -13,6 +13,7 @@ import {
 import { groundAt, groundBelow } from "../shared/wharf.ts";
 import { looseCoat } from "./car_model.ts";
 import { LOOSE, type Panel } from "./car_parts.ts";
+import { onLeave } from "./leftovers.ts";
 import type { Prediction } from "./prediction.ts";
 
 /** Everything in here. It's scene.ts that puts it in the scene. */
@@ -89,6 +90,13 @@ shardMesh.count = 0;
 shardMesh.frustumCulled = false;
 debris.add(shardMesh);
 const SHARD_HALF = new THREE.Vector3(0.11, 0.11, 0.01);
+
+onLeave(() => {
+  // What they're made of is shared.
+  for (const { object } of panels) debris.remove(object);
+  panels = [];
+  shards = [];
+});
 
 const spread = (width: number) => (Math.random() - 0.5) * width;
 export const anyWay = (most: number) =>

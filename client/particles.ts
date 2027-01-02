@@ -1,6 +1,7 @@
 /** Puffs of smoke and fire, drawn cheaply in their hundreds. */
 // @ts-types="@types/three"
 import * as THREE from "three";
+import { onLeave } from "./leftovers.ts";
 import { scene, THROUGH_FOG } from "./scene.ts";
 
 export interface Puff {
@@ -192,6 +193,7 @@ class Cloud {
     // Its bounds would only be worked out once, but puffs come and go anywhere.
     this.#mesh.frustumCulled = false;
     scene.add(this.#mesh);
+    onLeave(() => this.#puffs = []);
   }
 
   add(puff: Puff) {

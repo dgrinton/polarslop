@@ -46,3 +46,11 @@ Deno.test("effects don't pile up without end", () => {
   assertEquals(ids.length, MAX_EFFECTS);
   assertEquals(ids.at(-1), MAX_EFFECTS + 4);
 });
+
+Deno.test("effects from another track are left behind", () => {
+  const { inbox, next } = setUp();
+  inbox.add(next(1));
+  const { world, ...rest } = next(2);
+  inbox.add({ ...rest, world: { ...world, track: "mountain" } });
+  assertEquals(idsOf(inbox.take()?.effects), [2]);
+});
