@@ -713,6 +713,10 @@ export function roadEdges(progress: number) {
 /** Metres to the end of this straight, or 0 when turning. */
 export const distanceToBend = (progress: number) => guide.toBend(progress);
 
+/** The bends within this many metres, with the one it's in, if any. */
+export const bendsAhead = (progress: number, ahead: number) =>
+  guide.bendsAhead(progress, ahead);
+
 const STRAIGHT = 2 * STRAIGHT_HALF;
 /**
  * Where rounds can start: the progress of each start line. They're all on the

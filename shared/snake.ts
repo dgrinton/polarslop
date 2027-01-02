@@ -19,8 +19,8 @@ import {
 } from "./sim.ts";
 import { rightOf } from "./guide.ts";
 import {
+  bendsAhead,
   besideTrack,
-  distanceToBend,
   headingAt,
   heightAbove,
   heightNear,
@@ -29,6 +29,7 @@ import {
   progressAt,
   roomFrom,
   TRACK_HALF_WIDTH,
+  TURN_RADIUS,
 } from "./track.ts";
 import {
   explode,
@@ -53,10 +54,13 @@ const TAIL = 7;
  */
 export const MAX_SNAKES = 8;
 
-/** It's faster than any car, so that it gets past those it hits. */
-export const SNAKE_SPEED = 1.25 * TOP_SPEED;
-/** In the bends, where everyone is slower. */
+/** It's this many times as fast as any car, so that it gets past those it hits. */
+const LEAD = 1.25;
+export const SNAKE_SPEED = LEAD * TOP_SPEED;
+/** In bends as tight as the wharf's, where everyone is slower. */
 const BEND_SPEED = 32;
+/** So this is how hard it corners, in m/s²: the wider the bend, the faster. */
+const CORNERING = BEND_SPEED ** 2 / TURN_RADIUS;
 /** It leaves the roof this much faster than the car. */
 const LAUNCH_SPEED = 38;
 /** How hard it speeds up and slows down, in m/s². */
@@ -140,13 +144,16 @@ export function nextAhead(world: World, progress: number, except?: number) {
   return found && { racer: found, gap: nearest };
 }
 
+/** How fast a car goes along the track. */
+function paceOf({ x, z, vx, vz }: Car) {
+  const heading = headingAt(progressAt(x, z));
+  return vx * Math.sin(heading) + vz * Math.cos(heading);
+}
+
 export function launchSnake(world: World, racer: Racer, effects: Effect[]) {
   const { car } = racer;
   const { progress, aside } = besideTrack(car.x, car.z);
   const { x, y, z } = car;
-  // As fast as the car goes along the track.
-  const heading = headingAt(progress);
-  const pace = car.vx * Math.sin(heading) + car.vz * Math.cos(heading);
   const snake: Snake = {
     id: nextShotId(racer),
     owner: racer.id,
@@ -156,7 +163,7 @@ export function launchSnake(world: World, racer: Racer, effects: Effect[]) {
     progress,
     aside,
     trail: Array(SNAKE_LENGTH + 2).fill(aside),
-    speed: Math.max(0, pace) + LAUNCH_SPEED,
+    speed: Math.max(0, paceOf(car)) + LAUNCH_SPEED,
     age: 0,
     travelled: 0,
     isClear: false,
@@ -204,13 +211,23 @@ export function bodyAt(snake: Snake, behind: number, age = snake.age) {
   };
 }
 
+/** How fast it would like to go, here and now. */
+function wantedSpeed(world: World, { owner, progress }: Snake) {
+  // Cars that catch up have a boost, and mustn't catch their own snake.
+  const racer = world.racers.find((r) => r.id === owner);
+  const pace = racer && isAlive(racer) ? paceOf(racer.car) : 0;
+  let wanted = Math.max(SNAKE_SPEED, LEAD * pace);
+  // Slow down in time for the bends.
+  const sight = wanted ** 2 / (2 * SLOW_DOWN);
+  for (const { room, radius } of bendsAhead(progress, sight)) {
+    const limit = Math.sqrt(CORNERING * radius + 2 * SLOW_DOWN * room);
+    wanted = Math.min(wanted, limit);
+  }
+  return wanted;
+}
+
 function move(world: World, snake: Snake) {
-  // Slow down in time for the bend.
-  const room = distanceToBend(snake.progress);
-  const wanted = Math.min(
-    SNAKE_SPEED,
-    Math.sqrt(BEND_SPEED ** 2 + 2 * SLOW_DOWN * room),
-  );
+  const wanted = wantedSpeed(world, snake);
   snake.speed += Math.max(
     -SLOW_DOWN * DT,
     Math.min(SPEED_UP * DT, wanted - snake.speed),

@@ -291,6 +291,20 @@ export function createGuide(
       }
       return Infinity;
     },
+
+    /** The bends from here to this much further on, and how far off they are. */
+    bendsAhead(progress: number, ahead: number) {
+      const p = onLap(progress);
+      const now = pieces.indexOf(pieceAt(p));
+      const found: { room: number; radius: number }[] = [];
+      let room = 0;
+      for (let i = 0; i < pieces.length && room <= ahead; i++) {
+        const { centre, from, length } = pieces[(now + i) % pieces.length];
+        if (centre) found.push({ room, radius: centre.radius });
+        room += i === 0 ? from + length - p : length;
+      }
+      return found;
+    },
   };
 }
 

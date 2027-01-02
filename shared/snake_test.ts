@@ -3,12 +3,19 @@ import { Game, type Player } from "../server/game.ts";
 import { lightFuse } from "./bomb.ts";
 import { CAR_WIDTH } from "./body.ts";
 import { IDLE, type Input, spawnCar, TOP_SPEED } from "./sim.ts";
-import { bodyAt, SNAKE_LENGTH, SNAKE_RADIUS, SNAKE_SPEED } from "./snake.ts";
+import {
+  bodyAt,
+  launchSnake,
+  SNAKE_LENGTH,
+  SNAKE_RADIUS,
+  SNAKE_SPEED,
+} from "./snake.ts";
 import {
   isOverRoad,
   LAP_LENGTH,
   MAX_PLAYERS,
   progressAt,
+  TRACK_NAMES,
   TURN_RADIUS,
 } from "./track.ts";
 import { explode, giveWeapon, type Weapon } from "./weapons.ts";
@@ -95,6 +102,46 @@ Deno.test("the snake goes after whoever fired it, if they overtake it", () => {
   p.car.x += 3;
   for (let i = 0; i < 60; i++) game.tick();
   assert(p.health < MAX_HEALTH);
+});
+
+for (const track of TRACK_NAMES) {
+  Deno.test(`the snake gets away from whoever fired it on the ${track}`, () => {
+    const game = new Game({
+      ...{ minPlayers: Infinity, pickups: false, botsOnly: true },
+      random: () => 0.5,
+    });
+    game.world.track = track;
+    const bot = game.addBot()!;
+    for (let i = 0; i < 8 * 60; i++) game.tick();
+    // From all over the lap, so before and in all kinds of bends.
+    for (let shot = 0; shot < 15; shot++) {
+      game.world.snakes = [];
+      launchSnake(game.world, bot, []);
+      const [snake] = game.world.snakes;
+      const from = bot.distance;
+      const gaps = [1, 2, 3, 4].map(() => {
+        for (let i = 0; i < 60; i++) game.tick();
+        return snake.travelled - (bot.distance - from);
+      });
+      const what = `${gaps} m after each second, from ${from}`;
+      // Its tail is soon clear of the car too, and stays clear.
+      assert(gaps.slice(1).every((gap) => gap > SNAKE_LENGTH), what);
+      assert(gaps[3] > gaps[1], what);
+      assertEquals(bot.health, MAX_HEALTH);
+    }
+  });
+}
+
+Deno.test("the snake is faster than whoever fired it, with any boost", () => {
+  const { game, p } = lineUp();
+  const speed = 1.1 * SNAKE_SPEED;
+  p.car.vz = speed;
+  const snake = release(game, p);
+  for (let i = 0; i < 90; i++) {
+    p.car.vz = speed;
+    game.tick();
+    assert(snake.speed > p.car.vz, `${snake.speed}, ${p.car.vz}`);
+  }
 });
 
 Deno.test("the snake stays on the road, lap after lap", () => {
