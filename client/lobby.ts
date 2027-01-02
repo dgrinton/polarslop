@@ -31,6 +31,7 @@ import type { Devices } from "./devices.ts";
 import { onPress } from "./input.ts";
 import {
   DIFFICULTIES,
+  type Difficulty,
   MAX_GUESTS,
   USUAL_DIFFICULTY,
 } from "../shared/protocol.ts";
@@ -264,11 +265,17 @@ const countButtons = TEAM_COUNTS.map((count) => {
   return button;
 });
 
+const DIFFICULTY_NAMES: Record<Difficulty, string> = {
+  1: "Easy",
+  2: "Medium",
+  3: "Hard",
+  4: "Insane",
+};
+
 const difficultyButtons = DIFFICULTIES.map((level) => {
   const button = document.createElement("button");
   button.type = "button";
-  button.textContent = String(level);
-  button.ariaLabel = `Bot difficulty ${level}`;
+  button.textContent = DIFFICULTY_NAMES[level];
   button.addEventListener(
     "click",
     () => change({ type: "difficulty", level }),
@@ -643,7 +650,7 @@ export function updateLobby(
       (deathMissiles ? "" : " No death missiles.") +
       (difficulty === USUAL_DIFFICULTY || !players.some((p) => p.isBot)
         ? ""
-        : ` Bot difficulty ${difficulty}.`)
+        : ` Bots: ${DIFFICULTY_NAMES[difficulty].toLowerCase()}.`)
     } Waiting for ${hostName} to start the game.`
     : players.length < 2
     ? "On your own, you can only practise."
