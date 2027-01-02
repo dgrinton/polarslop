@@ -17,7 +17,6 @@ import {
   type World,
 } from "../shared/world.ts";
 import { offScreen } from "./camera.ts";
-import { connectedPads } from "./gamepad.ts";
 import type { Prediction } from "./prediction.ts";
 import { isTouch } from "./touch.ts";
 import { cssColor, playerDot, TEAM_NAMES, teamColor } from "./colors.ts";
@@ -56,7 +55,6 @@ const panelsEl = el("panels");
 const hintEl = el("hint");
 const pointersEl = el("pointers");
 const fireEl = el("touch-fire");
-const padHelpEl = el("pad-help");
 const sandboxHelpEl = el("sandbox-help");
 
 let goUntil = 0;
@@ -203,7 +201,6 @@ export function updateHud(
       : lines(game, locals, (r) => hintFor(game, r, round))
     : "";
   if (hintEl.textContent !== hint) hintEl.textContent = hint;
-  padHelpEl.hidden = connectedPads().length === 0;
   sandboxHelpEl.hidden = round?.phase !== "waiting";
   flashEl.style.opacity = String(
     Math.min(1, (game?.blind ?? 0) / BLIND_FADE_TICKS),

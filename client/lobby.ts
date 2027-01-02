@@ -13,7 +13,6 @@ import { MAX_PLAYERS, TRACK_NAMES, type TrackName } from "../shared/track.ts";
 import { WEAPON_NAMES } from "../shared/weapons.ts";
 import { RULE_LIMITS, type Rules, USUAL_RULES } from "../shared/world.ts";
 import {
-  DEFAULT_SUDDEN_DEATH,
   isMatchPoint,
   isSuddenDeath,
   MAX_GOAL,
@@ -36,6 +35,7 @@ import {
   USUAL_DIFFICULTY,
 } from "../shared/protocol.ts";
 import { isMirrored } from "./mirror.ts";
+import { messagesFor, type Mode, modeOf, MODES } from "./modes.ts";
 import { ALWAYS_NIGHT, isNight } from "./night.ts";
 import type { Prediction } from "./prediction.ts";
 import { rememberSettings } from "./settings.ts";
@@ -63,6 +63,7 @@ const nightEl = el("night") as HTMLInputElement;
 const endWallsEl = el("end-walls") as HTMLInputElement;
 const icyEl = el("icy") as HTMLInputElement;
 const trackPanelEl = el("track-panel");
+const controlsEl = el("controls-panel");
 const allWeaponsEl = el("all-weapons");
 const deathMissilesEl = el("death-missiles") as HTMLInputElement;
 const advancedEl = el("advanced");
@@ -246,6 +247,33 @@ const weaponBoxes = WEAPON_NAMES.map((weapon) => {
   label.append(nameOf(weapon), box);
   el("weapon-list").append(label);
   return box;
+});
+
+const MODE_LABELS: Record<Mode, [name: string, about: string]> = {
+  chaos: ["Chaos", "All the weapons"],
+  race: ["Race", "No weapons, just racing"],
+  timeTrial: ["Time Trial", "No weapons and no bots: just you and the clock"],
+};
+/** Those in the room now. */
+let botIds: number[] = [];
+/** How many a time trial sent away. They come back for the other modes. */
+let sentAway = 0;
+
+const modeButtons = MODES.map((mode) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  [button.textContent, button.title] = MODE_LABELS[mode];
+  button.addEventListener("click", () => {
+    if (mode === "timeTrial") sentAway = botIds.length || sentAway;
+    messagesFor(mode, botIds).forEach(change);
+    if (mode === "timeTrial") return;
+    if (botIds.length === 0) {
+      for (let i = 0; i < sentAway; i++) change({ type: "addBot" });
+    }
+    sentAway = 0;
+  });
+  advancedEl.before(button);
+  return button;
 });
 
 advancedEl.addEventListener("click", () => {
@@ -465,6 +493,7 @@ export function updateLobby(
   const hasResults = isFinished || isOver && !isOpen;
   document.body.classList.toggle("menu-open", !!game && isOpen);
   lobbyEl.hidden = !game || !(isLobby || hasResults || isOpen);
+  controlsEl.hidden = !isLobby && !isOpen;
   if (!game || lobbyEl.hidden) return;
 
   const { rules, deathMissiles, track, icy } = game.world;
@@ -611,13 +640,17 @@ export function updateLobby(
   showTracks(track, icy, isHost);
   deathMissilesEl.checked = deathMissiles;
   // So that nothing hidden comes as a surprise.
-  const isUsual = rounds.suddenDeath === DEFAULT_SUDDEN_DEATH &&
-    Object.entries(USUAL_RULES).every(([rule, percent]) =>
-      rules[rule as keyof Rules] === percent
-    ) && deathMissiles && banned.length === 0;
-  advancedEl.textContent = isAdvanced
-    ? "Hide advanced options"
-    : `Advanced options${isUsual ? "" : " (changed)"}…`;
+  const mode = modeOf({
+    ...{ banned, deathMissiles, rules, cars: players.length },
+    suddenDeath: rounds.suddenDeath,
+  });
+  botIds = players.filter((p) => p.isBot).map((p) => p.id);
+  modeButtons.forEach((button, i) => {
+    button.ariaPressed = String(MODES[i] === mode);
+  });
+  advancedEl.textContent = isAdvanced ? "Advanced ▴" : "Advanced ▾";
+  advancedEl.title = isAdvanced ? "Hide these options" : "All of the options";
+  advancedEl.ariaPressed = String(mode === null);
   advancedEl.ariaExpanded = String(isAdvanced);
   weaponBoxes.forEach((box, i) =>
     box.checked = !banned.includes(WEAPON_NAMES[i])
@@ -660,7 +693,7 @@ export function updateLobby(
       (track === "wharf" && endWalls ? "Walled ends. " : "") +
       settingsText(goal, rounds.suddenDeath, rules, options) +
       (isNight() && track !== ALWAYS_NIGHT ? " Night mode." : "") +
-      (deathMissiles ? "" : " No death missiles.") +
+      (deathMissiles ? "" : " No revenge missiles.") +
       (difficulty === USUAL_DIFFICULTY || !players.some((p) => p.isBot)
         ? ""
         : ` Bots: ${DIFFICULTY_NAMES[difficulty].toLowerCase()}.`)

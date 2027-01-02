@@ -283,6 +283,7 @@
       position: fixed;
       inset: 0;
       display: flex;
+      flex-wrap: wrap;
       justify-content: center;
       align-items: flex-start;
       gap: 14px;
@@ -312,6 +313,69 @@
       flex: none;
       width: 290px;
       max-width: 100%;
+    }
+    #controls-panel {
+      flex: none;
+      width: 312px;
+      max-width: 100%;
+    }
+    #boost-tip {
+      font-size: 14px;
+    }
+    .touch #controls-panel {
+      display: none;
+    }
+    .controls {
+      display: block;
+      width: 100%;
+      font: 600 12px system-ui, sans-serif;
+      fill: #ffffff2b;
+    }
+    .controls .gas {
+      --color: #7fe08f;
+    }
+    .controls .brake {
+      --color: #ff948a;
+    }
+    .controls .steer {
+      --color: #7cc9ff;
+    }
+    .controls .hand {
+      --color: #ffc661;
+    }
+    .controls .fire {
+      --color: #d8a8ff;
+    }
+    .controls .menu {
+      --color: #e6f3fa;
+    }
+    .controls :is(.gas, .brake, .steer, .hand, .fire, .menu) {
+      fill: var(--color);
+    }
+    .controls g text {
+      fill: #0d2a50;
+      font-size: 11px;
+      text-anchor: middle;
+    }
+    .controls .none text {
+      fill: #ffffff8c;
+    }
+    .controls .line {
+      fill: none;
+      stroke: var(--color, #0d2a50);
+      stroke-width: 1.5;
+    }
+    .controls g .line {
+      stroke: #0d2a50;
+    }
+    .controls .cap {
+      fill: #0d2a5055;
+    }
+    .controls .mid {
+      text-anchor: middle;
+    }
+    .controls .end {
+      text-anchor: end;
     }
     #tracks {
       display: grid;
@@ -371,7 +435,8 @@
     }
     /* The host can open every setting at once, next to the players. */
     .advanced #lobby-main {
-      width: 960px;
+      /* With the tracks next to it. */
+      width: min(960px, 100vw - 304px);
     }
     #lobby:not(.with-settings) .host-only,
     #lobby:not(.advanced) .advanced-only {
@@ -552,6 +617,16 @@
     #difficulty {
       display: flex;
       gap: 6px;
+    }
+    #modes {
+      display: flex;
+      gap: 4px;
+    }
+    #lobby #modes button {
+      flex: auto;
+      padding-left: 6px;
+      padding-right: 6px;
+      white-space: nowrap;
     }
     /* All of their names have to fit on one line. */
     #lobby #difficulty {
@@ -840,17 +915,18 @@
     }
     @media (max-width: 720px) {
       #lobby:not([hidden]) {
-        flex-direction: column;
+        flex-flow: column;
         align-items: center;
       }
-      #lobby-main {
+      #lobby #lobby-main {
         flex: none;
+        width: 380px;
         max-width: 100%;
       }
     }
     @media (max-width: 1180px) {
       .advanced #lobby-main {
-        width: 460px;
+        width: min(460px, 100vw - 304px);
       }
       .advanced #lobby-columns {
         grid-template-columns: minmax(0, 1fr);
@@ -1104,8 +1180,7 @@
               <input id="damage" type="number" min="0" step="10"></label>
             <label class="row advanced-only">Weapon knockback (%)
               <input id="knockback" type="number" min="0" step="10"></label>
-            <label
-              class="row advanced-only">Death missiles (from those who are out)
+            <label class="row advanced-only">Revenge missiles
               <input id="death-missiles" type="checkbox"></label>
           </div>
           <div class="advanced-only">
@@ -1114,7 +1189,9 @@
             <button id="all-weapons" type="button">Select none</button>
           </div>
         </div>
-        <button id="advanced" class="host-only" type="button"></button>
+        <div id="modes" class="host-only">
+          <button id="advanced" type="button"></button>
+        </div>
         <div id="lobby-note"></div>
         <div id="lobby-buttons" class="buttons">
           <button id="leave" type="button">Leave</button>
@@ -1141,6 +1218,157 @@
           <ol id="best-laps-list"></ol>
         </div>
       </div>
+      <div id="controls-panel" class="lobby-panel" hidden>
+        <h3>Controls</h3>
+        <svg class="controls" viewBox="0 0 280 150" role="img"
+          aria-label="Keyboard: W or up to accelerate, S or down to brake and reverse, A and D or left and right to steer, Shift or Space for the handbrake, F, Enter or click to fire, Escape for the menu, P for the frame rate">
+          <g class="menu">
+            <rect x="0" y="0" width="34" height="22" rx="4" />
+            <text x="17" y="15.5">Esc</text>
+          </g>
+          <text class="label menu" x="42" y="15.5">Menu</text>
+          <g class="menu">
+            <rect x="174" y="0" width="22" height="22" rx="4" />
+            <text x="185" y="15.5">P</text>
+          </g>
+          <text class="label menu" x="204" y="15.5">Frame rate</text>
+          <g class="gas">
+            <rect x="25" y="34" width="22" height="22" rx="4" />
+            <text x="36" y="49.5">W</text>
+          </g>
+          <g class="steer">
+            <rect x="0" y="59" width="22" height="22" rx="4" />
+            <text x="11" y="74.5">A</text>
+          </g>
+          <g class="brake">
+            <rect x="25" y="59" width="22" height="22" rx="4" />
+            <text x="36" y="74.5">S</text>
+          </g>
+          <g class="steer">
+            <rect x="50" y="59" width="22" height="22" rx="4" />
+            <text x="61" y="74.5">D</text>
+          </g>
+          <g class="gas">
+            <rect x="233" y="34" width="22" height="22" rx="4" />
+            <text x="244" y="49.5">↑</text>
+          </g>
+          <g class="steer">
+            <rect x="208" y="59" width="22" height="22" rx="4" />
+            <text x="219" y="74.5">←</text>
+          </g>
+          <g class="brake">
+            <rect x="233" y="59" width="22" height="22" rx="4" />
+            <text x="244" y="74.5">↓</text>
+          </g>
+          <g class="steer">
+            <rect x="258" y="59" width="22" height="22" rx="4" />
+            <text x="269" y="74.5">→</text>
+          </g>
+          <text class="label gas mid" x="140" y="46">Accelerate</text>
+          <text class="label steer mid" x="140" y="62">Steer</text>
+          <text class="label brake mid" x="140" y="78">Brake, reverse</text>
+          <g class="hand">
+            <rect x="0" y="94" width="44" height="22" rx="4" />
+            <text x="22" y="109.5">Shift</text>
+          </g>
+          <g class="hand">
+            <rect x="50" y="94" width="110" height="22" rx="4" />
+            <text x="105" y="109.5">Space</text>
+          </g>
+          <text class="label hand" x="168" y="109.5">Handbrake</text>
+          <g class="fire">
+            <rect x="0" y="124" width="22" height="22" rx="4" />
+            <text x="11" y="139.5">F</text>
+          </g>
+          <g class="fire">
+            <rect x="28" y="124" width="48" height="22" rx="4" />
+            <text x="52" y="139.5">Enter</text>
+          </g>
+          <g class="fire">
+            <rect x="84" y="121" width="20" height="28" rx="9" />
+            <path class="line" d="M94 121v11M84 132h20" />
+            <path d="M93 121.5h-1a8 8 0 0 0-7.5 8v2.5h8.5z" />
+          </g>
+          <text class="label fire" x="112" y="139.5">Fire</text>
+        </svg>
+        <svg class="controls" viewBox="-8 0 298 184" role="img"
+          aria-label="Xbox controller: right trigger to accelerate, left trigger to brake and reverse, left stick or D-pad to steer, A or left bumper for the handbrake, X or right bumper to fire, Start for the menu">
+          <path class="body"
+            d="M84 52C96 46 108 52 118 52H162C172 52 184 46 196 52C216 60 228 112 226 142C225 166 204 166 194 148C188 136 180 134 170 134H110C100 134 92 136 86 148C76 166 55 166 54 142C52 112 64 60 84 52Z" />
+          <g class="brake">
+            <rect x="76" y="2" width="30" height="20" rx="5" />
+            <text x="91" y="16">LT</text>
+          </g>
+          <g class="gas">
+            <rect x="174" y="2" width="30" height="20" rx="5" />
+            <text x="189" y="16">RT</text>
+          </g>
+          <g class="hand">
+            <rect x="70" y="27" width="42" height="16" rx="5" />
+            <text x="91" y="39">LB</text>
+          </g>
+          <g class="fire">
+            <rect x="168" y="27" width="42" height="16" rx="5" />
+            <text x="189" y="39">RB</text>
+          </g>
+          <path class="line brake" d="M72 12H62" />
+          <path class="line hand" d="M66 35h-4" />
+          <path class="line gas" d="M208 12h10" />
+          <path class="line fire" d="M214 35h4" />
+          <text class="label brake end" x="58" y="16">Brake</text>
+          <text class="label hand end" x="58" y="39">Handbrake</text>
+          <text class="label gas" x="222" y="16">Accelerate</text>
+          <text class="label fire" x="222" y="39">Fire</text>
+          <path class="line steer" d="M76 82H42M110 114H84L70 96H42" />
+          <g class="steer">
+            <circle cx="90" cy="82" r="14" />
+          </g>
+          <circle class="cap" cx="90" cy="82" r="8" />
+          <path class="steer" d="M113 101h10v8h8v10h-8v8h-10v-8h-8v-10h8z" />
+          <text class="label steer end" x="38" y="93">Steer</text>
+          <g class="none">
+            <circle cx="156" cy="114" r="12" />
+          </g>
+          <g class="none">
+            <circle cx="188" cy="69" r="7.5" />
+            <text x="188" y="73">Y</text>
+          </g>
+          <g class="none">
+            <circle cx="203" cy="83" r="7.5" />
+            <text x="203" y="87">B</text>
+          </g>
+          <path class="line fire" d="M174 92V166" />
+          <path class="line hand" d="M188 106V166" />
+          <g class="fire">
+            <circle cx="173" cy="83" r="7.5" />
+            <text x="173" y="87">X</text>
+          </g>
+          <g class="hand">
+            <circle cx="188" cy="97" r="7.5" />
+            <text x="188" y="101">A</text>
+          </g>
+          <text class="label fire end" x="178" y="179">Fire</text>
+          <text class="label hand" x="185" y="179">Handbrake</text>
+          <path class="line menu" d="M152 74V20" />
+          <circle class="menu" cx="152" cy="76" r="4.5" />
+          <g class="none">
+            <circle cx="128" cy="76" r="4.5" />
+          </g>
+          <text class="label menu mid" x="140" y="15">Menu</text>
+        </svg>
+        <h3>Boost start</h3>
+        <div id="boost-tip">
+          <svg class="controls" viewBox="0 0 280 40" aria-hidden="true">
+            <path class="line menu" d="M10 30H270" />
+            <rect class="gas" x="196" y="25" width="48" height="10" rx="5" />
+            <text class="label menu mid" x="40" y="18">3</text>
+            <text class="label menu mid" x="100" y="18">2</text>
+            <text class="label menu mid" x="160" y="18">1</text>
+            <text class="label gas mid" x="220" y="18">GO!</text>
+          </svg>
+          Press accelerate right on GO. Hold it too early, and you get nothing.
+        </div>
+      </div>
     </div>
     <div id="volume-row">
       <button id="mute-music" type="button" aria-label="Mute music"
@@ -1152,15 +1380,10 @@
     </div>
     <div id="help" class="hud">
       <div class="playing-only">
-        <div
-          class="keys-only">WASD / arrows: drive<br>Space / Shift: handbrake<br>F / Enter / click: fire</div>
-        <span id="pad-help"
-          hidden><br>Controller: stick to steer, triggers to go and brake,<br>A / LB: handbrake, X / RB: fire, Start: menu</span>
         <div><button id="open-lobby" type="button">Menu<span class="keys-only"> (Esc)</span></button></div>
       </div>
       <div
         class="demo-only"><button id="leave-demo" type="button">Back to lobby<span class="keys-only"> (Esc)</span></button></div>
-      <div class="keys-only">P: frame rate</div>
       <span id="sound-help">Click or tap for sound</span>
       <div id="debug" hidden>
         <div class="keys-only">1 to ]: weapons</div>
