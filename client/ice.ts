@@ -4,6 +4,7 @@ import * as THREE from "three";
 // @ts-types="@types/three/addons/objects/Reflector.js"
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { BENDS, ROAD } from "../shared/track.ts";
+import { SLICK_HEIGHT } from "./marks.ts";
 import { camera, wharf } from "./scene.ts";
 
 /** How much the ice reflects when seen from right above, and at a glance. */
@@ -16,7 +17,7 @@ const RIPPLE = 0.09;
 /** Reflections are drawn at this part of the screen's resolution. */
 const RESOLUTION = 0.5;
 /** Just above the paint, the trails and the oil. */
-const HEIGHT = 0.035;
+const HEIGHT = SLICK_HEIGHT + 0.005;
 
 /** All of the road that's icy, as one flat shape. */
 function roadShape() {
