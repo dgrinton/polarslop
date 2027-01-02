@@ -108,7 +108,8 @@ export function hideInFog(meshes: (THREE.Mesh | THREE.InstancedMesh)[]) {
     const around = "isInstancedMesh" in mesh ? mesh : mesh.geometry;
     if (!around.boundingSphere) around.computeBoundingSphere();
     const { center, radius } = around.boundingSphere!;
-    mesh.visible = center.distanceTo(camera.position) < FOG_FAR + radius;
+    mesh.visible = center.distanceTo(camera.position) <
+      (scene.fog as THREE.Fog).far + radius;
   }
 }
 
@@ -130,6 +131,8 @@ const DAYLIGHT = {
 };
 const WEATHER = {
   snowy: { sky: new THREE.Color(FOG_COLOR), near: FOG_NEAR, far: FOG_FAR },
+  /** Clear enough to see the ski town from the top of the mountain. */
+  alpine: { sky: new THREE.Color(0x86a3b8), near: 45, far: 330 },
   clear: { sky: new THREE.Color(0x9cc3e2), near: 90, far: 480 },
   /** It snows, but the other side of the speedway can still be seen. */
   overcast: { sky: new THREE.Color(0xa9bdca), near: 50, far: 360 },

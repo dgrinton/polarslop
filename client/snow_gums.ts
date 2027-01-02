@@ -1,23 +1,30 @@
 /** Snow gums, beside the lower parts of the mountain road. Only for show. */
 // @ts-types="@types/three"
 import * as THREE from "three";
-import { edgesAt, landHeight, PASS, VALLEY } from "../shared/mountain.ts";
+import { edgesAt, LAKE, landHeight, PASS } from "../shared/mountain.ts";
+import { isInBoulder } from "./boulders.ts";
 import { seeThrough } from "./kit.ts";
+import { findHedges, isTaken, townAt } from "./ski_town.ts";
 import { hideInFog, NOT_REFLECTED } from "./scene.ts";
 
 /**
  * They grow where the nearest road is lower than this. They thin out on the way
  * up to it, over this many metres.
  */
-const TREE_LINE = 17;
+const TREE_LINE = 24;
 const THINNING = 10;
 /** About one for each square this wide, where they're thickest. */
-const SPACING = 8;
+const SPACING = 5.5;
+/** They're thickest this close to the edges of the road, and thin out by here. */
+const BY_ROAD = 9;
+const FROM_ROAD = 26;
+/** How many of them are left further off. */
+const FAR_OFF = 0.55;
 /** How far from the middle of the road they grow, at most. */
 const FURTHEST = 75;
 /** From the rock and from the drop. Further back on the side of the camera. */
 const FROM_ROCK = 5.5;
-const FROM_DROP = 3.5;
+const FROM_DROP = 2.5;
 /** In the ground, as that isn't level. */
 const SUNK = 0.35;
 const SIZES = [0.75, 1.35];
@@ -192,16 +199,38 @@ function findSpots() {
       // In groves, with snow in between.
       const grove = 0.5 + 0.5 * Math.sin(x * 0.055 + 1.3 * Math.sin(z * 0.04)) *
           Math.cos(z * 0.06 + 0.8 * Math.sin(x * 0.05));
-      const low = (TREE_LINE - PASS.heightAt(progress).y) / THINNING;
-      if (chance > Math.min(1, low) * (0.2 + 0.8 * grove)) continue;
+      const low = Math.max(
+        (TREE_LINE - PASS.heightAt(progress).y) / THINNING,
+        // They were planted in the town.
+        0.8 * townAt(x, z),
+      );
+      const out = aside < 0 ? -aside - left.to : aside - right.to;
+      const near = Math.max(
+        0,
+        Math.min(1, (FROM_ROAD - out) / (FROM_ROAD - BY_ROAD)),
+      );
+      // Groves are further apart away from the road.
+      const open = (FAR_OFF + (1 - FAR_OFF) * near) *
+        (0.2 + 0.3 * near + (0.8 - 0.3 * near) * grove);
+      if (chance > Math.min(1, low) * open) continue;
+      if (isTaken(x, z) || isInBoulder(x, z)) continue;
       const y = landHeight(x, z);
-      if (y < VALLEY + 1) continue;
+      if (y < LAKE + 1.5) continue;
       spots.push({
         ...{ x, y: y - SUNK, z, turn, kind },
         size: SIZES[0] + (SIZES[1] - SIZES[0]) * big,
         group: Math.floor(progress / GROUP),
       });
     }
+  }
+  for (const { x, z } of findHedges()) {
+    spots.push({
+      ...{ x, y: landHeight(x, z) - SUNK, z },
+      turn: random() * Math.PI * 2,
+      kind: Math.floor(random() * KINDS),
+      size: SIZES[0] + (SIZES[1] - SIZES[0]) * random(),
+      group: Math.floor(PASS.beside(x, z).progress / GROUP),
+    });
   }
   return spots;
 }

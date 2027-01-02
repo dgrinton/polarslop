@@ -30,19 +30,23 @@ import { type Beside, createGuide, rightOf } from "./guide.ts";
 import type { MaterialName } from "./materials.ts";
 import {
   belowPass,
-  edgesAt,
+  BUILDING_SIDES,
   isByRock,
   isOnPass,
-  LODGE_SIDES,
+  LAKE,
   nearestOnPass,
   nearestRock,
   PASS,
   PASS_PICKUPS,
   PASS_STARTS,
   passHeight,
+  passPlace,
   passSurface,
+  PLOUGH_SIDES,
   rockFace,
   ROCKS,
+  roomAt,
+  shoulder,
 } from "./mountain.ts";
 import {
   FENCES,
@@ -76,6 +80,9 @@ let icy = false;
 export const isIcy = () => icy;
 /** Whether there's sea beside the road, for things to fall into. */
 export const hasSea = () => inUse === "wharf" || icy;
+/** How high the sea is, or the lake below the mountain road, if there is any. */
+export const waterLevel = () =>
+  hasSea() ? SEA_LEVEL : isOn("mountain") ? LAKE : null;
 
 /** Half the width of the straights, and of the mountain road, more or less. */
 export const TRACK_HALF_WIDTH = 7;
@@ -434,6 +441,10 @@ export const depthOut = (x: number, z: number) =>
 export const rockFaceAt = (x: number, z: number) =>
   isOn("mountain") ? rockFace(x, z) : null;
 
+/** The top of the slope on the other side of it, which starts at its edge. */
+export const shoulderAt = (x: number, z: number) =>
+  isOn("mountain") ? shoulder(x, z) : null;
+
 /** Whether a place is on that, or this close to it. */
 export const isNearRockFace = (x: number, z: number, margin: number) =>
   isOn("mountain") && isByRock(x, z, margin);
@@ -561,7 +572,8 @@ export function wallAlong(
   const standing: Rect[] = isOn("mountain")
     ? [
       ...onTheWay(ROCKS, x, z, dx, dz),
-      ...LODGE_SIDES.filter(({ top }) => y < top),
+      ...BUILDING_SIDES.filter(({ top }) => y < top),
+      ...PLOUGH_SIDES.filter(({ top }) => y < top),
     ]
     : !isOn("wharf")
     // Missiles come in from outside of it.
@@ -621,6 +633,7 @@ export const headingAt = (progress: number) => guide.at(progress).heading;
 /** The place this far to the right of the centreline. Inverse of besideTrack. */
 export function placeAt({ progress, aside }: Beside) {
   if (isOn("speedway")) return ovalPlace({ progress, aside });
+  if (isOn("mountain")) return passPlace({ progress, aside });
   const { x, y, z, heading } = guide.at(progress);
   const right = rightOf(heading);
   return { x: x + right.x * aside, y, z: z + right.z * aside };
@@ -647,8 +660,7 @@ export function roadEdges(progress: number) {
     const half = isOn("speedway") ? HALF_WIDTH : TRACK_HALF_WIDTH;
     return { left: half, right: half };
   }
-  const { left, right } = edgesAt(progress);
-  return { left: left.to, right: right.to };
+  return roomAt(progress);
 }
 
 /** Metres to the end of this straight, or 0 when turning. */

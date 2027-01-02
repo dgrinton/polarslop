@@ -710,7 +710,10 @@ const solidsInWay = (
 ];
 
 /** As much of a car as walls care about. */
-export type Mover = Pick<Car, "x" | "y" | "z" | "vx" | "vz" | "size">;
+export type Mover = Pick<
+  Car,
+  "x" | "y" | "z" | "vx" | "vy" | "vz" | "size"
+>;
 
 /** Cars bounce off walls and other solid things, but can fly over them. */
 export function hitWalls(car: Mover, walls: Standing) {
@@ -741,18 +744,45 @@ export function touchedWalls(
     .filter(({ x, z }) => Math.hypot(x - car.x, z - car.z) < reach);
 }
 
+/** Slower than this, cars bounce off the blade of the snow plough. */
+const BLADE_SPEED = 4;
+/**
+ * Which way the half of it by the drop throws them: this much away from it and
+ * up, for 1 along it. They keep this part of their speed.
+ */
+const SCOOP_OUT = 0.25;
+const SCOOP_UP = 0.8;
+const SCOOP_KEEPS = 0.95;
+
 /** Off the rock, and out of it for a car that was shoved in. */
 function bounceOut(
   car: Mover,
-  { outX, outZ, distance }: NonNullable<ReturnType<typeof rockNear>>,
+  rock: NonNullable<ReturnType<typeof rockNear>>,
 ) {
+  const { outX, outZ, distance } = rock;
   const deep = CAR_RADIUS * car.size - distance;
   car.x += outX * deep;
   car.z += outZ * deep;
   const into = -(car.vx * outX + car.vz * outZ);
   if (into <= 0) return;
-  car.vx += outX * into * (1 + WALL_BOUNCE);
-  car.vz += outZ * into * (1 + WALL_BOUNCE);
+  const blade = "blade" in rock && into > BLADE_SPEED ? rock.blade : undefined;
+  // The blade of the snow plough is smooth, so cars slide along it.
+  const bounce = blade ? 0 : WALL_BOUNCE;
+  const speed = Math.hypot(car.vx, car.vz);
+  car.vx += outX * into * (1 + bounce);
+  car.vz += outZ * into * (1 + bounce);
+  if (blade !== "scoop") return;
+  // This half of it is curved: it turns them outwards, and up into the air.
+  const along = Math.hypot(car.vx, car.vz);
+  if (along === 0) return;
+  const [wayX, wayZ] = [
+    car.vx / along + outX * SCOOP_OUT,
+    car.vz / along + outZ * SCOOP_OUT,
+  ];
+  const kept = speed * SCOOP_KEEPS / Math.hypot(wayX, wayZ, SCOOP_UP);
+  car.vx = wayX * kept;
+  car.vz = wayZ * kept;
+  car.vy = Math.max(car.vy, SCOOP_UP * kept);
 }
 
 /** Given the nearest point of something solid. */

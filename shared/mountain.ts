@@ -39,13 +39,11 @@ export const ICY_FROM = 31.5;
 export const TOP = 820;
 /** ...and down to here, just past the hairpin. */
 export const ICY_UNTIL = 1125;
-/** How far down the outer edge is solid. */
-const EDGE_DEPTH = 1.5;
 /** Cars can hang over the edge by this much before they fall. */
 const LEEWAY = 0.6;
 
 /** A place where the road is wider, or narrower. */
-interface Stretch {
+export interface Stretch {
   /** Its middle, in metres along the lap, and how long it is. */
   at: number;
   length: number;
@@ -79,23 +77,41 @@ const WIDER: readonly Stretch[] = [
   },
   { at: 1366, length: 30, ramp: 22, right: 4.5 },
 ];
-/** Half of the road has slid down the mountain. */
-const LANDSLIP: Stretch = { at: 388, length: 24, ramp: 14, right: -5 };
+/**
+ * A snow plough is parked along the edge, facing those who come up the road. This
+ * is the middle of it, in metres along the lap and to the right.
+ */
+export const PLOUGH = { at: 388, aside: 6 };
+/** Its blade is a V, this far ahead of that at the tip and at both ends. */
+export const BLADE = { tip: 6.5, left: 1.8, right: 3.6, half: 2.6, height: 3 };
+/** And the truck behind it: half as wide as this, and how far back it goes. */
+export const TRUCK = { half: 1.5, back: 5.5 };
+/** Those who know where they're going keep to the left of it. */
+const CLEAR_OF_PLOUGH: Stretch = {
+  ...{ at: PLOUGH.at - 2, length: 16, ramp: 16 },
+  right: -5,
+};
 /** Only one lane is open, with barriers along the side of it. */
 export const ROADWORKS: Stretch = {
   ...{ at: 1290, length: 34, ramp: 16 },
   ...{ left: -4.2, right: -4.9 },
 };
-const STRETCHES = [...WIDER, LANDSLIP, ROADWORKS];
+const STRETCHES = [...WIDER, ROADWORKS];
+const NEARBY = nearby(STRETCHES);
+
 /** For each metre of the lap, those that reach it. */
-const NEARBY = Array.from(
-  { length: Math.ceil(PASS.length) },
-  (_, metre) =>
-    STRETCHES.filter(({ at, length, ramp }) => {
-      const off = Math.abs(metre + 0.5 - at);
-      return Math.min(off, PASS.length - off) < length / 2 + ramp + 1;
-    }),
-);
+function nearby<T extends Stretch>(stretches: readonly T[]) {
+  return Array.from(
+    { length: Math.ceil(PASS.length) },
+    (_, metre) =>
+      stretches.filter(({ at, length, ramp }) => {
+        const off = Math.abs(metre + 0.5 - at);
+        return Math.min(off, PASS.length - off) < length / 2 + ramp + 1;
+      }),
+  );
+}
+const metreOf = (progress: number) =>
+  Math.floor(progress - PASS.length * Math.floor(progress / PASS.length));
 
 /** How much of a stretch there is somewhere, 0 to 1, and its change per metre. */
 export function partOf({ at, length, ramp }: Stretch, progress: number) {
@@ -109,6 +125,27 @@ export function partOf({ at, length, ramp }: Stretch, progress: number) {
     change: -Math.sign(off) * 6 * t * (1 - t) / ramp,
   };
 }
+
+/** A bend where the road leans. */
+interface Banked extends Stretch {
+  /** How steep it is from side to side. Above 0, the left is higher. */
+  camber: number;
+}
+/** That many degrees, for a bend to the right, or to the left. */
+const toRight = (degrees: number) => Math.tan(degrees * Math.PI / 180);
+const toLeft = (degrees: number) => -toRight(degrees);
+/** The sharper bends, but not in the town, where it has to be level. */
+export const BANKED: readonly Banked[] = [
+  // Level again before the snow plough, or cars slide into it.
+  { at: 308, length: 56, ramp: 24, camber: toLeft(4) },
+  { at: 471, length: 58, ramp: 24, camber: toLeft(5) },
+  { at: 558, length: 42, ramp: 24, camber: toRight(6.5) },
+  { at: 641, length: 56, ramp: 24, camber: toLeft(6.5) },
+  // The last one before the hairpin, on ice.
+  { at: 920, length: 66, ramp: 30, camber: toRight(6.5) },
+  { at: 1366, length: 44, ramp: 20, camber: toLeft(5) },
+];
+const BANKED_NEARBY = nearby(BANKED);
 
 /** So that the edges are never quite straight: how far, and how often a lap. */
 const wander = (far: number, times: number) => ({
@@ -152,10 +189,7 @@ let edged = { progress: 0, edges: findEdges(0) };
 function findEdges(progress: number): Edges {
   const left = edgeAt(TO_ROCK, WANDER_LEFT, progress);
   const right = edgeAt(TO_DROP, WANDER_RIGHT, progress);
-  const metre = Math.floor(
-    progress - PASS.length * Math.floor(progress / PASS.length),
-  );
-  for (const s of NEARBY[metre] ?? []) {
+  for (const s of NEARBY[metreOf(progress)] ?? []) {
     const { part, change } = partOf(s, progress);
     if (part === 0) continue;
     for (
@@ -172,19 +206,91 @@ function findEdges(progress: number): Edges {
   return { left, right };
 }
 
-/** A ski lodge stands round the far side of the hairpin, in straight wings. */
-export const LODGE = [3.2, 3.6, 6.4, 3.6, 3.2].map((height, i) => ({
-  progress: HAIRPIN + (i - 2) * WING_GAP,
+/**
+ * How high the road is somewhere across it, or at its nearest edge, and how
+ * steep that is along it and to the right.
+ */
+function roadAt({ progress, aside }: Beside) {
+  const { y, slope } = PASS.heightAt(progress);
+  const banked = BANKED_NEARBY[metreOf(progress)] ?? [];
+  if (banked.length === 0) return { y, along: slope, across: 0 };
+  // From one bend to the next, it goes from one way to the other.
+  let camber = 0, twist = 0;
+  for (const bend of banked) {
+    const { part, change } = partOf(bend, progress);
+    camber += bend.camber * part;
+    twist += bend.camber * change;
+  }
+  const { left, right } = edgesAt(progress);
+  const on = Math.max(-left.to, Math.min(right.to, aside));
+  // Beyond its edges, it goes up and down with those.
+  const edge = aside < on ? -left.change : aside > on ? right.change : 0;
+  return {
+    y: y - camber * on,
+    along: slope - twist * on - camber * edge,
+    across: aside === on ? -camber : 0,
+  };
+}
+export const passHeightAt = (at: Beside) => roadAt(at).y;
+
+/** Somewhere beside the middle of the road, as high as that is there. */
+export function passPlace(at: Beside) {
+  const { x, z, heading } = PASS.at(at.progress);
+  const right = rightOf(heading);
+  return {
+    x: x + right.x * at.aside,
+    y: passHeightAt(at),
+    z: z + right.z * at.aside,
+  };
+}
+
+/** A building at the edge of the drop, which stops cars. */
+export interface Building {
+  /** Its middle, in metres along the lap, and how long it is. */
+  progress: number;
+  length: number;
   /** Up to the roof. Higher than that, cars can fly over. */
+  height: number;
+}
+/** A ski lodge stands round the far side of the hairpin, in straight wings. */
+export const LODGE = [3.2, 3.6, 6.4, 3.6, 3.2].map((height, i): Building => ({
+  progress: HAIRPIN + (i - 2) * WING_GAP,
+  length: WING_GAP,
   height,
 }));
-const wingAt = (progress: number) =>
-  LODGE.find((w) => Math.abs(progress - w.progress) <= WING_GAP / 2 + 1e-9);
-const topOf = ({ height }: { height: number }) => HAIRPIN_Y + height;
+/**
+ * Houses of the ski town on either side of it, with the drop in between. Two of
+ * the lifts go through the widest gaps: see client/ski_lifts.ts.
+ */
+export const TOWN_HOUSES: readonly Building[] = [
+  { progress: 993, length: 11, height: 5.9 },
+  { progress: 1013, length: 10, height: 8.6 },
+  { progress: 1122, length: 11, height: 8.6 },
+  { progress: 1136, length: 10, height: 5.9 },
+  { progress: 1163, length: 11, height: 8.6 },
+  { progress: 1194, length: 10, height: 5.9 },
+  { progress: 1209, length: 11, height: 5.9 },
+  { progress: 1234, length: 11, height: 8.6 },
+];
+/**
+ * Granite boulders as big as houses, right at the edge of the drop, on the other
+ * side of the mountain. They stop cars just like those.
+ */
+export const BOULDERS_RIGHT: readonly Building[] = [
+  { progress: 150, length: 10, height: 5 },
+  { progress: 262, length: 9, height: 5 },
+  { progress: 505, length: 11, height: 5 },
+  { progress: 664, length: 10, height: 5 },
+];
+const BUILDINGS = [...LODGE, ...TOWN_HOUSES, ...BOULDERS_RIGHT];
+const buildingAt = (progress: number) =>
+  BUILDINGS.find((b) => Math.abs(progress - b.progress) <= b.length / 2 + 1e-9);
+const topOf = ({ progress, height }: Building) =>
+  PASS.heightAt(progress).y + height;
 /** The sides of them that face the road, as straight lines. */
-export const LODGE_SIDES = LODGE.map((wing) => {
+export const BUILDING_SIDES = BUILDINGS.map((wing) => {
   const [a, b] = [-1, 1].map((way) => {
-    const progress = wing.progress + way * WING_GAP / 2;
+    const progress = wing.progress + way * wing.length / 2;
     const { x, z, heading } = PASS.at(progress);
     const right = rightOf(heading);
     const { to } = edgesAt(progress).right;
@@ -192,6 +298,96 @@ export const LODGE_SIDES = LODGE.map((wing) => {
   });
   return { x1: a.x, z1: a.z, x2: b.x, z2: b.z, top: topOf(wing) };
 });
+
+/**
+ * How much road there is to both sides of the middle, for driving on: up to the
+ * edges, or to what's parked there.
+ */
+export function roomAt(progress: number) {
+  const { left, right } = edgesAt(progress);
+  const { part } = partOf(CLEAR_OF_PLOUGH, progress);
+  return { left: left.to, right: right.to + CLEAR_OF_PLOUGH.right! * part };
+}
+
+/** What the plough looks like from above, from the tip of the blade clockwise. */
+const PLOUGH_SHAPE: readonly [right: number, ahead: number][] = [
+  [0, -BLADE.tip],
+  [BLADE.half, -BLADE.right],
+  [TRUCK.half, TRUCK.back],
+  [-TRUCK.half, TRUCK.back],
+  [-BLADE.half, -BLADE.left],
+];
+const PLOUGH_PLACE = (() => {
+  const { heading } = PASS.at(PLOUGH.at);
+  return {
+    ...passPlace({ progress: PLOUGH.at, aside: PLOUGH.aside }),
+    right: rightOf(heading),
+    ahead: { x: Math.sin(heading), z: Math.cos(heading) },
+  };
+})();
+/** The sides of it, which stop shots, as straight lines. */
+export const PLOUGH_SIDES = PLOUGH_SHAPE.map((from, i) => {
+  const { x, y, z, right, ahead } = PLOUGH_PLACE;
+  const [a, b] = [from, PLOUGH_SHAPE[(i + 1) % PLOUGH_SHAPE.length]].map(
+    ([r, f]) => ({
+      x: x + right.x * r + ahead.x * f,
+      z: z + right.z * r + ahead.z * f,
+    }),
+  );
+  const long = Math.hypot(b.x - a.x, b.z - a.z);
+  return {
+    ...{ x1: a.x, z1: a.z, x2: b.x, z2: b.z, top: y + BLADE.height },
+    /** Straight out of it. */
+    out: { x: -(b.z - a.z) / long, z: (b.x - a.x) / long },
+  };
+});
+/** Straight out of the side of the blade by the drop, and along it, outwards. */
+const [SCOOP] = PLOUGH_SIDES;
+const BLADE_LEFT = PLOUGH_SIDES[PLOUGH_SIDES.length - 1];
+
+/** The nearest point of the plough, if that's within reach. */
+function nearestPlough(x: number, y: number, z: number, reach: number) {
+  const { x: px, z: pz, right, ahead } = PLOUGH_PLACE;
+  const [dx, dz] = [x - px, z - pz];
+  if (Math.hypot(dx, dz) > BLADE.tip + BLADE.half + reach) return null;
+  if (y >= SCOOP.top) return null;
+  const aside = dx * right.x + dz * right.z;
+  let nearest = { x, z, distance: Infinity, side: SCOOP };
+  let deepest = -Infinity;
+  let inside = SCOOP;
+  for (const side of PLOUGH_SIDES) {
+    const { x1, z1, x2, z2, out } = side;
+    const over = (x - x1) * out.x + (z - z1) * out.z;
+    if (over > deepest) [deepest, inside] = [over, side];
+    const [ex, ez] = [x2 - x1, z2 - z1];
+    const t = ((x - x1) * ex + (z - z1) * ez) / (ex * ex + ez * ez);
+    const on = Math.max(0, Math.min(1, t));
+    const at = { x: x1 + ex * on, z: z1 + ez * on };
+    const distance = Math.hypot(x - at.x, z - at.z);
+    if (distance < nearest.distance) nearest = { ...at, distance, side };
+  }
+  const isInside = deepest <= 0;
+  if (!isInside && nearest.distance >= reach) return null;
+  let side = isInside ? inside : nearest.side;
+  // The tip is part of both halves of the blade.
+  if (dx * ahead.x + dz * ahead.z < -BLADE.right) {
+    side = aside > 0 ? SCOOP : BLADE_LEFT;
+  }
+  const { distance } = nearest;
+  const isBlade = side === SCOOP || side === BLADE_LEFT;
+  return {
+    ...{ x: nearest.x, z: nearest.z },
+    outX: isInside || isBlade ? side.out.x : (x - nearest.x) / distance,
+    outZ: isInside || isBlade ? side.out.z : (z - nearest.z) / distance,
+    distance: isInside ? deepest : distance,
+    /** What happens to cars that run into it. */
+    blade: side === SCOOP
+      ? "scoop" as const
+      : side === BLADE_LEFT
+      ? "slide" as const
+      : undefined,
+  };
+}
 
 /** The rock face, from its foot up: how far back, and how high. */
 export const FACE: readonly [back: number, up: number][] = [
@@ -209,11 +405,32 @@ const SMOOTH = FACE.map(([back, up], i): [back: number, up: number] =>
 );
 /** At the top of it there's a wall that goes straight up, this far back. */
 export const FACE_DEPTH = SMOOTH[SMOOTH.length - 1][0];
-/** The barriers at the roadworks are upright. This much of those, and it is too. */
+/** Where houses and walls of the town take the place of the rock. */
+export const TOWN: readonly Stretch[] = [
+  { at: 1011, length: 42, ramp: 4 },
+  { at: 1181, length: 138, ramp: 4 },
+];
+/** And where there's a boulder in it, which is just as steep. */
+export const BOULDERS_LEFT: readonly Stretch[] = [
+  { at: 34, length: 12, ramp: 3 },
+  { at: 200, length: 14, ramp: 3 },
+  { at: 448, length: 13, ramp: 3 },
+  { at: 612, length: 13, ramp: 3 },
+  { at: 1456, length: 11, ramp: 3 },
+];
+/** Those and the barriers at the roadworks are upright. This much, and it is too. */
 const UPRIGHT = 0.2;
 /** How far that wall is behind the edge of the road. */
 const wallBehind = (progress: number) =>
-  FACE_DEPTH * Math.max(0, 1 - partOf(ROADWORKS, progress).part / UPRIGHT);
+  FACE_DEPTH *
+  Math.max(
+    0,
+    1 - Math.max(
+          ...[ROADWORKS, ...TOWN, ...BOULDERS_LEFT].map((s) =>
+            partOf(s, progress).part
+          ),
+        ) / UPRIGHT,
+  );
 
 /** The side of the rock that cars can ride up, if that's there. */
 export function rockFace(x: number, z: number): Surface | null {
@@ -225,10 +442,11 @@ export function rockFace(x: number, z: number): Surface | null {
   const i = next < 0 ? SMOOTH.length - 1 : next;
   const [[from, low], [to, high]] = [SMOOTH[i - 1], SMOOTH[i]];
   const rise = (high - low) / (to - from);
-  const { y, slope, heading } = PASS.at(progress);
+  const { y, along } = roadAt({ progress, aside });
+  const { heading } = PASS.at(progress);
   return {
     y: y + low + (back - from) * rise,
-    normal: upFrom(heading, slope - rise * left.change, -rise),
+    normal: upFrom(heading, along - rise * left.change, -rise),
     material: "rock",
     lip: LAND_LIP,
   };
@@ -298,7 +516,7 @@ export function isOnPass(x: number, z: number) {
 
 /** How high the road is at the nearest place on it. */
 export const passHeight = (x: number, z: number) =>
-  PASS.heightAt(PASS.beside(x, z).progress).y;
+  passHeightAt(PASS.beside(x, z));
 
 /** Straight up from something that climbs this much, along and to the right. */
 export function upFrom(heading: number, along: number, aside: number): Vec {
@@ -324,46 +542,42 @@ function wayOut(heading: number, side: 1 | -1, change: number) {
 }
 
 /** The road, or null over the drop and inside the rock. */
-export function passSurface(
-  x: number,
-  z: number,
-  edgeDepth = EDGE_DEPTH,
-): Surface | null {
+export function passSurface(x: number, z: number): Surface | null {
   const { progress, aside } = PASS.beside(x, z);
   const edges = edgesAt(progress);
-  if (aside > edges.right.to + LEEWAY || aside < -edges.left.to - LEEWAY) {
+  if (aside > edges.right.to || aside < -edges.left.to - LEEWAY) {
     return null;
   }
-  const { y, slope, heading } = PASS.at(progress);
+  const { y, along, across } = roadAt({ progress, aside });
+  const { heading } = PASS.at(progress);
   return {
     y,
-    normal: upFrom(heading, slope, 0),
-    material: materialAt({ progress, aside }, y, edges),
-    edge(ex, ey, ez) {
-      const at = PASS.beside(ex, ez);
-      const { right } = edgesAt(at.progress);
-      const top = PASS.at(at.progress);
-      if (at.aside > right.to || ey < top.y - edgeDepth) return null;
-      const out = wayOut(top.heading, 1, right.change);
-      return {
-        depth: (right.to - at.aside) * out.shorter,
-        normal: [out.x, 0, out.z],
-      };
-    },
+    normal: upFrom(heading, along, across),
+    // Where the ice starts goes by the middle of the road.
+    material: materialAt(
+      { progress, aside },
+      PASS.heightAt(progress).y,
+      edges,
+    ),
   };
 }
 
-/** The nearest point of the wall above the rock, or the lodge, within reach. */
+/**
+ * The nearest point of the wall above the rock, of a building, or of the snow
+ * plough, within reach.
+ */
 export function nearestRock(x: number, y: number, z: number, reach: number) {
+  const plough = nearestPlough(x, y, z, reach);
+  if (plough) return plough;
   const { progress, aside } = PASS.beside(x, z);
   const { left, right } = edgesAt(progress);
   const { heading } = PASS.at(progress);
-  const wing = aside > 0 ? wingAt(progress) : undefined;
+  const building = aside > 0 ? buildingAt(progress) : undefined;
   let out = wayOut(heading, -1, left.change);
   let distance = (aside + left.to + wallBehind(progress)) * out.shorter;
-  if (wing) {
+  if (building) {
     // Cars that got over it aren't pulled back.
-    if (y >= topOf(wing) || aside > right.to + LEEWAY) return null;
+    if (y >= topOf(building) || aside > right.to + LEEWAY) return null;
     out = wayOut(heading, 1, right.change);
     distance = (right.to - aside) * out.shorter;
   }
@@ -375,22 +589,31 @@ export function nearestRock(x: number, y: number, z: number, reach: number) {
     outX: -out.x,
     outZ: -out.z,
     distance,
+    blade: undefined,
   };
 }
 
 // The mountain itself. Near the road it follows that, and further off it's
 // somewhere in between all of the road around it.
 
-/** Past the edge of the drop: how far, and how far down that is. */
+/** Past the edge of the road: how far, and how far down that is. */
 const DROP: readonly [out: number, down: number][] = [
   [0, 0],
-  [0.5, 1.8],
-  [5, 7.5],
-  [14, 16.5],
+  [5, 6.5],
+  [14, 16],
 ];
 const DROP_SLOPE = 0.9;
-/** Nothing is lower than this. */
-export const VALLEY = -45;
+/**
+ * The town stands on a shelf. Past this it's nearly level for a while, so that
+ * its houses have something to stand on. It's low enough that cars are out.
+ */
+const SHELF = { from: 7, to: 32, slope: 0.1 };
+/** It's there along this much of the lap. */
+const ON_SHELF = { from: 880, to: 1262 };
+/** The water of the lake that the mountain stands in. */
+export const LAKE = -60;
+/** Nothing is lower than this: the bottom of it. */
+export const VALLEY = LAKE - 8;
 /** Above the rock: how much higher it starts, how steep it is, and how high. */
 const RISE = { from: 5.5, slope: 0.5, most: 45 };
 /** It follows the road up to this far from the middle, and not at all by here. */
@@ -404,7 +627,11 @@ const BEYOND = 6;
 const POST_GAP = 4;
 const posts = Array.from(
   { length: Math.floor(PASS.length / POST_GAP) },
-  (_, i) => PASS.at(i * POST_GAP),
+  (_, i) => {
+    const progress = i * POST_GAP;
+    const isShelf = progress >= ON_SHELF.from && progress <= ON_SHELF.to;
+    return { ...PASS.at(progress), isShelf };
+  },
 );
 
 /** How far down it is, this far past the edge, and how steep. */
@@ -420,11 +647,21 @@ function dropAt(out: number) {
   return { down: down + (out - to) * DROP_SLOPE, slope: DROP_SLOPE };
 }
 
+/** How much of that is left on the shelf. */
+function shelfAt(out: number) {
+  const { from, to, slope } = SHELF;
+  if (out <= from) return dropAt(out).down;
+  return dropAt(from).down + (Math.min(out, to) - from) * slope +
+    Math.max(0, out - to) * DROP_SLOPE;
+}
+
 /** How high the mountain is, to either side of the road. */
 export function landHeight(x: number, z: number) {
   const { progress, aside } = PASS.beside(x, z);
   const { left, right } = edgesAt(progress);
-  let { y } = PASS.heightAt(progress);
+  let y = passHeightAt({ progress, aside });
+  /** How much of the road around it has the shelf beside it. */
+  let shelf = 0;
   const t = Math.min(
     1,
     Math.max(
@@ -436,13 +673,15 @@ export function landHeight(x: number, z: number) {
   );
   const far = t * t * (3 - 2 * t);
   if (far > 0) {
-    let sum = 0, total = 0;
+    let sum = 0, total = 0, shelves = 0;
     for (const p of posts) {
       const weight = 1 / ((p.x - x) ** 2 + (p.z - z) ** 2 + 1) ** 3;
       sum += p.y * weight;
       total += weight;
+      if (p.isShelf) shelves += weight;
     }
     y += (sum / total - y) * far;
+    shelf = shelves / total;
   }
   // Far off, it makes no difference how wide the road is.
   const edge = (to: number, usual: number) => to + (usual - to) * far;
@@ -451,7 +690,8 @@ export function landHeight(x: number, z: number) {
     return y + Math.min(RISE.most, RISE.from + out * RISE.slope);
   }
   const out = Math.max(0, aside - edge(right.to, TO_DROP));
-  return Math.max(VALLEY, y - dropAt(out).down);
+  const { down } = dropAt(out);
+  return Math.max(VALLEY, y - down + (down - shelfAt(out)) * shelf);
 }
 
 /** Its height is only worked out at the corners of squares this wide. */
@@ -477,11 +717,12 @@ function slopeBelow(x: number, z: number): Surface {
   const { right } = edgesAt(progress);
   if (aside < Math.max(NEAR, right.to + BEYOND)) {
     // Too steep for those squares.
-    const { y, slope, heading } = PASS.at(progress);
+    const { y, along } = roadAt({ progress, aside });
+    const { heading } = PASS.at(progress);
     const fall = dropAt(Math.max(0, aside - right.to));
     const normal = upFrom(
       heading,
-      slope + fall.slope * right.change,
+      along + fall.slope * right.change,
       -fall.slope,
     );
     return { y: y - fall.down, normal, material, lip: LAND_LIP };
@@ -507,12 +748,33 @@ function slopeBelow(x: number, z: number): Surface {
 /** Cars this far inside the mountain still come back out. */
 const LAND_LIP = 3;
 
-/** For cars that have fallen: the slope, or the side of the road above it. */
+/** Past the edge of the road, the slope starts at once. This much counts as road. */
+const SHOULDER = 4;
+/** That part of it, for cars that haven't gone down it yet. */
+export function shoulder(x: number, z: number) {
+  const { progress, aside } = PASS.beside(x, z);
+  const out = aside - edgesAt(progress).right.to;
+  return out > 0 && out < SHOULDER ? slopeBelow(x, z) : null;
+}
+
+/** The way out from under the road, over its edge. */
+function fromUnder(x: number, _y: number, z: number) {
+  const { progress, aside } = PASS.beside(x, z);
+  const { right } = edgesAt(progress);
+  if (aside > right.to) return null;
+  const out = wayOut(PASS.at(progress).heading, 1, right.change);
+  return {
+    depth: (right.to - aside) * out.shorter,
+    normal: [out.x, 0, out.z] as Vec,
+  };
+}
+
+/** For cars that have fallen: the slope, and no way back onto the road. */
 export function belowPass(x: number, z: number): Surface {
   const { progress, aside } = PASS.beside(x, z);
   if (aside > edgesAt(progress).right.to) return slopeBelow(x, z);
-  const road = passSurface(x, z, Infinity);
-  return road ? { ...road, lip: 0 } : slopeBelow(x, z);
+  const road = passSurface(x, z);
+  return road ? { ...road, lip: 0, edge: fromUnder } : slopeBelow(x, z);
 }
 
 /** Rows of pickups across the road: how far round the lap each one is. */
@@ -530,11 +792,7 @@ const BONUSES: readonly Beside[] = [
 export const PASS_PICKUPS = [
   ...ROWS.flatMap((progress) => ACROSS.map((aside) => ({ progress, aside }))),
   ...BONUSES,
-].map(({ progress, aside }) => {
-  const { x, y, z, heading } = PASS.at(progress);
-  const right = rightOf(heading);
-  return { x: x + right.x * aside, y, z: z + right.z * aside, isHigh: false };
-});
+].map((at) => ({ ...passPlace(at), isHigh: false }));
 
 /** From one start line to the next, about. */
 const START_GAP = 40;
@@ -545,8 +803,8 @@ const GRID_AHEAD = 8;
 const GRID_ROOM = 6;
 function hasRoom(start: number) {
   for (let p = start - GRID_LENGTH; p <= start + GRID_AHEAD; p += 2) {
-    const { left, right } = edgesAt(p);
-    if (Math.min(left.to, right.to) < GRID_ROOM) return false;
+    const { left, right } = roomAt(p);
+    if (Math.min(left, right) < GRID_ROOM) return false;
   }
   // Nor in the hairpin.
   const [from, to] = [

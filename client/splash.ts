@@ -1,7 +1,7 @@
-/** Splashes where cars, iron balls and Faves fall into the sea, to see and hear. */
+/** Splashes where cars, iron balls and Faves fall into the water, to see and hear. */
 // @ts-types="@types/three"
 import * as THREE from "three";
-import { hasSea, SEA_LEVEL } from "../shared/track.ts";
+import { waterLevel } from "../shared/track.ts";
 import { glow, play } from "./effects.ts";
 import { spray } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
@@ -34,13 +34,13 @@ interface Moving {
   vz: number;
 }
 
-function splash({ x, z, vx, vz }: Moving) {
+function splash({ x, z, vx, vz }: Moving, level: number) {
   const drop = (angle: number, from: number, out: number, up: number) => {
     const sin = Math.sin(angle);
     const cos = Math.cos(angle);
     spray.add({
       x: x + sin * from,
-      y: SEA_LEVEL,
+      y: level,
       z: z + cos * from,
       vx: vx * DRAGGED_ALONG + sin * out,
       vy: up,
@@ -61,7 +61,7 @@ function splash({ x, z, vx, vz }: Moving) {
   RINGS.forEach(({ radius, seconds }, i) => {
     const material = glow(0xe4f3fa, 0.7);
     const ring = new THREE.Mesh(ringGeometry, material);
-    ring.position.set(x, SEA_LEVEL + 0.1 + i * 0.05, z);
+    ring.position.set(x, level + 0.1 + i * 0.05, z);
     play(ring, material, seconds, (t) => {
       ring.scale.setScalar(1.5 + (radius - 1.5) * (1 - (1 - t) ** 2));
       material.opacity = 0.7 * (1 - t);
@@ -75,8 +75,9 @@ let falling = new Map<number, number>();
 export function emitSplashes(game: Prediction | null, alpha: number) {
   const before = falling;
   falling = new Map();
-  // There's no sea to fall into anywhere else.
-  if (!hasSea()) return;
+  const level = waterLevel();
+  // There's none to fall into anywhere else.
+  if (level === null) return;
   const others = game?.inFlight(
     [...game.world.balls, ...game.world.faves],
     alpha,
@@ -92,11 +93,11 @@ export function emitSplashes(game: Prediction | null, alpha: number) {
   for (const { id, vx, vz, at: { x, y, z } } of things) {
     const last = before.get(id);
     // Corrections can lift a car back out, which mustn't make it splash twice.
-    if (y > SEA_LEVEL && (last !== undefined || y > SEA_LEVEL + CLEAR)) {
+    if (y > level && (last !== undefined || y > level + CLEAR)) {
       falling.set(id, y);
     } else if (last !== undefined && last - y < JUMP) {
-      splash({ x, z, vx, vz });
-      playSplash({ x, y: SEA_LEVEL, z });
+      splash({ x, z, vx, vz }, level);
+      playSplash({ x, y: level, z });
     }
   }
 }

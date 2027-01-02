@@ -21,6 +21,7 @@ import {
   isJumping,
   nearestRoad,
   progressAt,
+  shoulderAt,
   type Standing,
   surfaceAt,
   wallAlong,
@@ -96,6 +97,10 @@ function heightOf({ x, y, z }: Car, walls: Standing) {
   const ground = groundAt(x, z, walls);
   return ground ? y - ground.y : Infinity;
 }
+
+/** Whether there's anything to stand on, other than the slope past the edge. */
+const isHeldUp = ({ x, z }: { x: number; z: number }, walls: Standing) =>
+  groundAt(x, z, walls) !== null && !shoulderAt(x, z);
 
 const leanOf = (up: Vec) => Math.acos(Math.max(-1, Math.min(1, up[1])));
 
@@ -185,7 +190,7 @@ function findOverhang(car: Car, walls: Standing) {
   const reach = HANGING_REACH * car.size;
   for (const [dx, dz] of [[reach, 0], [-reach, 0], [0, reach], [0, -reach]]) {
     const at = { x: car.x + dx, z: car.z + dz };
-    if (!groundAt(at.x, at.z, walls)) return at;
+    if (!isHeldUp(at, walls)) return at;
   }
   return null;
 }
@@ -196,7 +201,7 @@ function findOverhang(car: Car, walls: Standing) {
  */
 function planLanding(car: Car, walls: Standing): Vec | null {
   const { x, y, z, vx, vy, vz } = car;
-  if (groundAt(x, z, walls) && !isAirborne(car)) return null;
+  if (isHeldUp(car, walls) && !isAirborne(car)) return null;
   const drop = Math.max(0, vy ** 2 + 2 * GRAVITY * heightAbove({ x, y, z }));
   const seconds = Math.max(DT, (vy + Math.sqrt(drop)) / GRAVITY);
   const at = { x: x + vx * seconds, z: z + vz * seconds };
@@ -220,7 +225,7 @@ function planPush(car: Car, height: number, walls: Standing): Vec | null {
   const overhang = height < 1 ? findOverhang(car, walls) : null;
   const edge = overhang ?? findEdge(car, height, walls);
   if (!edge) return null;
-  const isOver = !groundAt(car.x, car.z, walls);
+  const isOver = !isHeldUp(car, walls);
   // While it's still over the road, back the way that it's leaving.
   const road = nearestRoad(edge.x, edge.z);
   const [bx, , bz] = normalized([road.x - edge.x, 0, road.z - edge.z]);

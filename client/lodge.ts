@@ -23,7 +23,10 @@ const WIDE = 9.8;
 const DEEP = 7.5;
 /** Its foot is stone up to here, and goes down this far to meet the slope. */
 const FOOT = 0.8;
-const FOOTING = 9;
+const FOOTING = 10.5;
+/** On the side of the valley it has this many more floors, this high. */
+const FLOORS_BELOW = 3;
+const FLOOR = 2.6;
 /** How far the roof sticks out, and how thick the snow on it is. */
 const EAVES = 0.9;
 const SNOW_DEPTH = 0.38;
@@ -35,7 +38,7 @@ const GABLE_RISE = 5.4;
 // along it.
 
 /** A roof with its ridge along z, or towards the road. */
-function addRoof(
+export function addRoof(
   kit: Kit,
   [across, rise, length]: Position,
   at: Position,
@@ -85,6 +88,35 @@ function addWalls(kit: Kit, height: number, wide: number) {
     (FOOT - FOOTING) / 2,
     0,
   ]);
+  // Further down it's of wood again, with windows all round.
+  const below = FLOORS_BELOW * FLOOR;
+  kit.box([DEEP + 0.4, below, wide + 0.2], LOGS, [
+    ...[-DEEP / 2 - 0.1, -0.3 - below / 2, 0] as const,
+  ], { surface: "planks" });
+  const back = -DEEP - 0.3;
+  const end = wide / 2 + 0.1;
+  for (let floor = 0; floor < FLOORS_BELOW; floor++) {
+    const y = -0.3 - (floor + 0.5) * FLOOR;
+    kit.box([DEEP + 0.5, 0.16, wide + 0.3], DARK_LOGS, [
+      ...[-DEEP / 2 - 0.1, y - FLOOR / 2, 0] as const,
+    ]);
+    [-3.3, -1.1, 1.1, 3.3].forEach((z, i) => {
+      const isLit = (i + floor + Math.round(height)) % 3 > 0;
+      kit.box([0.1, 1.4, 1.4], FRAME, [back - 0.02, y, z]);
+      kit.box([0.1, 1.2, 1.2], isLit ? WARM : UNLIT, [back - 0.06, y, z], {
+        isLit,
+      });
+    });
+    for (const way of [-1, 1]) {
+      [-5.6, -2.2].forEach((x, i) => {
+        const isLit = (i + floor) % 2 > 0;
+        kit.box([1.4, 1.4, 0.1], FRAME, [x, y, way * (end + 0.02)]);
+        kit.box([1.2, 1.2, 0.1], isLit ? WARM : UNLIT, [
+          ...[x, y, way * (end + 0.06)] as const,
+        ], { isLit });
+      });
+    }
+  }
   const rows = Math.round((height - FOOT) / 0.45);
   for (let row = 0; row < rows; row++) {
     const high = (height - FOOT) / rows;

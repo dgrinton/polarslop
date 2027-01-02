@@ -4,16 +4,25 @@ import { dropBall } from "./ball.ts";
 import { CAR_WIDTH } from "./body.ts";
 import { FAVE_HEIGHT, launchFave } from "./fave.ts";
 import {
+  BANKED,
+  BLADE,
+  BOULDERS_LEFT,
+  BOULDERS_RIGHT,
   edgesAt,
   FACE_DEPTH,
+  landHeight,
   LODGE,
   PASS,
   PASS_PICKUPS,
   PASS_STARTS,
+  PLOUGH,
   ROADWORKS,
+  TOWN_HOUSES,
+  TRUCK,
   VALLEY,
 } from "./mountain.ts";
 import {
+  hasFallen,
   IDLE,
   isAirborne,
   isFlipped,
@@ -22,7 +31,7 @@ import {
   stepCar,
 } from "./sim.ts";
 import { launchSnake, SNAKE_LENGTH } from "./snake.ts";
-import { groundBelow } from "./wharf.ts";
+import { groundAt, groundBelow } from "./wharf.ts";
 import {
   besideTrack,
   headingAt,
@@ -31,6 +40,7 @@ import {
   MAX_PLAYERS,
   nearestRoad,
   placeAt,
+  roadEdges,
   STARTS,
   surfaceAt,
   useTrack,
@@ -93,6 +103,49 @@ onMountain("the mountain's road is where its guide line is", () => {
     const { x, z } = placeAt({ progress, aside: right.to + 3 });
     assertEquals(surfaceAt(x, z), null);
     assertAlmostEquals(nearestRoad(x, z).distance, 3, 1e-6);
+  }
+});
+
+onMountain("the road leans into the sharper bends", () => {
+  const height = (progress: number, aside: number) => {
+    const { x, z } = placeAt({ progress, aside });
+    return surfaceAt(x, z)!.y;
+  };
+  /** How much higher it is on the left. */
+  const lean = (progress: number) => height(progress, -5) - height(progress, 5);
+  for (const { at, length, ramp } of BANKED) {
+    const before = headingAt(at - length / 2);
+    const turn = Math.sin(headingAt(at + length / 2) - before);
+    assert(turn * lean(at) < 0, `${at}`);
+    // Which way it faces goes with how high it is.
+    const off = length / 2 + ramp / 2;
+    for (const progress of [at - off, at, at + off]) {
+      for (const aside of [-5, 0, 5]) {
+        const { x, z } = placeAt({ progress, aside });
+        const [nx, ny, nz] = surfaceAt(x, z)!.normal;
+        const d = 0.01;
+        const overX = (surfaceAt(x + d, z)!.y - surfaceAt(x - d, z)!.y) / 2 / d;
+        const overZ = (surfaceAt(x, z + d)!.y - surfaceAt(x, z - d)!.y) / 2 / d;
+        assertAlmostEquals(-nx / ny, overX, 0.06);
+        assertAlmostEquals(-nz / ny, overZ, 0.06);
+      }
+    }
+  }
+  // It's level in front of the houses.
+  for (const { progress } of [...LODGE, ...TOWN_HOUSES]) {
+    assertAlmostEquals(lean(progress), 0);
+  }
+});
+
+onMountain("the houses by the drop have ground behind them", () => {
+  for (const { progress } of [...LODGE, ...TOWN_HOUSES]) {
+    const { to } = edgesAt(progress).right;
+    for (const out of [8, 16, 24]) {
+      const { x, y, z } = placeAt({ progress, aside: to + out });
+      assert(landHeight(x, z) > y - 16, `${y - landHeight(x, z)} m down`);
+      // But cars that get there are out.
+      assert(isOut({ ...spawnCar(), x, y: landHeight(x, z) + 1, z }));
+    }
   }
 });
 
@@ -197,8 +250,8 @@ onMountain("the road is wider in places, and narrower in others", () => {
   }
 });
 
-onMountain("the lodge stops cars at the far side of the hairpin", () => {
-  for (const { progress, height } of LODGE) {
+onMountain("the lodge and the houses of the town stop cars", () => {
+  for (const { progress, height } of [...LODGE, ...TOWN_HOUSES]) {
     const { to } = edgesAt(progress).right;
     const spot = placeAt({ progress, aside: 4 });
     const heading = headingAt(progress) - Math.PI / 2;
@@ -214,6 +267,130 @@ onMountain("the lodge stops cars at the far side of the hairpin", () => {
     const over = y + height + 0.1;
     assert(wallAlong(0, x, z, dx * 20, dz * 20, over) > 1);
   }
+});
+
+onMountain("cars can still go over the edge between the houses", () => {
+  for (let i = 1; i < TOWN_HOUSES.length; i++) {
+    const [a, b] = [TOWN_HOUSES[i - 1], TOWN_HOUSES[i]];
+    const from = a.progress + a.length / 2, to = b.progress - b.length / 2;
+    // The lodge is between these two, and others stand close together.
+    if (to - from < 2 * CAR_WIDTH || to - from > 30) continue;
+    const progress = (from + to) / 2;
+    const car = { ...spawnCar(), ...placeAt({ progress, aside: 4 }) };
+    car.heading = headingAt(progress) - Math.PI / 2;
+    for (let i = 0; i < 300 && !isOut(car); i++) {
+      stepCar(car, { ...IDLE, throttle: 1 });
+    }
+    assert(isOut(car), `held up at ${progress}`);
+  }
+});
+
+/** Drive straight at the snow plough, this far to the right of its tip. */
+function hitPlough(off: number, speed: number) {
+  const progress = PLOUGH.at - BLADE.tip - 8;
+  const aside = PLOUGH.aside + off;
+  const car = { ...spawnCar(), ...placeAt({ progress, aside }) };
+  car.heading = headingAt(progress);
+  car.vx = Math.sin(car.heading) * speed;
+  car.vz = Math.cos(car.heading) * speed;
+  let least = aside, highest = 0;
+  for (let i = 0; i < 60 * 3 && !isOut(car); i++) {
+    stepCar(car, { ...IDLE, throttle: i < 30 ? 1 : 0 });
+    least = Math.min(least, besideTrack(car.x, car.z).aside);
+    highest = Math.max(highest, heightAbove(car));
+  }
+  return { car, least, highest, aside };
+}
+
+onMountain(
+  "the snow plough pushes cars that clip it back onto the road",
+  () => {
+    for (const speed of [15, 25, 35]) {
+      const { car, least, aside, highest } = hitPlough(-1.5, speed);
+      assert(!isOut(car), `${speed}`);
+      assert(least < aside - 1.5, `only to ${least}`);
+      assert(highest < 1.5, `${highest}`);
+    }
+  },
+);
+
+onMountain("the other side of its blade throws them off the mountain", () => {
+  let last = 0;
+  for (const speed of [15, 25, 35]) {
+    const { car, highest } = hitPlough(1.5, speed);
+    assert(isOut(car), `${speed}`);
+    // The faster, the higher.
+    assert(highest > last + 1, `${speed}: ${highest}`);
+    last = highest;
+  }
+});
+
+onMountain("the snow plough stops shots, and bots keep clear of it", () => {
+  const spot = placeAt({ progress: PLOUGH.at - 20, aside: PLOUGH.aside });
+  const heading = headingAt(PLOUGH.at);
+  const [dx, dz] = [Math.sin(heading) * 30, Math.cos(heading) * 30];
+  assert(wallAlong(0, spot.x, spot.z, dx, dz, spot.y + 1) < 1);
+  assert(roadEdges(PLOUGH.at).right < PLOUGH.aside - TRUCK.half);
+});
+
+onMountain("the boulders at the edges of the road stop cars", () => {
+  const places = [
+    ...BOULDERS_LEFT.map(({ at }) => ({ at, way: 1 })),
+    ...BOULDERS_RIGHT.map(({ progress }) => ({ at: progress, way: -1 })),
+  ];
+  for (const { at, way } of places) {
+    const { left, right } = edgesAt(at);
+    const car = { ...spawnCar(), ...placeAt({ progress: at, aside: 0 }) };
+    car.heading = headingAt(at) + way * Math.PI / 2;
+    for (let i = 0; i < 150; i++) {
+      stepCar(car, { ...IDLE, throttle: 1 });
+      const { aside } = besideTrack(car.x, car.z);
+      assert(aside < right.to && aside > -left.to, `${at}`);
+      assert(heightAbove(car) < 1, `${at}`);
+    }
+  }
+  // None of them are in the way of the pickups.
+  for (const { x, z } of PASS_PICKUPS) {
+    assertEquals(nearestRoad(x, z).distance, 0);
+  }
+});
+
+onMountain("the slope starts right at the edge of the road", () => {
+  for (let progress = 0; progress < LAP_LENGTH; progress += 20) {
+    const { to } = edgesAt(progress).right;
+    const heightAt = (out: number) => {
+      const { x, z } = placeAt({ progress, aside: to + out });
+      return groundAt(x, z, 0)!.y;
+    };
+    for (let out = -1; out < 2; out += 0.1) {
+      assertAlmostEquals(heightAt(out), heightAt(out + 0.1), 0.25);
+    }
+    assert(heightAt(2) < heightAt(0) - 1);
+  }
+});
+
+onMountain("cars that slip over the edge slowly don't get stuck there", () => {
+  let count = 0;
+  for (const progress of [30, STEEP_UP, STEEP_DOWN, 1150]) {
+    for (const turn of [0.4, 1.5]) {
+      for (const speed of [2, 4, 12]) {
+        const { to } = edgesAt(progress).right;
+        const at = placeAt({ progress, aside: to - 1 });
+        const car = { ...spawnCar(), ...at };
+        car.heading = headingAt(progress) - turn;
+        const step = () => {
+          const isSlow = Math.hypot(car.vx, car.vz) < speed;
+          stepCar(car, { ...IDLE, throttle: isSlow ? 1 : 0 });
+        };
+        for (let i = 0; i < 60 * 10 && !hasFallen(car); i++) step();
+        if (!hasFallen(car)) continue;
+        count++;
+        for (let i = 0; i < 60 * 2 && !isOut(car); i++) step();
+        assert(isOut(car), `${progress} ${turn} ${speed}`);
+      }
+    }
+  }
+  assert(count > 12, `only ${count} went over`);
 });
 
 onMountain("cars that go over the edge tumble down the mountain", () => {

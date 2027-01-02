@@ -9,9 +9,11 @@ import {
   ICY_FROM,
   ICY_UNTIL,
   JAGGED,
+  LAKE,
   landHeight,
   partOf,
   PASS,
+  passHeightAt,
   ROADWORKS,
   TOP,
   VALLEY,
@@ -30,6 +32,11 @@ import {
   wharf,
 } from "./scene.ts";
 import { showSpeedway } from "./speedway.ts";
+import { groomedAt } from "./pistes.ts";
+import { buildBoulders, updateBoulders } from "./boulders.ts";
+import { buildLake, updateLake } from "./lake.ts";
+import { buildSkiTown, updateSkiTown } from "./ski_town.ts";
+import { buildSnowPlough } from "./snow_plough.ts";
 import { buildSnowGums, updateSnowGums } from "./snow_gums.ts";
 
 /** From one slice of the road to the next, more or less. */
@@ -48,8 +55,8 @@ const BLEND_LENGTH = 40;
 
 /** Then from its top to where the grid takes over, in even steps. */
 const ABOVE = 3;
-/** Past the edge of the drop, where it gets less steep. */
-const BELOW = [0, 0.5, 2.6, 5, 9.5, 14];
+/** How far past the edge of the road the slope is cut, all the way along. */
+const BELOW = [0, 1.2, 2.6, 5, 9.5, 14];
 
 /**
  * The rest of the mountain is a grid this fine, in metres. It goes on under the
@@ -59,7 +66,7 @@ const GRID = 5;
 const TUCKED = 5;
 /** The strips reach this far from the middle, and a bit past where it's tucked. */
 const STRIP = FAR + 2;
-const MARGIN = 110;
+const MARGIN = 150;
 
 /** Always the same number from 0 to 1 for the same place. */
 function luck(a: number, b: number, c = 0) {
@@ -68,7 +75,7 @@ function luck(a: number, b: number, c = 0) {
 }
 
 /** Replace parts of the shader of one of three's own materials. */
-function withShader<
+export function withShader<
   T extends THREE.MeshStandardMaterial | THREE.MeshLambertMaterial,
 >(
   material: T,
@@ -98,7 +105,7 @@ function withShader<
 }
 
 /** A colour, for a shader. */
-function glsl(color: number) {
+export function glsl(color: number) {
   const { r, g, b } = new THREE.Color(color);
   return `vec3(${[r, g, b].map((v) => v.toFixed(4)).join(", ")})`;
 }
@@ -110,11 +117,20 @@ function glsl(color: number) {
 const landMaterial = withShader(
   new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }),
   {
-    declare: "varying vec3 vPlace;\nvarying float vUp;",
-    set: "vPlace = position;\nvUp = normal.y;",
+    declare: `
+      attribute vec2 groomed;
+      varying vec3 vPlace;
+      varying float vUp;
+      varying vec2 vGroomed;`,
+    set: "vPlace = position;\nvUp = normal.y;\nvGroomed = groomed;",
   },
   {
-    declare: "varying vec3 vPlace;\nvarying float vUp;",
+    // groomed: how far to the side of the middle of a piste, and how far
+    // inside the edge of it.
+    declare: `
+      varying vec3 vPlace;
+      varying float vUp;
+      varying vec2 vGroomed;`,
     color: `
       vec2 flatAt = vPlace.xz;
       // Seen from above, or from the side where it's too steep for that, as it
@@ -136,7 +152,15 @@ const landMaterial = withShader(
       float snowy = smoothstep(0.49, 0.57, abs(vUp) + 0.34 * (rough - 0.5));
       // A dusting in the cracks between layers.
       snowy = max(snowy, 0.5 * smoothstep(0.72, 0.9, streak * (0.6 + rough)));
-      diffuseColor.rgb = mix(rock, snow, snowy);`,
+      // Pistes are smooth, with the lines that the machines leave, and tracks.
+      float piste = smoothstep(-0.5, 0.5, vGroomed.y + 1.2 * (rough - 0.5));
+      float ridges = abs(fract(vGroomed.x * 1.4) - 0.5) * 2.0;
+      ridges = mix(ridges, 0.5, smoothstep(0.15, 0.6, fwidth(vGroomed.x * 1.4)));
+      float tracks = smoothstep(0.44, 0.5,
+        noise(vec2(vGroomed.x * 1.1, 0.06 * (flatAt.x + flatAt.y))));
+      vec3 packed = ${glsl(0xdcebf6)} * (0.86 + 0.12 * ridges);
+      packed = mix(packed, ${glsl(0xb9d2e6)}, 0.3 * tracks);
+      diffuseColor.rgb = mix(mix(rock, snow, snowy), packed, piste);`,
   },
 );
 
@@ -146,8 +170,8 @@ const roadMaterial = withShader(
   {
     declare: `
       attribute vec4 across;
-      attribute float paved;
-      varying float vPaved;
+      attribute vec2 paved;
+      varying vec2 vPaved;
       varying vec4 vAcross;
       varying vec3 vPlace;`,
     set: "vAcross = across;\nvPaved = paved;\nvPlace = position;",
@@ -155,9 +179,10 @@ const roadMaterial = withShader(
   {
     // across: how far to the right of the middle, how far that is from where the
     // snow starts on the left and on the right, and how far along the lap.
+    // paved: how far inside the concrete, and how high the middle is.
     declare: `
       varying vec4 vAcross;
-      varying float vPaved;
+      varying vec2 vPaved;
       varying vec3 vPlace;
       float icy = 0.0;
       float snowy = 0.0;`,
@@ -166,14 +191,14 @@ const roadMaterial = withShader(
       float patches = clouds(flatAt * 0.28);
       float fine = clouds(flatAt * 1.7);
       // First in patches, which join up further on.
-      float cold = (vPlace.y - float(${ICY_FROM})) / float(${BLEND});
+      float cold = (vPaved.y - float(${ICY_FROM})) / float(${BLEND});
       if (vAcross.w > float(${TOP})) {
         cold = (float(${ICY_UNTIL}) - vAcross.w) / float(${BLEND_LENGTH});
       }
       icy = smoothstep(-0.09, 0.09,
         cold + 1.3 * (patches - 0.5) + 0.25 * (fine - 0.5));
       // Not on the concrete.
-      icy *= step(vPaved, 0.0);
+      icy *= step(vPaved.x, 0.0);
       float frost = smoothstep(-0.9, 0.2, cold + 0.8 * (fine - 0.5));
       float grain = hash(floor(flatAt * 9.0));
       vec3 tar = ${glsl(ROAD_COLORS.asphalt)}
@@ -187,8 +212,8 @@ const roadMaterial = withShader(
       vec3 yard = ${glsl(ROAD_COLORS.concrete)}
         * (0.8 + 0.22 * patches + 0.1 * (grain - 0.5)) * (1.0 - 0.3 * joint);
       yard = mix(yard, ${glsl(YELLOW)},
-        0.8 * step(vPaved, 0.3) * step(0.25, fine));
-      tar = mix(tar, yard, step(0.0, vPaved));
+        0.8 * step(vPaved.x, 0.3) * step(0.25, fine));
+      tar = mix(tar, yard, step(0.0, vPaved.x));
       vec3 frozen = ${glsl(ROAD_COLORS.ice)}
         * (0.9 + 0.14 * clouds(flatAt * vec2(0.5, 0.9)));
       float outside = max(vAcross.y, vAcross.z);
@@ -240,6 +265,14 @@ function facetsIn(
       new THREE.Float32BufferAttribute(normals, 3),
     );
   } else geometry.computeVertexNormals();
+  const groomed: number[] = [];
+  for (let i = 0; i < points.length; i += 3) {
+    groomed.push(...groomedAt(points[i], points[i + 2]));
+  }
+  geometry.setAttribute(
+    "groomed",
+    new THREE.Float32BufferAttribute(groomed, 2),
+  );
   const mesh = new THREE.Mesh(geometry, landMaterial);
   mesh.receiveShadow = true;
   mesh.layers.set(NOT_REFLECTED);
@@ -280,6 +313,7 @@ const slices = Array.from({ length: SLICES }, (_, i) => {
     at.z + side.z * aside + Math.cos(at.heading) * along,
   ];
   const rock = left.to + closed;
+  const heightAt = (aside: number) => passHeightAt({ progress, aside });
   // In the hairpin, halfway to the road on the other side.
   let most = STRIP;
   for (let out = rock + 1; out < STRIP; out += 0.25) {
@@ -289,7 +323,7 @@ const slices = Array.from({ length: SLICES }, (_, i) => {
     most = Math.min(STRIP, out + 0.6);
     break;
   }
-  return { progress, y: at.y, left, right, place, rock, most };
+  return { progress, heightAt, left, right, place, rock, most };
 });
 
 const landAt = ([x, , z]: Point): Point => [x, landHeight(x, z), z];
@@ -326,12 +360,12 @@ function buildSides() {
   const land: number[] = [];
   const normals: number[] = [];
   const face = FACE.map(([back, up], row) =>
-    slices.map(({ y, rock, place }, i) => {
+    slices.map(({ heightAt, rock, place }, i) => {
       // Its foot is where cars hit it.
       const loose = row === 0 ? 0 : 1;
       return place(
         -rock - back - loose * JAGGED.back * luck(i, row),
-        y + up + loose * JAGGED.up * (2 * luck(i, row, 1) - 1),
+        heightAt(-rock) + up + loose * JAGGED.up * (2 * luck(i, row, 1) - 1),
         loose * JAGGED.along * (2 * luck(i, row, 2) - 1),
       );
     })
@@ -352,15 +386,16 @@ function buildSides() {
 
   const below = [
     ...BELOW.map((out, i) =>
-      slices.map(({ y, right, place }) => {
-        const spot = place(right.to + out, y);
+      slices.map(({ heightAt, right, place }) => {
+        // Where the road is widest, that would be past the end of the strip.
+        const aside = Math.min(right.to + out, STRIP - 0.5);
+        const spot = place(aside, heightAt(right.to));
         return i === 0 ? spot : landAt(spot);
       })
     ),
     slices.map(({ place }) => landAt(place(STRIP, 0))),
   ];
-  addBand(points, below[0], below[1]);
-  below.slice(2).forEach((row, i) => addBand(land, below[i + 1], row, normals));
+  below.slice(1).forEach((row, i) => addBand(land, below[i], row, normals));
   return [...facets(points), ...facets(land, normals)];
 }
 
@@ -376,17 +411,17 @@ function buildRoad() {
   const parts = 6;
   // The last slice is the first one again, but a lap further on.
   for (let i = 0; i <= SLICES; i++) {
-    const { progress, y, left, right, rock, place } = slices[i % SLICES];
+    const { progress, heightAt, left, right, rock, place } = slices[i % SLICES];
     for (let part = 0; part <= parts; part++) {
       const aside = -rock + (rock + right.to) * part / parts;
-      points.push(...place(aside, y));
+      points.push(...place(aside, heightAt(aside)));
       across.push(
         aside,
         -aside - left.cleared,
         aside - right.cleared,
         progress + (i === SLICES ? PASS.length : 0),
       );
-      paved.push(aside - Math.min(NEVER, right.paved));
+      paved.push(aside - Math.min(NEVER, right.paved), heightAt(0));
       if (i === 0 || part === 0) continue;
       const here = i * (parts + 1) + part;
       const before = here - parts - 1;
@@ -396,7 +431,7 @@ function buildRoad() {
   const geometry = new THREE.BufferGeometry()
     .setAttribute("position", new THREE.Float32BufferAttribute(points, 3))
     .setAttribute("across", new THREE.Float32BufferAttribute(across, 4))
-    .setAttribute("paved", new THREE.Float32BufferAttribute(paved, 1))
+    .setAttribute("paved", new THREE.Float32BufferAttribute(paved, 2))
     .setIndex(faces);
   geometry.computeVertexNormals();
   if (geometry.getAttribute("normal").getY(0) < 0) {
@@ -409,7 +444,7 @@ function buildRoad() {
   return mesh;
 }
 
-/** The mountain further from the road, and the valley. */
+/** The mountain further from the road, down to the lake. */
 function buildLand() {
   const range = (pick: (slice: Point) => number) => {
     const all = slices.map(({ place }) => pick(place(0, 0)));
@@ -429,13 +464,14 @@ function buildLand() {
         const [x, z] = [x1 + i * GRID, z1 + j * GRID];
         const { progress, aside } = PASS.beside(x, z);
         if (Math.abs(aside) < tucked) {
-          const { y } = PASS.heightAt(progress);
+          const y = passHeightAt({ progress, aside });
           const point: Point = [x, Math.min(y, landHeight(x, z)) - TUCKED, z];
           isTucked.add(point);
           return point;
         }
         const y = landHeight(x, z);
-        const isSmooth = y <= VALLEY || Math.abs(aside) < STRIP + 2 * GRID;
+        const isSmooth = y <= VALLEY || Math.abs(aside) < STRIP + 2 * GRID ||
+          groomedAt(x, z)[1] > -GRID;
         return [x, y + (isSmooth ? 0 : luck(i, j) - 0.5), z];
       }),
   );
@@ -465,26 +501,14 @@ function buildLand() {
     for (let j = 0; j < rows; j++) {
       const [a, b] = [corners[i][j], corners[i][j + 1]];
       const [c, d] = [corners[i + 1][j], corners[i + 1][j + 1]];
+      // Too deep in the lake to be seen.
+      if ([a, b, c, d].every(([, y]) => y < LAKE - 4)) continue;
       const cut = (i + j) % 2 ? [a, b, c, c, b, d] : [a, b, d, a, d, c];
       for (const corner of cut) {
         points.push(...corner);
         normals.push(...facingOf(corner));
       }
     }
-  }
-  // The valley goes on into the fog.
-  const far = 1500;
-  const low = VALLEY - 0.05;
-  const floor: Point[] = [
-    [-far, low, -far],
-    [-far, low, far],
-    [far, low, -far],
-    [far, low, far],
-  ];
-  const [a, b, c, d] = floor;
-  for (const corner of [a, b, c, c, b, d]) {
-    points.push(...corner);
-    normals.push(0, 1, 0);
   }
   return facets(points, normals);
 }
@@ -509,7 +533,8 @@ function standing(
   const object = new THREE.Object3D();
   const color = new THREE.Color();
   places.forEach(({ progress, aside, up, color: paint, turn = 0 }, i) => {
-    const { x, y, z, heading, slope } = PASS.at(progress);
+    const { x, z, heading, slope } = PASS.at(progress);
+    const y = passHeightAt({ progress, aside });
     const right = rightOf(heading);
     object.position.set(x + right.x * aside, y + up, z + right.z * aside);
     object.rotation.set(-Math.atan(slope), heading + turn, 0, "YXZ");
@@ -622,7 +647,11 @@ export function showTrack(track: TrackName) {
       ...buildPoles(),
       ...buildRoadworks(),
       ...buildLodge(),
+      buildSnowPlough(),
+      ...buildSkiTown(),
+      ...buildBoulders(),
       ...buildSnowGums(),
+      ...buildLake(),
     );
     scene.add(mountain);
   }
@@ -631,6 +660,8 @@ export function showTrack(track: TrackName) {
   showWeather(
     track === "freeway"
       ? "night"
+      : track === "mountain"
+      ? "alpine"
       : track !== "speedway"
       ? "snowy"
       : isIcy()
@@ -641,4 +672,7 @@ export function showTrack(track: TrackName) {
   if (track !== "mountain") return;
   hideInFog(land);
   updateSnowGums();
+  updateBoulders();
+  updateSkiTown();
+  updateLake();
 }
