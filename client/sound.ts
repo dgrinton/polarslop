@@ -205,6 +205,8 @@ export function updateSound(
   if (joined || !current) {
     game = current;
     rubs = new Rubs();
+    // Another game, or the server after a restart, uses the same ids again.
+    heard.clear();
   }
   const now = performance.now() / 1000;
   const dt = Math.min(0.1, now - last);

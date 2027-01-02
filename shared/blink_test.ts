@@ -1,7 +1,13 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Prediction } from "../client/prediction.ts";
 import { Game, type Player } from "../server/game.ts";
-import { BLINK_DISTANCE, blinkHits, BLINKING_TICKS, blinkTo } from "./blink.ts";
+import {
+  BLINK_DISTANCE,
+  blinkHits,
+  BLINKING_TICKS,
+  blinkTo,
+  DIRECT_HIT,
+} from "./blink.ts";
 import { CAR_LENGTH } from "./body.ts";
 import {
   CAR_RADIUS,
@@ -60,11 +66,15 @@ Deno.test("blinking counts as having driven there", () => {
 });
 
 Deno.test("blinking onto a car blows it up, but nobody else", () => {
-  const near = CAR_LENGTH / 2 - 0.1;
+  const reach = DIRECT_HIT * CAR_LENGTH;
+  const near = reach - 0.1;
   for (const off of [-near, 0, near]) {
     const { game, p, other } = pair(BLINK_DISTANCE + off);
     const third = game.join()!;
-    Object.assign(third.car, { x: -TURN_RADIUS + 4, z: BLINK_DISTANCE });
+    Object.assign(third.car, {
+      x: -TURN_RADIUS + reach + 0.5,
+      z: BLINK_DISTANCE,
+    });
     const effects = blinkOnce(game, p);
     assertEquals(effects.map((e) => e.kind), ["blink", "boom"]);
     assertEquals(new Set(effects.map((e) => e.id)).size, 2);
@@ -78,10 +88,11 @@ Deno.test("blinking onto a car blows it up, but nobody else", () => {
 
 Deno.test("a car that's only in the way is moved aside, unharmed", () => {
   for (const [ahead, aside] of [[2, 0.3], [-2.2, -0.3], [1.3, 1.3]]) {
-    const { game, p, other } = pair(BLINK_DISTANCE + ahead, aside);
-    const { z } = other.car;
+    // Out of reach of the blast, but then it gets in the way.
+    const { game, p, other } = pair(100, aside);
     assertEquals(blinkHits(game.world, p), []);
     blinkOnce(game, p);
+    const z = other.car.z = BLINK_DISTANCE + ahead;
     assert(overlapOf(p.car, other.car), "not all at once");
     for (let i = 0; i < BLINKING_TICKS; i++) game.tick();
     assertEquals(p.blinking, 0);

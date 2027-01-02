@@ -51,11 +51,13 @@ const MOST_INPUT = 6;
 const ECHO = 0.22;
 const ENGINE_ECHO = 0.05;
 const ECHO_SECONDS = 1.8;
-/** Explosions drown out the engines and the music for a moment. */
+/** Explosions and blinks drown out the engines and the music for a moment. */
 const DUCKED = 0.35;
 const DUCK_SECONDS = 0.5;
 
-const BLINK_LEVEL = 1.6;
+const BLINK_LEVEL = 2.2;
+/** How long it keeps the engines down: while it's at its loudest. */
+const BLINK_DUCK = 0.7;
 
 /** What a car can crash into, or scrape along. */
 export type Rubbed = "wall" | "ground" | "car";
@@ -299,11 +301,16 @@ export class Synth {
         pitch * 0.6,
       ], { delay, q: 3 });
     }
+    this.#duck(place, 0.2);
+  }
+
+  /** Turn down the engines and the music for a moment, to hear something else. */
+  #duck({ volume }: Place, seconds: number) {
     const now = this.#ctx.currentTime;
     for (const { gain } of [this.#engines, this.music]) {
       gain.cancelScheduledValues(now);
-      gain.setTargetAtTime(1 - (1 - DUCKED) * place.volume, now, 0.015);
-      gain.setTargetAtTime(1, now + 0.2, DUCK_SECONDS);
+      gain.setTargetAtTime(1 - (1 - DUCKED) * volume, now, 0.015);
+      gain.setTargetAtTime(1, now + seconds, DUCK_SECONDS);
     }
   }
 
@@ -451,6 +458,7 @@ export class Synth {
     gain.gain.value = BLINK_LEVEL;
     source.connect(gain).connect(this.#output(place).gain);
     source.start();
+    this.#duck(place, BLINK_DUCK);
   }
 
   #recordBlink() {

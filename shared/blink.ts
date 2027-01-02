@@ -21,7 +21,7 @@ import type { Effect, Racer, World } from "./world.ts";
 /** In metres, whatever the size of the car. */
 export const BLINK_DISTANCE = 15;
 /** It blows up cars whose middle is closer than this, in car lengths. */
-const DIRECT_HIT = 0.5;
+export const DIRECT_HIT = 1.0;
 /**
  * For this long afterwards, the car goes through others while they're moved out
  * of its way, this fast. That has to be enough for the width of a car.
