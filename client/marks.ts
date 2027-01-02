@@ -18,6 +18,8 @@ const ON_ROAD = ROAD.map(({ x1, z1, x2, z2 }) => {
     all(lessThanEqual(vRoad, ${corner(Math.max)})))`;
 }).join(" || ");
 
+/** Above the road. The other marks lie lower, and reflections higher. */
+export const SLICK_HEIGHT = 0.035;
 const slickGeometry = new THREE.RingGeometry(0, SLICK_RADIUS, 24, 4)
   .rotateX(-Math.PI / 2);
 const slickMaterial = new THREE.MeshStandardMaterial({
@@ -79,7 +81,7 @@ export const updateSlicks = objectPerItem<Slick>(
   (object, { x, z, ticks }) => {
     // Dries up over its last second.
     const size = Math.max(0.01, Math.min(1, ticks / 60));
-    drape(object as THREE.Mesh, { x, z, size, height: 0.035 });
+    drape(object as THREE.Mesh, { x, z, size, height: SLICK_HEIGHT });
   },
 );
 
