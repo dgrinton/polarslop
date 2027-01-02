@@ -868,3 +868,49 @@ Deno.test("cars that hit each other never gain energy", () => {
   }
   assert(hits > 100);
 });
+
+Deno.test("a car that's going sideways turns the way it's pushed", () => {
+  const ground = () =>
+    (
+      { y: 0, normal: [0, 1, 0] as [number, number, number], material: "ice" }
+    ) as const;
+  /** How far it turns when it's pushed at this end: 1 is its nose. */
+  const turned = (end: number) => {
+    const heading = Math.PI / 2;
+    const still = { ...spawnCar(), y: 0, pitch: 0, roll: 0, vx: 0 };
+    const pushed = { ...still, x: -end, z: 2.6, heading, vz: 30 };
+    const pusher = { ...still, x: 0, z: 0, heading: 0, vz: 34 };
+    for (let i = 0; i < 20; i++) {
+      stepCar(pushed, idle, false, 1, 0, 0, ground);
+      stepCar(pusher, { ...idle, throttle: 1 }, false, 1, 0, 0, ground);
+      collide(pushed, pusher);
+    }
+    return pushed.heading - heading;
+  };
+  // Its nose points to the left of where the other is going.
+  assert(turned(1) < -0.1, `${turned(1)}`);
+  assert(turned(-1) > 0.1, `${turned(-1)}`);
+});
+
+Deno.test("steering into a fast slide on ice catches it", () => {
+  const ground = () =>
+    (
+      { y: 0, normal: [0, 1, 0] as [number, number, number], material: "ice" }
+    ) as const;
+  const slid = (isCatching: boolean) => {
+    const car = {
+      ...{ ...spawnCar(), y: 0, pitch: 0, roll: 0 },
+      ...{ heading: 1, vx: 0, vz: 45, yawRate: 2 },
+    };
+    let most = 0;
+    for (let i = 0; i < 90; i++) {
+      const angle = car.heading - Math.atan2(car.vx, car.vz);
+      most = Math.max(most, angle);
+      const steer = isCatching ? Math.max(-1, Math.min(1, -4 * angle)) : 0;
+      stepCar(car, { ...idle, steer }, false, 1, 0, 0, ground);
+    }
+    return most;
+  };
+  assert(slid(true) < Math.PI / 2, `${slid(true)}`);
+  assert(slid(true) < slid(false), `${slid(true)}, or ${slid(false)}`);
+});

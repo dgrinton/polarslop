@@ -119,6 +119,11 @@ const MAX_STEER = 0.55;
 /** Turning into a slide, they go this far. */
 const MAX_CATCH = 0.9;
 /**
+ * Steering into a slide turns them further still: as far as it takes to pull the
+ * front back in line, up to this angle.
+ */
+const MAX_COUNTER = 1.3;
+/**
  * At speed, full lock slides the front tyres at this many times peakSlip. The
  * higher it is, the more a car that's steered too hard ploughs straight on.
  */
@@ -131,6 +136,8 @@ const CASTER = 1.2;
 const NO_HELP = 1;
 /** This isn't real, but makes slides easier to catch. */
 const YAW_DAMPING = 2.5;
+/** Catching one takes some skill, though: steering into it loses this part. */
+const CATCH_LOSS = 0.2;
 /**
  * Flat out, cars are nervous: from FAST_SPEED on, only this part of CASTER is
  * left. The rest fades over the FAST_FADE m/s before that. The lower it is, the
@@ -182,6 +189,11 @@ const CAR_BOUNCE = 0.8;
 const HIT_HEIGHT = -1;
 /** Only hits harder than this spin or roll a car: rubbing along is harmless. */
 const SOFT_HIT = 18;
+/**
+ * But pushing a car that's going sideways turns it, at whichever end it's pushed:
+ * this much, compared to what a real push would do.
+ */
+const PUSH_TURN = 1;
 /** Further below the road than this, there's no way back. */
 const FALLEN_DEPTH = 1;
 /** Higher than this above the road is in the air. On its roof is not. */
@@ -405,6 +417,53 @@ export function joltCar(
 }
 
 /**
+ * How fast to turn a car that's going sideways, when another pushes it less hard
+ * than it takes to jolt it. The bumper is the one of the other that touches it.
+ */
+function turnFrom(
+  car: Car,
+  other: Car,
+  bumper: number,
+  nx: number,
+  nz: number,
+  change: number,
+) {
+  const sin = Math.sin(car.heading);
+  const cos = Math.cos(car.heading);
+  const speed = Math.hypot(car.vx, car.vz);
+  const sideways = Math.abs(car.vx * cos - car.vz * sin) / Math.max(1, speed);
+  // Where along the car it's pushed, from the middle.
+  const x = other.x + Math.sin(other.heading) * bumper - car.x;
+  const z = other.z + Math.cos(other.heading) * bumper - car.z;
+  const most = BUMPER_OFFSET * car.size;
+  const at = Math.max(-most, Math.min(most, x * sin + z * cos));
+  // Fading out towards those that jolt it instead.
+  const soft = Math.min(change, Math.max(0, SOFT_HIT - change));
+  return PUSH_TURN * sideways ** 2 * soft * at * (nz * sin - nx * cos) /
+    (INERTIA[1] * car.size ** 2);
+}
+
+/** Turn both, with no more energy than this, which they lost when they hit. */
+function turnPushed(
+  a: Car,
+  b: Car,
+  turnA: number,
+  turnB: number,
+  lost: number,
+) {
+  const inertia = [a, b].map(({ size }) => INERTIA[1] * size ** 2);
+  const half = (inertia[0] * turnA ** 2 + inertia[1] * turnB ** 2) / 2;
+  if (half === 0) return;
+  const already = inertia[0] * a.yawRate * turnA +
+    inertia[1] * b.yawRate * turnB;
+  const most = (Math.sqrt(already ** 2 + 4 * half * lost) - already) /
+    (2 * half);
+  const part = Math.max(0, Math.min(1, most));
+  a.yawRate += turnA * part;
+  b.yawRate += turnB * part;
+}
+
+/**
  * Push two overlapping cars apart and bounce them off each other. Returns
  * whether they touched.
  */
@@ -426,6 +485,13 @@ export function collide(a: Car, b: Car) {
   b.vz += nz * impulse;
   joltCar(a, onA, nx, nz, impulse);
   joltCar(b, onB, -nx, -nz, impulse);
+  turnPushed(
+    a,
+    b,
+    turnFrom(a, b, onB, nx, nz, impulse),
+    turnFrom(b, a, onA, -nx, -nz, impulse),
+    closing ** 2 * (1 - CAR_BOUNCE ** 2) / 4,
+  );
   return true;
 }
 
@@ -552,6 +618,24 @@ function lockAt(speed: number, { grip, peakSlip }: Grip) {
   return Math.min(MAX_STEER, corner + LOCK_SLIP * peakSlip);
 }
 
+/** How far the front wheels turn for someone who steers into a slide. */
+function counterAngle(
+  steering: number,
+  side: number,
+  forward: number,
+  usual: number,
+  { peakSlip }: Grip,
+) {
+  const way = Math.sign(steering);
+  // A little further than the way it's going is where they pull the hardest.
+  const best = Math.min(
+    MAX_COUNTER,
+    way * Math.atan2(side, forward) + LOCK_SLIP * peakSlip,
+  );
+  const more = Math.max(0, best - way * usual);
+  return usual + way * more * Math.abs(steering);
+}
+
 function drive(
   car: Car,
   input: Input,
@@ -639,13 +723,16 @@ function drive(
   if (damage > 0) car.wobble += WOBBLE_RATE * time;
   const sway = damage * WOBBLE *
     (Math.cos(car.wobble) + 0.6 * Math.cos(car.wobble * 0.6)) / 2;
-  const angle = Math.max(
+  const usual = Math.max(
     -MAX_CATCH,
     Math.min(
       MAX_CATCH,
       car.steering * lockAt(speed, frontOn) + caster * help * slide + sway,
     ),
   );
+  const angle = isCountering && forward > 0
+    ? counterAngle(car.steering, side + turning, forward, usual, frontOn)
+    : usual;
   const rearGrip = rearOn.grip / 2 * hold * (1 - shift) * rearOn.rearGrip *
     rear;
   const pushes = [
@@ -691,6 +778,7 @@ function drive(
   [car.vx, car.vy, car.vz] = plus(velocity, total);
   car.yawRate *= Math.exp(
     -YAW_DAMPING * (1 - SPIN_FREE * spin + CALM_DAMPING * calm) *
+      (isCountering ? 1 - CATCH_LOSS * Math.abs(car.steering) : 1) *
       (oiled ? OILED_GRIP : 1) * time,
   );
 }
