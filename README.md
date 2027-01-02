@@ -55,6 +55,9 @@ few of the bends have no rail, and a long drop instead.
 Mirror mode, also for the host to choose in the lobby, swaps left and right on
 the track for everyone in the room.
 
+Night mode, chosen in the same place, is the same track in the dark, lit by lamps
+and headlights, for as long as yours still work. In Tokyo it's always night.
+
 Your browser remembers these choices, and how many bots you had, for the next
 room you open.
 

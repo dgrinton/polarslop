@@ -36,6 +36,7 @@ import {
   USUAL_DIFFICULTY,
 } from "../shared/protocol.ts";
 import { isMirrored } from "./mirror.ts";
+import { ALWAYS_NIGHT, isNight } from "./night.ts";
 import type { Prediction } from "./prediction.ts";
 import { rememberSettings } from "./settings.ts";
 import { THUMBNAILS } from "./thumbnails.ts";
@@ -58,6 +59,7 @@ const damageEl = el("damage") as HTMLInputElement;
 const knockbackEl = el("knockback") as HTMLInputElement;
 const sizeEl = el("size") as HTMLInputElement;
 const mirrorEl = el("mirror") as HTMLInputElement;
+const nightEl = el("night") as HTMLInputElement;
 const endWallsEl = el("end-walls") as HTMLInputElement;
 const icyEl = el("icy") as HTMLInputElement;
 const trackPanelEl = el("track-panel");
@@ -173,6 +175,11 @@ mirrorEl.addEventListener("change", () => {
   shown = ""; // put it back if that's not allowed
 });
 
+nightEl.addEventListener("change", () => {
+  change({ type: "night", on: nightEl.checked });
+  shown = "";
+});
+
 deathMissilesEl.addEventListener("change", () => {
   change({ type: "deathMissiles", on: deathMissilesEl.checked });
   shown = "";
@@ -196,7 +203,7 @@ const trackCards = TRACK_NAMES.map((track) => {
   return { track, button, picture, label };
 });
 el("tracks").append(...trackCards.map(({ button }) => button));
-/** Each of these settings is only for the track that it names. */
+/** Each of these settings is only for the tracks that it names. */
 const trackOptions = [
   ...trackPanelEl.querySelectorAll<HTMLElement>("[data-track]"),
 ];
@@ -214,7 +221,7 @@ function showTracks(current: TrackName, icy: boolean, isHost: boolean) {
     button.hidden = !isHost && track !== current;
   }
   for (const option of trackOptions) {
-    option.hidden = option.dataset.track !== current;
+    option.hidden = !option.dataset.track!.split(" ").includes(current);
   }
 }
 
@@ -487,6 +494,7 @@ export function updateLobby(
     goal,
     rounds,
     isMirrored(),
+    isNight(),
     track,
     icy,
     rules,
@@ -506,6 +514,7 @@ export function updateLobby(
       goal,
       suddenDeath: rounds.suddenDeath,
       mirror: isMirrored(),
+      night: isNight(),
       track,
       icy,
       endWalls,
@@ -596,6 +605,7 @@ export function updateLobby(
     if (document.activeElement !== input) input.value = String(rules[rule]);
   }
   mirrorEl.checked = isMirrored();
+  nightEl.checked = isNight();
   endWallsEl.checked = endWalls;
   icyEl.checked = icy;
   showTracks(track, icy, isHost);
@@ -649,6 +659,7 @@ export function updateLobby(
     ? `${
       (track === "wharf" && endWalls ? "Walled ends. " : "") +
       settingsText(goal, rounds.suddenDeath, rules, options) +
+      (isNight() && track !== ALWAYS_NIGHT ? " Night mode." : "") +
       (deathMissiles ? "" : " No death missiles.") +
       (difficulty === USUAL_DIFFICULTY || !players.some((p) => p.isBot)
         ? ""

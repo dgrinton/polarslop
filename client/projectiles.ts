@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Missile, Shell } from "../shared/world.ts";
 import { envMap } from "./car_model.ts";
+import { reflectsDay } from "./night.ts";
 import { box, part, tube } from "./car_parts.ts";
 import { flash, halo, plumeGeometry, plumeMaterial } from "./effects.ts";
 import { objectPerItem } from "./objects.ts";
@@ -25,6 +26,7 @@ const material = new THREE.MeshStandardMaterial({
   envMap,
   envMapIntensity: 0.8,
 });
+reflectsDay(material);
 
 /** A round shape along z, from radii at places from back to front. */
 const turned = (color: number, ...outline: [radius: number, z: number][]) =>

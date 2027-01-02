@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MINE_RADIUS, type Weapon } from "../shared/weapons.ts";
 import { envMap } from "./car_model.ts";
+import { dimmed, reflectsDay } from "./night.ts";
 import { box, part, type Position, strut, tube } from "./car_parts.ts";
 
 /** Where they sit on a car, from the ground under its middle. */
@@ -657,16 +658,20 @@ export const solidMaterial = new THREE.MeshStandardMaterial({
   envMap,
   envMapIntensity: 0.8,
 });
+reflectsDay(solidMaterial);
 const glowingMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 /** What blades look like when they turn too fast to see. */
-const blurMaterial = new THREE.MeshBasicMaterial({
-  color: 0xc4d2dc,
-  transparent: true,
-  opacity: 0.3,
-  depthWrite: false,
-  side: THREE.DoubleSide,
-});
+const blurMaterial = dimmed(
+  new THREE.MeshBasicMaterial({
+    color: 0xc4d2dc,
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  }),
+  "color",
+);
 const blurGeometry = new THREE.CircleGeometry(ROTOR_RADIUS, 28)
   .rotateX(-Math.PI / 2);
 

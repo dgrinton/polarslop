@@ -2,6 +2,7 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { isIcy, isOn } from "../shared/track.ts";
+import { shade } from "./night.ts";
 import { camera, NOT_REFLECTED, scene } from "./scene.ts";
 
 const FLAKES = 5000;
@@ -27,6 +28,7 @@ const material = new THREE.ShaderMaterial({
     /** How far it has all fallen. */
     fallen: { value: new THREE.Vector3() },
     seconds: { value: 0 },
+    shade,
     /** Pixels across something a metre wide, a metre away. */
     zoom: { value: 1 },
   },
@@ -54,9 +56,10 @@ const material = new THREE.ShaderMaterial({
     }`,
   fragmentShader: `
     varying float vOpacity;
+    uniform float shade;
     void main() {
       float away = length(gl_PointCoord - 0.5) * 2.0;
-      gl_FragColor = vec4(1.0, 1.0, 1.0, vOpacity * smoothstep(1.0, 0.4, away));
+      gl_FragColor = vec4(vec3(1.0), shade * vOpacity * smoothstep(1.0, 0.4, away));
     }`,
   transparent: true,
   depthWrite: false,

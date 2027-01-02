@@ -53,6 +53,8 @@ export type ClientMessage =
   | { type: "icy"; on: boolean }
   /** From the host, in the lobby: swap left and right on the track, or not. */
   | { type: "mirror"; on: boolean }
+  /** From the host, in the lobby: race in the dark, or not. */
+  | { type: "night"; on: boolean }
   /** From the host, in the lobby: always wall in the ends, or leave it to chance. */
   | { type: "endWalls"; on: boolean }
   /** From the host, in the lobby: whether those who are out can fire missiles. */
@@ -113,6 +115,8 @@ export interface Snapshot {
   rounds: Rounds;
   /** Players see the track with left and right swapped. */
   mirror: boolean;
+  /** It's dark, where it isn't already. Only for show. */
+  night: boolean;
   /** The far sides of the yards have all their walls in every round. */
   endWalls: boolean;
   /** How good the bots are. */
@@ -249,6 +253,9 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   }
   if (m?.type === "mirror") {
     return typeof m.on === "boolean" ? { type: "mirror", on: m.on } : null;
+  }
+  if (m?.type === "night") {
+    return typeof m.on === "boolean" ? { type: "night", on: m.on } : null;
   }
   if (m?.type === "icy") {
     return typeof m.on === "boolean" ? { type: "icy", on: m.on } : null;

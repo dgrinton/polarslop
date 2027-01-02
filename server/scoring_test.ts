@@ -1,4 +1,4 @@
-import { useTrack } from "../shared/track.ts";
+import { TRACK_NAMES, useTrack } from "../shared/track.ts";
 import { assert, assertEquals } from "@std/assert";
 import {
   type Difficulty,
@@ -235,6 +235,29 @@ Deno.test("only the host turns on mirror mode, in the lobby", () => {
   assertEquals(shown(), [true, true]);
   for (const on of [undefined, 1, "yes"]) {
     const message = JSON.stringify({ type: "mirror", on });
+    assertEquals(parseClientMessage(message), null);
+  }
+});
+
+Deno.test("only the host turns on night mode, in the lobby", () => {
+  const game = new Game({ lobby: true, pickups: false });
+  const [host, other] = [game.join()!, game.join()!];
+  const shown = () => game.snapshots().map(([, s]) => s.night);
+  assertEquals(shown(), [false, false]);
+  game.receive(other, { type: "night", on: true });
+  assertEquals(shown(), [false, false]);
+  game.receive(host, parseClientMessage('{"type":"night","on":true}')!);
+  assertEquals(shown(), [true, true]);
+  // It's kept on other tracks, also where it's always dark.
+  for (const track of TRACK_NAMES) {
+    game.receive(host, { type: "track", track });
+    assertEquals(shown(), [true, true]);
+  }
+  game.receive(host, { type: "start" });
+  game.receive(host, { type: "night", on: false });
+  assertEquals(shown(), [true, true]);
+  for (const on of [undefined, 1, "yes"]) {
+    const message = JSON.stringify({ type: "night", on });
     assertEquals(parseClientMessage(message), null);
   }
 });

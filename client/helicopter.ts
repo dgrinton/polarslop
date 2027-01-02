@@ -6,6 +6,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { envMap } from "./car_model.ts";
 import { box, part, type Position, strut, tube } from "./car_parts.ts";
 import { pathAt, turningAt } from "./flight_path.ts";
+import { dimmed, reflectsDay } from "./night.ts";
 import { scene } from "./scene.ts";
 
 /** Metres per second. */
@@ -87,14 +88,18 @@ const material = new THREE.MeshStandardMaterial({
   envMap,
   envMapIntensity: 0.6,
 });
+reflectsDay(material);
 /** What the blades look like when they turn too fast to see. */
-const blur = new THREE.MeshBasicMaterial({
-  color: 0xc4d2dc,
-  transparent: true,
-  opacity: 0.17,
-  depthWrite: false,
-  side: THREE.DoubleSide,
-});
+const blur = dimmed(
+  new THREE.MeshBasicMaterial({
+    color: 0xc4d2dc,
+    transparent: true,
+    opacity: 0.17,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  }),
+  "color",
+);
 
 function solid(shapes: THREE.BufferGeometry[]) {
   const m = new THREE.Mesh(mergeGeometries(shapes), material);

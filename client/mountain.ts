@@ -35,6 +35,8 @@ import { showSpeedway } from "./speedway.ts";
 import { groomedAt } from "./pistes.ts";
 import { buildBoulders, updateBoulders } from "./boulders.ts";
 import { buildLake, updateLake } from "./lake.ts";
+import { showLamps } from "./lamps.ts";
+import { darken, lampLit } from "./night.ts";
 import { buildSkiTown, updateSkiTown } from "./ski_town.ts";
 import { buildSnowPlough } from "./snow_plough.ts";
 import { buildSnowGums, updateSnowGums } from "./snow_gums.ts";
@@ -114,7 +116,7 @@ export function glsl(color: number) {
  * Snow lies wherever it isn't too steep. The rest is bare rock, in layers. None
  * of it shines, so it can do with simpler lighting.
  */
-const landMaterial = withShader(
+const landMaterial = lampLit(withShader(
   new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }),
   {
     declare: `
@@ -162,10 +164,10 @@ const landMaterial = withShader(
       packed = mix(packed, ${glsl(0xb9d2e6)}, 0.3 * tracks);
       diffuseColor.rgb = mix(mix(rock, snow, snowy), packed, piste);`,
   },
-);
+));
 
 /** Cleared asphalt, icy further up, with snow blown over the sides of it. */
-const roadMaterial = withShader(
+const roadMaterial = lampLit(withShader(
   new THREE.MeshStandardMaterial(),
   {
     declare: `
@@ -212,7 +214,7 @@ const roadMaterial = withShader(
       diffuseColor.rgb = mix(mix(tar, frozen, icy), snow, snowy);`,
     roughness: "mix(mix(0.85, 0.25, icy), 0.95, snowy)",
   },
-);
+));
 
 type Point = readonly [x: number, y: number, z: number];
 
@@ -514,7 +516,7 @@ function standing(
 ) {
   const mesh = new THREE.InstancedMesh(
     geometry,
-    new THREE.MeshStandardMaterial({ roughness: 0.7 }),
+    lampLit(new THREE.MeshStandardMaterial({ roughness: 0.7 })),
     places.length,
   );
   const object = new THREE.Object3D();
@@ -625,6 +627,7 @@ let land: THREE.Mesh[] = [];
 
 /** Show one track, and hide the other. For every frame. */
 export function showTrack(track: TrackName) {
+  const isDark = darken(track);
   onWharf.value = wharf.visible = track === "wharf";
   if (track === "mountain" && !mountain) {
     land = [...buildSides(), ...buildLand()];
@@ -654,7 +657,9 @@ export function showTrack(track: TrackName) {
       : isIcy()
       ? "overcast"
       : "clear",
+    isDark,
   );
+  showLamps(track, isIcy(), isDark);
   if (mountain) mountain.visible = track === "mountain";
   if (track !== "mountain") return;
   hideInFog(land);

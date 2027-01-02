@@ -9,6 +9,7 @@ import {
 } from "../shared/speedway.ts";
 import { SEA_LEVEL } from "../shared/track.ts";
 import { seeThrough } from "./kit.ts";
+import { lampLit } from "./night.ts";
 import {
   buildGrassSign,
   buildStadium,
@@ -74,7 +75,14 @@ function strip(
 }
 
 const matt = (color: number) =>
-  new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+  lampLit(new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+/** The same, but it makes way for the cars. */
+const clearing = (color: number) =>
+  lampLit(
+    seeThrough(
+      new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }),
+    ),
+  );
 
 /** Scratched and frosted, and the same again on its other side. */
 function icePicture() {
@@ -145,10 +153,12 @@ function buildGrass() {
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(wide, wide).rotateX(-Math.PI / 2),
     // Further back than the edge of the road, which is just as high.
-    new THREE.MeshLambertMaterial({
-      ...{ map, color: ROAD_COLORS.grass },
-      ...{ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 },
-    }),
+    lampLit(
+      new THREE.MeshLambertMaterial({
+        ...{ map, color: ROAD_COLORS.grass, polygonOffset: true },
+        ...{ polygonOffsetFactor: 1, polygonOffsetUnits: 4 },
+      }),
+    ),
   );
   mesh.receiveShadow = true;
   mesh.layers.set(NOT_REFLECTED);
@@ -226,7 +236,7 @@ function build() {
     { aside: aside - wide / 2, up: PAINT },
     { aside: aside + wide / 2, up: PAINT },
   ];
-  const wire = seeThrough(matt(STEEL));
+  const wire = clearing(STEEL);
   const wide = 2 * HALF_WIDTH;
   const grass = buildGrass();
   const road = strip(
@@ -237,10 +247,12 @@ function build() {
   );
   const [high, dashed] = [matt(WHITE), matt(WHITE)];
   const firm = road.material;
-  const ice = new THREE.MeshPhongMaterial({
-    ...{ map: icePicture(), specular: 0x8fb4c8, shininess: 60 },
-    side: THREE.DoubleSide,
-  });
+  const ice = lampLit(
+    new THREE.MeshPhongMaterial({
+      ...{ map: icePicture(), specular: 0x8fb4c8, shininess: 60 },
+      side: THREE.DoubleSide,
+    }),
+  );
   const freeze = (icy: boolean) => {
     road.material = icy ? ice : firm;
     grass.visible = sign.visible = outside.visible = !icy;
@@ -268,7 +280,7 @@ function build() {
       { aside: FENCE, up: WALL_HEIGHT },
       { aside: FENCE + 0.35, up: WALL_HEIGHT },
       { aside: FENCE + 0.35, up: -WALL_DEPTH },
-    ], seeThrough(matt(ROAD_COLORS.concrete))),
+    ], clearing(ROAD_COLORS.concrete)),
     ...WIRES.map((up) =>
       strip([{ aside: FENCE, up: up - 0.05 }, { aside: FENCE, up }], wire)
     ),

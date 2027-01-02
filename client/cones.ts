@@ -26,6 +26,7 @@ import { luck, pictures, SIGN_FONT } from "./boxes.ts";
 import { anyWay, move, type Piece, pushToEdge } from "./debris.ts";
 import { onLeave } from "./leftovers.ts";
 import { isMirrored } from "./mirror.ts";
+import { dimmed } from "./night.ts";
 import type { Prediction } from "./prediction.ts";
 import { scene } from "./scene.ts";
 
@@ -396,10 +397,11 @@ function build(site: Site) {
     "part",
     new THREE.InstancedBufferAttribute(new Float32Array(parts), 1),
   );
-  const faceMaterial = new THREE.MeshBasicMaterial({
-    map: texture,
-    color: 0xdddddd,
-  });
+  const faceMaterial = dimmed(
+    new THREE.MeshBasicMaterial({ map: texture, color: 0xdddddd }),
+    "color",
+    0.6,
+  );
   faceMaterial.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float part;")

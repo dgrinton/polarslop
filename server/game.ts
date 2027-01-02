@@ -160,6 +160,7 @@ export class Game {
   goal: number;
   /** Players see the track with left and right swapped. */
   mirror = false;
+  night = false;
   /** The far sides of the yards have all their walls in every round. */
   endWalls = false;
   /** How good the bots are. */
@@ -395,6 +396,10 @@ export class Game {
     } else if (message.type === "mirror") {
       if (player === this.host && this.round.phase === "lobby") {
         this.mirror = message.on;
+      }
+    } else if (message.type === "night") {
+      if (player === this.host && this.round.phase === "lobby") {
+        this.night = message.on;
       }
     } else if (message.type === "endWalls") {
       if (player === this.host && this.round.phase === "lobby") {
@@ -852,7 +857,7 @@ export class Game {
     };
     const effects = this.#effects;
     this.#effects = [];
-    const { round, goal, rounds, mirror, teams, start, pickups } = this;
+    const { round, goal, rounds, mirror, night, teams, start, pickups } = this;
     const { endWalls, difficulty, banned, laps } = this;
     const bestLaps = round.phase === "lobby"
       ? this.#bestLaps.of(world.track, world.icy).slice(0, BEST_SHOWN)
@@ -870,6 +875,7 @@ export class Game {
         goal,
         rounds: { ...rounds },
         mirror,
+        night,
         endWalls,
         difficulty,
         banned,

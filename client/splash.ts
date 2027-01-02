@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { waterLevel } from "../shared/track.ts";
 import { glow, play } from "./effects.ts";
+import { shade } from "./night.ts";
 import { spray } from "./particles.ts";
 import type { Prediction } from "./prediction.ts";
 import { playSplash } from "./sound.ts";
@@ -60,6 +61,7 @@ function splash({ x, z, vx, vz }: Moving, level: number) {
 
   RINGS.forEach(({ radius, seconds }, i) => {
     const material = glow(0xe4f3fa, 0.7);
+    material.color.multiplyScalar(shade.value);
     const ring = new THREE.Mesh(ringGeometry, material);
     ring.position.set(x, level + 0.1 + i * 0.05, z);
     play(ring, material, seconds, (t) => {

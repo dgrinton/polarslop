@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HALF_WIDTH, OVAL, ovalPlace } from "../shared/speedway.ts";
 import { onMirror } from "./mirror.ts";
+import { dimmed, lampLit } from "./night.ts";
+import type { Place } from "./boxes.ts";
 import { NOT_REFLECTED } from "./scene.ts";
 
 /** The stands are in this many sections, with an aisle between them. */
@@ -89,9 +91,11 @@ export function ribbon(
 }
 
 const matt = (color: number) =>
-  new THREE.MeshLambertMaterial({
-    ...{ color, side: THREE.DoubleSide, flatShading: true },
-  });
+  lampLit(
+    new THREE.MeshLambertMaterial({
+      ...{ color, side: THREE.DoubleSide, flatShading: true },
+    }),
+  );
 
 const onStraight = (progress: number) => OVAL.toBend(progress) > 0;
 
@@ -218,7 +222,7 @@ function buildCrowd() {
           map, vMapUv - vec2(0.0, hop), dFdx(vMapUv), dFdy(vMapUv));`,
       );
   };
-  return new THREE.Mesh(mergeGeometries(rows), material);
+  return new THREE.Mesh(mergeGeometries(rows), lampLit(material));
 }
 
 function buildAdverts() {
@@ -246,7 +250,9 @@ function buildAdverts() {
         repeat: Math.round((OVAL.length + 2 * Math.PI * FRONT) / long),
       },
     ),
-    new THREE.MeshLambertMaterial({ map: texture, side: THREE.DoubleSide }),
+    lampLit(
+      new THREE.MeshLambertMaterial({ map: texture, side: THREE.DoubleSide }),
+    ),
   );
 }
 
@@ -323,9 +329,11 @@ function buildSigns() {
     write(ctx, "POLAR SLOP SPEEDWAY", 0, 2048, mirrored);
     texture.needsUpdate = true;
   });
-  const material = new THREE.MeshBasicMaterial({
-    ...{ map: texture, side: THREE.DoubleSide },
-  });
+  const material = dimmed(
+    new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }),
+    "color",
+    0.8,
+  );
   const middle = OVAL.toBend(0) / 2;
   return [middle, middle + OVAL.length / 2].map((progress) => {
     const sign = new THREE.Mesh(
@@ -340,14 +348,32 @@ function buildSigns() {
   });
 }
 
+const FLOODLIGHT_HIGH = 15;
+const everyPart = (count: number) =>
+  Array.from({ length: count }, (_, i) => (i + 0.5) * OVAL.length / count);
+const placeOf = (progress: number, aside: number, up: number): Place => {
+  const { x, y, z } = ovalPlace({ progress, aside });
+  return [x, y + up, z];
+};
 /** Behind the stands, leaning over them, all the way round the bends. */
+export const FLOODLIGHTS = everyPart(24)
+  .filter((progress) => !onStraight(progress))
+  .map((progress) => ({
+    progress,
+    lamp: placeOf(progress, BACK, TOP + FLOODLIGHT_HIGH),
+  }));
+/** Along the front of the roofs, at night. Some count as floodlights too. */
+export const ROOF_LAMPS = everyPart(24 * 3)
+  .map((progress, i) => ({
+    ...{ progress, isBright: i % 3 === 1 },
+    lamp: placeOf(progress, ROOF_FRONT, ROOF - 0.15),
+    heading: OVAL.at(progress).heading,
+  }))
+  .filter(({ progress }) => onStraight(progress));
+
 function buildFloodlights() {
-  const count = 24;
-  const places = Array.from(
-    { length: count },
-    (_, i) => (i + 0.5) * OVAL.length / count,
-  ).filter((progress) => !onStraight(progress));
-  const high = 15;
+  const places = FLOODLIGHTS.map(({ progress }) => progress);
+  const high = FLOODLIGHT_HIGH;
   const lamps = [-2, -1, 0, 1, 2].flatMap((along) =>
     [-1, 0, 1].map((up) =>
       new THREE.PlaneGeometry(0.9, 0.9).rotateY(Math.PI / 2)

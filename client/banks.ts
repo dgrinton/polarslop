@@ -10,6 +10,7 @@ import {
   WALLS,
 } from "../shared/track.ts";
 import { Pacer, powder, spread } from "./particles.ts";
+import { lampLit } from "./night.ts";
 import type { Prediction } from "./prediction.ts";
 import { wharf } from "./scene.ts";
 
@@ -86,10 +87,9 @@ function createBank({ x1, z1, x2, z2 }: Segment, seed: number) {
   };
 }
 
-const material = new THREE.MeshStandardMaterial({
-  color: 0xf6faff,
-  roughness: 1,
-});
+const material = lampLit(
+  new THREE.MeshStandardMaterial({ color: 0xf6faff, roughness: 1 }),
+);
 
 function buildBank({ length, place, widthAt, depth }: Bank) {
   const rows = Math.ceil(length / STEP) + 1;

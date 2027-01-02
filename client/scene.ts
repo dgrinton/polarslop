@@ -42,6 +42,7 @@ import {
   WALLS,
 } from "../shared/track.ts";
 import { JETTY_FLOORS, QUAY } from "../shared/wharf.ts";
+import { lampLit } from "./night.ts";
 
 export const scene = new THREE.Scene();
 /** Everything that's only there on the wharf. */
@@ -121,13 +122,20 @@ interface Weather {
   near: number;
   far: number;
   /** How bright the sky and the ground are, and the sun or the moon. */
-  light?: { above: number; below: number; strength: number; sun: number };
+  light?: {
+    above: number;
+    below: number;
+    strength: number;
+    sun: number;
+    sunColor?: number;
+  };
 }
 const DAYLIGHT = {
   above: 0xdfefff,
   below: 0x8a9a80,
   strength: 1.95,
   sun: 0.6,
+  sunColor: 0xf6f1ea,
 };
 const WEATHER = {
   snowy: { sky: new THREE.Color(FOG_COLOR), near: FOG_NEAR, far: FOG_FAR },
@@ -142,12 +150,57 @@ const WEATHER = {
     light: { above: 0xb9b4ff, below: 0x8a5f6a, strength: 1.25, sun: 0.55 },
   },
 } satisfies Record<string, Weather>;
-export function showWeather(kind: keyof typeof WEATHER) {
-  const { sky, near, far, light = DAYLIGHT }: Weather = WEATHER[kind];
+/** With a clear moon, so that the road shows a little without any lamps. */
+const MOONLIGHT = {
+  above: 0x8fa8d8,
+  below: 0x39435c,
+  strength: 0.24,
+  sun: 0.27,
+  sunColor: 0xa9c0f0,
+};
+/** The same places in night mode. */
+const AT_NIGHT: Record<keyof typeof WEATHER, Weather> = {
+  snowy: {
+    sky: new THREE.Color(0x0b121e),
+    near: 30,
+    far: 190,
+    light: MOONLIGHT,
+  },
+  alpine: {
+    sky: new THREE.Color(0x0a1120),
+    near: 50,
+    far: 330,
+    light: MOONLIGHT,
+  },
+  /** Under floodlights, which are white and come from everywhere. */
+  clear: {
+    sky: new THREE.Color(0x070b14),
+    near: 90,
+    far: 480,
+    light: {
+      above: 0xe4ecff,
+      below: 0x50586a,
+      strength: 0.2,
+      sun: 0.3,
+      sunColor: 0xf2f5ff,
+    },
+  },
+  overcast: {
+    sky: new THREE.Color(0x0c141f),
+    near: 50,
+    far: 360,
+    light: { ...MOONLIGHT, strength: 0.24 },
+  },
+  night: WEATHER.night,
+};
+export function showWeather(kind: keyof typeof WEATHER, isDark: boolean) {
+  const { sky, near, far, light = DAYLIGHT }: Weather =
+    (isDark ? AT_NIGHT : WEATHER)[kind];
   daylight.color.set(light.above);
   daylight.groundColor.set(light.below);
   daylight.intensity = light.strength;
   sun.intensity = light.sun;
+  sun.color.set(light.sunColor ?? DAYLIGHT.sunColor);
   const fog = scene.fog as THREE.Fog;
   fog.color.copy(sky);
   (scene.background as THREE.Color).copy(sky);
@@ -181,7 +234,7 @@ const daylight = new THREE.HemisphereLight(
   DAYLIGHT.strength,
 );
 scene.add(daylight);
-const sun = new THREE.DirectionalLight(0xf6f1ea, DAYLIGHT.sun);
+const sun = new THREE.DirectionalLight(DAYLIGHT.sunColor, DAYLIGHT.sun);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.normalBias = 0.05;
@@ -215,12 +268,14 @@ function solid(color: number, roughness: number, vertexColors = false) {
   const key = `${color} ${roughness} ${vertexColors}`;
   let material = materials.get(key);
   if (!material) {
-    material = new THREE.MeshStandardMaterial({
-      color,
-      roughness,
-      vertexColors,
-      side: THREE.DoubleSide,
-    });
+    material = lampLit(
+      new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        vertexColors,
+        side: THREE.DoubleSide,
+      }),
+    );
     materials.set(key, material);
   }
   return material;

@@ -19,6 +19,7 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
         goal: 5,
         suddenDeath: 4,
         mirror: true,
+        night: true,
         track: "speedway",
         icy: true,
         endWalls: true,
@@ -31,7 +32,8 @@ Deno.test("a new room gets the host's settings, however many bots it has", () =>
         game.receive(host, parseClientMessage(JSON.stringify(message))!);
       }
       assertEquals(game.players.filter((p) => p.isBot).length, bots);
-      assertEquals([game.teams.length, game.goal, game.mirror], [2, 5, true]);
+      assertEquals([game.teams.length, game.goal], [2, 5]);
+      assertEquals([game.mirror, game.night], [true, true]);
       assertEquals([game.rounds.suddenDeath, game.difficulty], [4, 2]);
       assertEquals(game.world.rules, settings.rules);
       assertEquals([game.world.track, game.world.icy], ["speedway", true]);
@@ -51,6 +53,7 @@ Deno.test("only sensible settings are remembered", () => {
     goal: 10,
     suddenDeath: 5,
     mirror: false,
+    night: true,
     track: "wharf",
     icy: true,
     endWalls: true,
@@ -69,6 +72,7 @@ Deno.test("only sensible settings are remembered", () => {
     { ...good, suddenDeath: 1.5 },
     { ...good, mirror: undefined },
     { ...good, icy: 1 },
+    { ...good, night: 1 },
     { ...good, endWalls: 1 },
     { ...good, deathMissiles: 1 },
     { ...good, banned: ["trebuchet"] },
@@ -88,6 +92,7 @@ Deno.test("only sensible settings are remembered", () => {
     suddenDeath: _,
     rules: __,
     icy: _i,
+    night: _n,
     endWalls: _e,
     deathMissiles: _d,
     banned: _b,
@@ -98,6 +103,7 @@ Deno.test("only sensible settings are remembered", () => {
     ...old,
     track: "wharf",
     icy: false,
+    night: false,
     suddenDeath: DEFAULT_SUDDEN_DEATH,
     rules: USUAL_RULES,
     endWalls: false,

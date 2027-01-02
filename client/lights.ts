@@ -7,9 +7,12 @@ import * as THREE from "three";
 import { axesOf } from "../shared/body.ts";
 import { isAirborne, isFlipped } from "../shared/sim.ts";
 import { heightNear, MAX_PLAYERS, ROAD, surfaceAt } from "../shared/track.ts";
-import { isAlive, MAX_HEALTH, type Racer } from "../shared/world.ts";
+import { followed } from "../shared/view.ts";
+import { isAlive, leaderOf, MAX_HEALTH, type Racer } from "../shared/world.ts";
 import { PIVOT } from "./car_parts.ts";
+import { type Beam, shine } from "./headlights.ts";
 import { onLeave } from "./leftovers.ts";
+import { night } from "./night.ts";
 import type { Pose, Prediction } from "./prediction.ts";
 import { camera, NOT_REFLECTED, onWharf, scene, THROUGH_FOG } from "./scene.ts";
 
@@ -67,6 +70,14 @@ const MOST_POINTS = 48;
 const BEAM_LENGTH = 11;
 const BEAM_WIDTH = 6;
 const BEAM_OPACITY = 0.5;
+/** At night it's this many times as long and wide, and this bright. */
+const NIGHT_LONGER = 3;
+const NIGHT_WIDER = 1.5;
+const NIGHT_OPACITY = 0.3;
+/** How long it takes for real light to replace that, or the other way round. */
+const TAKE_OVER_SECONDS = 0.4;
+/** And the glow around lights is this much bigger. */
+const NIGHT_GLOW = 1.5;
 /** Above the ice, so that it isn't lost under the reflections. */
 const BEAM_HEIGHT = 0.045;
 /** It bends with the road, in this many pieces across and along. */
@@ -238,6 +249,7 @@ const beams = new THREE.Mesh(
     uniforms: {
       onWharf,
       color: { value: LOOKS.head.color },
+      opacity: { value: BEAM_OPACITY },
       road: {
         value: ROAD.map(({ x1, z1, x2, z2 }) =>
           new THREE.Vector4(
@@ -267,6 +279,7 @@ const beams = new THREE.Mesh(
       }`,
     fragmentShader: `
       uniform vec3 color;
+      uniform float opacity;
       uniform bool onWharf;
       uniform vec4 road[${ROAD.length}];
       varying vec2 vAt;
@@ -285,7 +298,7 @@ const beams = new THREE.Mesh(
         float spread = mix(0.3, 1.0, vAt.y);
         float side = 1.0 - smoothstep(0.25, 1.0, abs(vAt.x) / spread);
         float along = (1.0 - vAt.y) * smoothstep(0.0, 0.08, vAt.y);
-        gl_FragColor = vec4(color, float(${BEAM_OPACITY}) * side * along * vClear * vBright);
+        gl_FragColor = vec4(color, opacity * side * along * vClear * vBright);
         #include <colorspace_fragment>
       }`,
   }),
@@ -406,7 +419,11 @@ function placeBeam(
   const left = up.clone().cross(front).normalize();
   front.copy(left).cross(up);
   const nose = NOSE * size;
-  matrix.makeBasis(left, up, front).scale(scale.set(size, 1, size)).setPosition(
+  matrix.makeBasis(left, up, front).scale(
+    night.value
+      ? scale.set(size * NIGHT_WIDER, 1, size * NIGHT_LONGER)
+      : scale.set(size, 1, size),
+  ).setPosition(
     x + front.x * nose,
     ground.y + front.y * nose + BEAM_HEIGHT,
     z + front.z * nose,
@@ -427,6 +444,29 @@ function placeBeam(
   return true;
 }
 
+/** How much of their light is real, by car. The rest is painted on the road. */
+const shining = new Map<number, number>();
+onLeave(() => shining.clear());
+
+/**
+ * At night, the headlights of those who play here really light things up. So do
+ * those of whoever leads, as that's where the camera goes.
+ */
+function updateShining(game: Prediction | null, dt: number) {
+  const ours = game?.locals.filter(isAlive).map((r) => r.id) ?? [];
+  const leader = game &&
+    leaderOf({ ...game.world, racers: followed(game.world) });
+  const wanted = new Set(night.value ? [...ours, leader?.id] : []);
+  for (const { id } of game?.racers ?? []) {
+    const part = shining.get(id) ?? 0;
+    const next = wanted.has(id)
+      ? Math.min(1, part + dt / TAKE_OVER_SECONDS)
+      : Math.max(0, part - dt / TAKE_OVER_SECONDS);
+    if (next > 0 && night.value) shining.set(id, next);
+    else shining.delete(id);
+  }
+}
+
 /** Call once the camera is in place. */
 export function updateLights(
   game: Prediction | null,
@@ -440,12 +480,19 @@ export function updateLights(
   let lit = 0;
   let count = 0;
   for (const some of lamps) some.count = 0;
+  updateShining(game, dt);
+  const real: Beam[] = [];
+  const bigger = night.value ? NIGHT_GLOW : 1;
+  beams.material.uniforms.opacity.value = night.value
+    ? NIGHT_OPACITY
+    : BEAM_OPACITY;
   for (const racer of game?.racers ?? []) {
     const pose = game!.pose(racer.id, alpha);
     const { size } = pose;
     const [left, up, front] = axesOf(pose)
       .map((axis) => new THREE.Vector3(...axis));
     let headlights = 0;
+    const middle = new THREE.Vector3();
     LAMPS.forEach((lamp, i) => {
       const kind = kindOf(racer, i, game!.world.locked > 0);
       const { color, glow, glowOpacity, width } = LOOKS[kind];
@@ -458,10 +505,13 @@ export function updateLights(
       const shape = lamps[lamp.z > 0 ? 0 : 1];
       shape.setMatrixAt(shape.count, matrix);
       shape.setColorAt(shape.count++, color);
-      if (lamp.z > 0 && kind !== "off") headlights++;
+      if (lamp.z > 0 && kind !== "off") {
+        headlights++;
+        middle.add(place);
+      }
       glowPlaces.setXYZ(count, place.x, place.y, place.z);
       glowColors.setXYZW(count, color.r, color.g, color.b, glowOpacity);
-      glowSizes.setX(count, glow * size);
+      glowSizes.setX(count, glow * size * bigger);
       count++;
 
       const now = onScreen(place, width * size);
@@ -471,12 +521,20 @@ export function updateLights(
       paths.set(key, path);
       drawTrail(path, LOOKS[kind]);
     });
+    const part = shining.get(racer.id) ?? 0;
+    if (part > 0 && headlights > 0) {
+      middle.divideScalar(headlights);
+      real.push({ from: middle, front, working: headlights, part });
+    }
     const shines = isAlive(racer) && !isAirborne(racer.car) &&
       !isFlipped(racer.car);
     // Half as bright with only one.
-    if (shines && headlights > 0 && placeBeam(lit, pose, headlights / 2)) lit++;
+    const painted = headlights / 2 * (1 - part);
+    if (shines && painted > 0 && placeBeam(lit, pose, painted)) lit++;
   }
 
+  // Ours first, if there are more than there are lights.
+  shine(real.sort((a, b) => b.part - a.part));
   beams.geometry.setDrawRange(0, lit * sheetFaces.count);
   glows.geometry.setDrawRange(0, count);
   trailShape.setDrawRange(0, faces);

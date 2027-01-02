@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { edgesAt, LAKE, landHeight, PASS } from "../shared/mountain.ts";
 import { isInBoulder } from "./boulders.ts";
 import { seeThrough } from "./kit.ts";
+import { lampLit } from "./night.ts";
 import { findHedges, isTaken, townAt } from "./ski_town.ts";
 import { hideInFog, NOT_REFLECTED } from "./scene.ts";
 
@@ -243,8 +244,8 @@ export const updateSnowGums = () => hideInFog(groves);
 export function buildSnowGums() {
   const random = dice(77);
   const kinds = Array.from({ length: KINDS }, () => growTree(random));
-  const material = seeThrough(
-    new THREE.MeshLambertMaterial({ vertexColors: true }),
+  const material = lampLit(
+    seeThrough(new THREE.MeshLambertMaterial({ vertexColors: true })),
   );
   const groups = Map.groupBy(
     findSpots(),

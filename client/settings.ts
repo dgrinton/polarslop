@@ -26,6 +26,7 @@ export interface Settings {
   goal: number;
   suddenDeath: number;
   mirror: boolean;
+  night: boolean;
   track: TrackName;
   icy: boolean;
   endWalls: boolean;
@@ -59,6 +60,7 @@ export function parseSettings(text: string | null): Settings | null {
       endWalls = false,
       track = "wharf",
       icy = false,
+      night = false,
       deathMissiles = true,
       banned = [],
       difficulty = USUAL_DIFFICULTY,
@@ -70,7 +72,7 @@ export function parseSettings(text: string | null): Settings | null {
       DIFFICULTIES.includes(difficulty) &&
       TEAM_COUNTS.includes(teams) && typeof mirror === "boolean" &&
       typeof endWalls === "boolean" && TRACK_NAMES.includes(track) &&
-      typeof icy === "boolean" &&
+      typeof icy === "boolean" && typeof night === "boolean" &&
       typeof deathMissiles === "boolean" && Array.isArray(banned) &&
       banned.every((w) => WEAPON_NAMES.includes(w));
     const rules = { damage, knockback, size };
@@ -82,6 +84,7 @@ export function parseSettings(text: string | null): Settings | null {
         goal,
         suddenDeath,
         mirror,
+        night,
         track,
         icy,
         endWalls,
@@ -114,7 +117,7 @@ export function rememberSettings(settings: Settings) {
 
 /** Those of a room as it is now. */
 export function settingsOf(
-  { world, teams, goal, rounds, mirror, endWalls, difficulty, banned }:
+  { world, teams, goal, rounds, mirror, night, endWalls, difficulty, banned }:
     Snapshot,
 ): Settings {
   const { track, icy, deathMissiles, rules } = world;
@@ -125,6 +128,7 @@ export function settingsOf(
     goal,
     suddenDeath: rounds.suddenDeath,
     mirror,
+    night,
     track,
     icy,
     endWalls,
@@ -143,6 +147,7 @@ export function setUp(
     goal,
     suddenDeath,
     mirror,
+    night,
     track,
     icy,
     endWalls,
@@ -166,6 +171,7 @@ export function setUp(
     { type: "track", track },
     { type: "icy", on: icy },
     { type: "mirror", on: mirror },
+    { type: "night", on: night },
     { type: "endWalls", on: endWalls },
     { type: "deathMissiles", on: deathMissiles },
     ...WEAPON_NAMES.map((weapon) => ({

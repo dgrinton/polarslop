@@ -57,6 +57,8 @@ import { arriveAt } from "./leftovers.ts";
 import { enableLobby, type Options, updateLobby } from "./lobby.ts";
 import { flip, setMirrored } from "./mirror.ts";
 import { showTrack } from "./mountain.ts";
+import { updateLamps } from "./lamps.ts";
+import { setNight } from "./night.ts";
 import { updateNames } from "./names.ts";
 import { connect } from "./net.ts";
 import { countFrame, countUpdate } from "./performance.ts";
@@ -176,6 +178,7 @@ function show(snapshot: Snapshot) {
   showLaps(snapshot);
   shareDevices();
   setMirrored(snapshot.mirror);
+  setNight(snapshot.night);
   // First, as all the rest depends on it.
   useTrack(snapshot.world.track, snapshot.world.icy);
   // The bots that we watch are somewhere else, even on the same track.
@@ -417,6 +420,7 @@ function frame(now: number) {
     game.teleported.clear();
   }
   updateLights(game, alpha, dt);
+  updateLamps();
   updateSnow(dt);
   updateCrowd(dt);
   updateSpeedLines(game, dt);

@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { hasFallen, TOP_SPEED } from "../shared/sim.ts";
 import { isAlive } from "../shared/world.ts";
 import { driverOf } from "./hud.ts";
+import { shade } from "./night.ts";
 import type { Prediction } from "./prediction.ts";
 import { camera, NOT_REFLECTED, scene } from "./scene.ts";
 
@@ -47,6 +48,7 @@ const material = new THREE.ShaderMaterial({
     /** Which way the camera is moving. */
     way: { value: new THREE.Vector3(0, 0, 1) },
     strength: { value: 0 },
+    shade,
   },
   vertexShader: `
     attribute vec3 place;
@@ -88,6 +90,7 @@ const material = new THREE.ShaderMaterial({
     }`,
   fragmentShader: `
     uniform float strength;
+    uniform float shade;
     varying vec2 along;
     varying vec2 at;
     varying float opacity;
@@ -97,8 +100,8 @@ const material = new THREE.ShaderMaterial({
       float shape = smoothstep(width, width * 0.4, abs(along.x)) *
         smoothstep(0.0, 0.15, along.y) * smoothstep(1.0, 0.4, along.y) *
         smoothstep(float(${CLEAR}), 1.1, length(at));
-      gl_FragColor = vec4(1.0, 1.0, 1.0,
-        shape * opacity * float(${OPACITY}) * sqrt(strength));
+      gl_FragColor = vec4(vec3(1.0),
+        shade * shape * opacity * float(${OPACITY}) * sqrt(strength));
     }`,
   transparent: true,
   side: THREE.DoubleSide,

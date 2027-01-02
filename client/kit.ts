@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Position } from "./car_parts.ts";
 import { onMirror } from "./mirror.ts";
+import { lampLit } from "./night.ts";
 import { wharf } from "./scene.ts";
 
 const WIDTH = 1024;
@@ -192,7 +193,7 @@ export function seeThrough<T extends THREE.Material>(material: T) {
   return material;
 }
 
-const solidMaterial = seeThrough(
+const solidMaterial = lampLit(seeThrough(
   new THREE.MeshStandardMaterial({
     map: picture(),
     vertexColors: true,
@@ -200,7 +201,7 @@ const solidMaterial = seeThrough(
     metalness: 0.05,
     side: THREE.DoubleSide,
   }),
-);
+));
 const litMaterial = seeThrough(
   new THREE.MeshBasicMaterial({ vertexColors: true }),
 );

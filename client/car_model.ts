@@ -15,6 +15,7 @@ import {
   WHEEL_X,
   WHEEL_Z,
 } from "./car_parts.ts";
+import { lampLit, onNight, reflectsDay, shade } from "./night.ts";
 
 /** How far the front wheels turn, in radians, and how quickly they get there. */
 const STEER_ANGLE = 0.45;
@@ -115,6 +116,7 @@ const trimMaterial = new THREE.MeshStandardMaterial({
   envMap,
   envMapIntensity: 0.5,
 });
+lampLit(trimMaterial);
 const glassMaterial = new THREE.MeshStandardMaterial({
   side: THREE.DoubleSide,
   color: 0x0c1218,
@@ -123,6 +125,8 @@ const glassMaterial = new THREE.MeshStandardMaterial({
   envMap,
   envMapIntensity: 0.9,
 });
+reflectsDay(trimMaterial);
+reflectsDay(glassMaterial);
 /** How sooty the most damaged cars get. At 1, none of their colour is left. */
 const MOST_SOOT = 0.7;
 /** Below 1, the first damage shows more than the last. */
@@ -184,9 +188,12 @@ function scorch(material: THREE.MeshStandardMaterial) {
         #endif`,
       );
   };
+  lampLit(material);
   return soot;
 }
 
+const PAINT_SHINE = 0.4;
+const TRIM_SHINE = trimMaterial.envMapIntensity;
 /** The materials for one car, or for pieces that came off it. */
 function createCoat() {
   const paint = new THREE.MeshPhysicalMaterial({
@@ -194,7 +201,7 @@ function createCoat() {
     clearcoat: 1,
     clearcoatRoughness: 0.08,
     envMap,
-    envMapIntensity: 0.4,
+    envMapIntensity: PAINT_SHINE,
   });
   const trim = trimMaterial.clone();
   const soots = [scorch(paint), scorch(trim)];
@@ -204,6 +211,8 @@ function createCoat() {
     set(color: number, soot: number) {
       paint.color.set(color);
       for (const s of soots) s.value = soot;
+      paint.envMapIntensity = PAINT_SHINE * shade.value;
+      trim.envMapIntensity = TRIM_SHINE * shade.value;
     },
   };
 }
@@ -212,12 +221,13 @@ const looseCoats = new Map<string, ReturnType<typeof createCoat>>();
 /** For panels that have come off, which stay as they were. */
 export function looseCoat(color: number, soot: number) {
   // Only so many shades, so that pieces can share them.
-  const shade = Math.round(soot * 8) / 8;
-  const key = `${color} ${shade}`;
+  const darkness = Math.round(soot * 8) / 8;
+  const key = `${color} ${darkness}`;
   let coat = looseCoats.get(key);
   if (!coat) {
-    coat = createCoat();
-    coat.set(color, shade);
+    const made = coat = createCoat();
+    made.set(color, darkness);
+    onNight(() => made.set(color, darkness));
     looseCoats.set(key, coat);
   }
   return coat;

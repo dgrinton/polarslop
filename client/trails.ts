@@ -10,6 +10,7 @@ import { type Car, isAirborne, isFlipped } from "../shared/sim.ts";
 import { heightNear, isOverRoad, surfaceAt } from "../shared/track.ts";
 import { isAlive } from "../shared/world.ts";
 import { onLeave } from "./leftovers.ts";
+import { shade } from "./night.ts";
 import type { Prediction } from "./prediction.ts";
 import { NOT_REFLECTED, scene } from "./scene.ts";
 import { spinOf } from "./spin.ts";
@@ -79,6 +80,7 @@ const material = new THREE.ShaderMaterial({
   uniforms: {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
     now: { value: 0 },
+    shade,
   },
   vertexShader: `
     attribute vec4 tint;
@@ -95,9 +97,10 @@ const material = new THREE.ShaderMaterial({
     }`,
   fragmentShader: `
     varying vec4 vTint;
+    uniform float shade;
     #include <fog_pars_fragment>
     void main() {
-      gl_FragColor = vTint;
+      gl_FragColor = vec4(vTint.rgb * shade, vTint.a);
       #include <colorspace_fragment>
       #include <fog_fragment>
     }`,

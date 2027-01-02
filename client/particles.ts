@@ -2,6 +2,7 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { onLeave } from "./leftovers.ts";
+import { dimmed, shade } from "./night.ts";
 import { scene, THROUGH_FOG } from "./scene.ts";
 
 export interface Puff {
@@ -109,7 +110,7 @@ function softMaterial(opacity: number, isHot: boolean) {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { cloudy },
+    uniforms: { cloudy, shade },
     vertexShader: `
       /** How far through its time, and a random number that it keeps. */
       attribute vec2 life;
@@ -136,6 +137,7 @@ function softMaterial(opacity: number, isHot: boolean) {
       varying vec3 vColor;
       varying float vClear;
       uniform sampler2D cloudy;
+      uniform float shade;
       void main() {
         float away = length(vAt);
         if (away > 1.0) discard;
@@ -154,7 +156,7 @@ function softMaterial(opacity: number, isHot: boolean) {
         color = mix(color, vec3(1.0, 0.93, 0.62), smoothstep(0.45, 1.0, heat));`
         : `
         // Lit from above.
-        vec3 color = vColor * (0.72 + 0.34 * vAt.y + 0.5 * (rough - 0.4));`
+        vec3 color = shade * vColor * (0.72 + 0.34 * vAt.y + 0.5 * (rough - 0.4));`
     }
         float fade = smoothstep(0.0, 0.02, vLife.x) *
           (1.0 - smoothstep(0.45, 1.0, vLife.x));
@@ -283,15 +285,21 @@ export const gust = new Cloud({
   sizes: [0.16, 0.75],
 });
 
+/** What snow and water glow by, compared to by day. */
+const AT_NIGHT = 0.12;
 /** Snow, thrown up by cars. */
 export const powder = new Cloud({
-  material: new THREE.MeshLambertMaterial({
-    // Brighter than it would be in the shade.
-    emissive: 0x8c97a3,
-    transparent: true,
-    opacity: 0.5,
-    depthWrite: false,
-  }),
+  material: dimmed(
+    new THREE.MeshLambertMaterial({
+      // Brighter than it would be in the shade.
+      emissive: 0x8c97a3,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+    }),
+    "emissive",
+    AT_NIGHT,
+  ),
   most: 3000,
   seconds: 0.9,
   rise: 0,
@@ -301,12 +309,16 @@ export const powder = new Cloud({
 
 /** Water, thrown up by cars that fall in the sea. */
 export const spray = new Cloud({
-  material: new THREE.MeshLambertMaterial({
-    emissive: 0x6f8590,
-    transparent: true,
-    opacity: 0.7,
-    depthWrite: false,
-  }),
+  material: dimmed(
+    new THREE.MeshLambertMaterial({
+      emissive: 0x6f8590,
+      transparent: true,
+      opacity: 0.7,
+      depthWrite: false,
+    }),
+    "emissive",
+    AT_NIGHT,
+  ),
   most: 600,
   seconds: 1.7,
   rise: 0,

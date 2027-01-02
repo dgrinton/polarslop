@@ -24,6 +24,7 @@ import { showBreak, showStomp } from "./fave.ts";
 import { onLeave } from "./leftovers.ts";
 import { scorch } from "./marks.ts";
 import { onMirror } from "./mirror.ts";
+import { glowsAtNight } from "./night.ts";
 import { objectPerItem } from "./objects.ts";
 import { fire, NOISE, smoke } from "./particles.ts";
 import { createDraped, drape, heightInAir, inFront } from "./drape.ts";
@@ -149,11 +150,14 @@ function questionMark() {
   return texture;
 }
 const pickupGeometry = new THREE.BoxGeometry(1.4, 1.4, 1.4);
-const pickupMaterial = new THREE.MeshStandardMaterial({
-  map: questionMark(),
-  emissive: 0x7a3fe0,
-  emissiveIntensity: 0.35,
-});
+const pickupMaterial = glowsAtNight(
+  new THREE.MeshStandardMaterial({
+    map: questionMark(),
+    emissive: 0x7a3fe0,
+    emissiveIntensity: 0.35,
+  }),
+  0.5,
+);
 
 export const updatePickups = objectPerItem<
   { id: number; x: number; y: number; z: number }

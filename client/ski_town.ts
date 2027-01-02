@@ -34,6 +34,7 @@ import {
   type House,
 } from "./houses.ts";
 import { Kit, seeThrough } from "./kit.ts";
+import { dimmed, lampLit } from "./night.ts";
 import { buildPistes, isOnPiste, updateSkiers } from "./pistes.ts";
 import { camera, NOT_REFLECTED, scene } from "./scene.ts";
 import { buildLifts, isUnderLift, updateLifts } from "./ski_lifts.ts";
@@ -84,7 +85,14 @@ class Signs {
 
   build() {
     return this.#quads.build(
-      seeThrough(new THREE.MeshBasicMaterial({ map: this.#pictures.texture })),
+      // They're lit up, but not as brightly as by the sun.
+      dimmed(
+        seeThrough(
+          new THREE.MeshBasicMaterial({ map: this.#pictures.texture }),
+        ),
+        "color",
+        0.7,
+      ),
     );
   }
 }
@@ -426,7 +434,9 @@ export function buildSkiTown() {
 
   addStreet(solid, glow);
   const moving = [...buildPistes(solid), ...buildLifts(solid, glow)];
-  const frames = solid.build(seeThrough(new THREE.MeshLambertMaterial()));
+  const frames = solid.build(
+    lampLit(seeThrough(new THREE.MeshLambertMaterial())),
+  );
   frames.castShadow = frames.receiveShadow = true;
   const lights = glow.build(seeThrough(new THREE.MeshBasicMaterial()));
   buildings = groups;
