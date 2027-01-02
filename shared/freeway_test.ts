@@ -23,6 +23,7 @@ import {
 import { SIDE_HALF } from "./side_road.ts";
 import { hasFallen, IDLE, isOut, spawnCar, stepCar } from "./sim.ts";
 import {
+  ALL_WALLS,
   besideTrack,
   groundUnder,
   headingAt,
@@ -280,5 +281,30 @@ onFreeway("a quadcopter holds cars back only if they can't jump", () => {
       assert(!hasFallen(racer.car), `${part} over ${gap.at}`);
       assertEquals(progress > gap.at + gap.length, part > 1);
     }
+  }
+});
+
+onFreeway(
+  "the quick way to tell how high the hills are is close enough",
+  () => {
+    const { from, to, groundAt, quickGroundAt } = COUNTRYSIDE;
+    for (let progress = from; progress < to; progress += 7.3) {
+      for (let aside = -60; aside <= 60; aside += 7.7) {
+        const { x, z } = placeAt({ progress, aside });
+        assertAlmostEquals(quickGroundAt(x, z), groundAt(x, z), 0.15);
+      }
+    }
+  },
+);
+
+onFreeway("parapets stop shots however long they are", () => {
+  for (let progress = 0; progress < LAP_LENGTH; progress += 9.7) {
+    if (!parapetsAt(progress).right) continue;
+    const from = placeAt({ progress, aside: 0 });
+    const to = placeAt({ progress, aside: HALF_ROAD + 1 });
+    const [dx, dz] = [to.x - from.x, to.z - from.z];
+    const near = wallAlong(ALL_WALLS, from.x, from.z, dx, dz, from.y);
+    const far = wallAlong(ALL_WALLS, from.x, from.z, dx * 50, dz * 50, from.y);
+    assertAlmostEquals(near, far * 50, 1e-6);
   }
 });

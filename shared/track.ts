@@ -544,22 +544,63 @@ export function nearestOn({ x1, z1, x2, z2 }: Rect, x: number, z: number) {
   };
 }
 
-/** Those that might be crossed on the way, out of the hundreds there are. */
-function onTheWay<T extends Rect>(
-  all: readonly T[],
-  x: number,
-  z: number,
-  dx: number,
-  dz: number,
-) {
-  const middleX = x + dx / 2, middleZ = z + dz / 2;
-  // A bit extra, as rounding mustn't make a difference.
-  const reachX = Math.abs(dx) / 2 + 0.01, reachZ = Math.abs(dz) / 2 + 0.01;
-  return all.filter(({ x1, z1, x2, z2 }) =>
-    Math.abs((x1 + x2) / 2 - middleX) <= reachX + Math.abs(x2 - x1) / 2 &&
-    Math.abs((z1 + z2) / 2 - middleZ) <= reachZ + Math.abs(z2 - z1) / 2
-  );
+/** To look up what's near, the map is split into squares this wide. */
+const SQUARE = 16;
+/** A move over more of them than this is quicker to check against everything. */
+const MOST_SQUARES = 16;
+const keyOf = (i: number, j: number) => i * 1e5 + j;
+/** A bit extra, as rounding mustn't make a difference. */
+const SLACK = 0.01;
+
+/** Finds those that might be crossed on the way, out of the hundreds there are. */
+function createFinder<T extends Rect>(all: readonly T[]) {
+  const squares = new Map<number, T[]>();
+  const squareOf = (v: number) => Math.floor(v / SQUARE);
+  /** The squares that go from one corner to another, and some slack. */
+  const range = (x1: number, z1: number, x2: number, z2: number) =>
+    [
+      squareOf(Math.min(x1, x2) - SLACK),
+      squareOf(Math.max(x1, x2) + SLACK),
+      squareOf(Math.min(z1, z2) - SLACK),
+      squareOf(Math.max(z1, z2) + SLACK),
+    ] as const;
+  for (const one of all) {
+    const [i1, i2, j1, j2] = range(one.x1, one.z1, one.x2, one.z2);
+    for (let i = i1; i <= i2; i++) {
+      for (let j = j1; j <= j2; j++) {
+        const key = keyOf(i, j);
+        const inside = squares.get(key);
+        if (inside) inside.push(one);
+        else squares.set(key, [one]);
+      }
+    }
+  }
+
+  /** Something in several squares can be in there more than once. */
+  return (x: number, z: number, dx: number, dz: number): T[] => {
+    const middleX = x + dx / 2, middleZ = z + dz / 2;
+    const reachX = Math.abs(dx) / 2 + SLACK, reachZ = Math.abs(dz) / 2 + SLACK;
+    const isOnTheWay = ({ x1, z1, x2, z2 }: T) =>
+      Math.abs((x1 + x2) / 2 - middleX) <= reachX + Math.abs(x2 - x1) / 2 &&
+      Math.abs((z1 + z2) / 2 - middleZ) <= reachZ + Math.abs(z2 - z1) / 2;
+    const [i1, i2, j1, j2] = range(x, z, x + dx, z + dz);
+    if (!((i2 - i1 + 1) * (j2 - j1 + 1) <= MOST_SQUARES)) {
+      return all.filter(isOnTheWay);
+    }
+    const found: T[] = [];
+    for (let i = i1; i <= i2; i++) {
+      for (let j = j1; j <= j2; j++) {
+        for (const one of squares.get(keyOf(i, j)) ?? []) {
+          if (isOnTheWay(one)) found.push(one);
+        }
+      }
+    }
+    return found;
+  };
 }
+const rocksOnTheWay = createFinder(ROCKS);
+const fencesOnTheWay = createFinder(FENCES);
+const parapetsOnTheWay = createFinder(PARAPET_LINES);
 
 /**
  * How far something gets along a move of (dx, dz) at some height, before
@@ -577,19 +618,19 @@ export function wallAlong(
   let nearest = Infinity;
   const standing: Rect[] = isOn("mountain")
     ? [
-      ...onTheWay(ROCKS, x, z, dx, dz),
+      ...rocksOnTheWay(x, z, dx, dz),
       ...BUILDING_SIDES.filter(({ top }) => y < top),
       ...[...PLOUGH_SIDES, ...BOULDER_SIDES].filter(({ top }) => y < top),
     ]
     : !isOn("wharf")
     // Missiles come in from outside of it.
-    ? onTheWay(
-      isOn("freeway") ? PARAPET_LINES : icy ? [] : FENCES,
-      x,
-      z,
-      dx,
-      dz,
-    ).filter((f) => y < f.top && isOutwards(f, dx, dz))
+    ? (isOn("freeway")
+      ? parapetsOnTheWay(x, z, dx, dz)
+      : icy
+      ? []
+      : fencesOnTheWay(x, z, dx, dz)).filter((f) =>
+        y < f.top && isOutwards(f, dx, dz)
+      )
     : [
       ...WALL_SIDES.filter((_, i) =>
         isStanding(walls, i) && y < WALL_THINGS[i].height

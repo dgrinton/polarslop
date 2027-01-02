@@ -425,11 +425,13 @@ const ON_STREET: Surface = {
 
 /** The ground out of town, or the street. */
 function landAt(x: number, z: number): Surface {
-  const y = COUNTRYSIDE.groundAt(x, z);
+  const y = COUNTRYSIDE.quickGroundAt(x, z);
   if (y === STREET) return ON_STREET;
   const [dx, dz] = [
-    COUNTRYSIDE.groundAt(x + 0.5, z) - COUNTRYSIDE.groundAt(x - 0.5, z),
-    COUNTRYSIDE.groundAt(x, z + 0.5) - COUNTRYSIDE.groundAt(x, z - 0.5),
+    COUNTRYSIDE.quickGroundAt(x + 0.5, z) -
+    COUNTRYSIDE.quickGroundAt(x - 0.5, z),
+    COUNTRYSIDE.quickGroundAt(x, z + 0.5) -
+    COUNTRYSIDE.quickGroundAt(x, z - 0.5),
   ];
   const up = 1 / Math.sqrt(1 + dx * dx + dz * dz);
   return {
@@ -446,7 +448,7 @@ const LOWEST_LAND = 0.9;
 function hillside(x: number, z: number, { progress }: Beside) {
   if (!COUNTRYSIDE.has(progress)) return null;
   const road = heightAt(progress).y;
-  if (COUNTRYSIDE.groundAt(x, z) < road - LOWEST_LAND) return null;
+  if (COUNTRYSIDE.quickGroundAt(x, z) < road - LOWEST_LAND) return null;
   return landAt(x, z);
 }
 

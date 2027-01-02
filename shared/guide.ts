@@ -168,9 +168,17 @@ export function createGuide(
   });
 
   /** How high the line is, and how much it climbs per metre. */
-  function heightAt(p: number) {
+  function heightAt(p: number): Readonly<{ y: number; slope: number }> {
+    // Cars ask for the same place several times in a row.
+    if (p !== measured.p) measured = { p, height: findHeight(p) };
+    return measured.height;
+  }
+  let measured = { p: NaN, height: { y: 0, slope: 0 } };
+  function findHeight(p: number) {
     if (isFlat) return { y: heights[0].y, slope: 0 };
-    const next = Math.max(0, heights.findIndex(({ at }) => at > p));
+    let next = 0;
+    while (next < heights.length && heights[next].at <= p) next++;
+    if (next === heights.length) next = 0;
     const i = (next + heights.length - 1) % heights.length;
     const { at, y } = heights[i];
     const { gap, slope } = climbs[i];

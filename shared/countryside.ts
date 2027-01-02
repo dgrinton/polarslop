@@ -66,6 +66,9 @@ export const TERRACE = 1.7;
 /** How much of each step is flat. */
 const LEVEL = 0.72;
 
+/** More than there are metres from one side of the map to the other. */
+const CORNERS = 1e5;
+
 const smooth = (from: number, to: number, v: number) => {
   const t = Math.max(0, Math.min(1, (v - from) / (to - from)));
   return t * t * (3 - 2 * t);
@@ -78,12 +81,14 @@ const waves = (x: number, z: number) =>
   0.5 * Math.sin(z * 0.051 + 1.7 * Math.sin(x * 0.027 + 2));
 
 /** How much a place is part of the rice fields, from 0 to 1. */
-export const paddyAt = (x: number, z: number) =>
-  Math.max(
-    ...PADDIES.map((p) =>
-      1 - smooth(p.radius - 14, p.radius, Math.hypot(x - p.x, z - p.z))
-    ),
-  );
+export function paddyAt(x: number, z: number) {
+  let most = 0;
+  for (const p of PADDIES) {
+    const far = Math.sqrt((x - p.x) ** 2 + (z - p.z) ** 2);
+    most = Math.max(most, 1 - smooth(p.radius - 14, p.radius, far));
+  }
+  return most;
+}
 
 export function createCountryside(
   line: ReturnType<typeof createGuide>,
@@ -127,6 +132,28 @@ export function createCountryside(
     const toShrine = Math.hypot(x - SHRINE.x, z - SHRINE.z);
     const { radius } = SHRINE;
     return mix(SHRINE.y, land, smooth(radius, radius + 22, toShrine));
+  }
+
+  /** Of each corner of the squares that were asked about, a metre wide. */
+  const corners = new Map<number, number>();
+  function cornerAt(i: number, j: number) {
+    const key = i * CORNERS + j;
+    let y = corners.get(key);
+    if (y === undefined) corners.set(key, y = hills(i, j));
+    return y;
+  }
+  /**
+   * Nearly the same, but many times faster for things that roll about there, as
+   * they keep asking about the same few squares.
+   */
+  function quickHills(x: number, z: number) {
+    const [i, j] = [Math.floor(x), Math.floor(z)];
+    const [u, v] = [x - i, z - j];
+    return mix(
+      mix(cornerAt(i, j), cornerAt(i + 1, j), u),
+      mix(cornerAt(i, j + 1), cornerAt(i + 1, j + 1), u),
+      v,
+    );
   }
 
   /** From the far side of the verge: whether the land is higher than the road. */
@@ -174,7 +201,10 @@ export function createCountryside(
   ) => (halfAt(progress + 0.5) - halfAt(progress - 0.5));
 
   /** The ground, also below the road. In the city, it's all street. */
-  function groundAt(x: number, z: number) {
+  const groundAt = (x: number, z: number) => groundOn(hills, x, z);
+  /** The same for cars and debris. It's only a few centimetres off. */
+  const quickGroundAt = (x: number, z: number) => groundOn(quickHills, x, z);
+  function groundOn(hills: typeof quickHills, x: number, z: number) {
     if (z > CITY_END) return street;
     const { progress, aside } = line.beside(x, z);
     const out = Math.abs(aside) - halfAt(progress);
@@ -207,5 +237,6 @@ export function createCountryside(
     halfChange,
     bankAt,
     groundAt,
+    quickGroundAt,
   };
 }
