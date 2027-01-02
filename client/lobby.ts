@@ -619,6 +619,8 @@ export function updateLobby(
   difficultyButtons.forEach((button, i) => {
     button.ariaPressed = String(DIFFICULTIES[i] === difficulty);
   });
+  // It's remembered until there are bots again.
+  difficultyEl.parentElement!.hidden = !players.some((p) => p.isBot);
   addEl.disabled = players.length >= MAX_PLAYERS;
   addGuestEl.hidden = hasResults;
   // They can take a bot's place.
