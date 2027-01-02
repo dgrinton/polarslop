@@ -8,6 +8,7 @@ import {
   BLADE,
   BOULDERS_LEFT,
   BOULDERS_RIGHT,
+  CLOCK_TOWER,
   edgesAt,
   FACE_DEPTH,
   landHeight,
@@ -402,6 +403,28 @@ onMountain("the boulders by the drop are solid at their ends too", () => {
       }
     }
   }
+});
+
+onMountain("the clock tower stops cars from every side", () => {
+  const { x, y, z } = CLOCK_TOWER;
+  let hits = 0;
+  for (let way = 0; way < 2 * Math.PI; way += Math.PI / 8) {
+    // Flying at it, above the ground, and tumbling past it lower down.
+    for (const up of [6, 2]) {
+      const [dx, dz] = [Math.sin(way), Math.cos(way)];
+      const car = { ...spawnCar(), x: x - dx * 20, y: y + up, z: z - dz * 20 };
+      [car.heading, car.vx, car.vz] = [way, dx * 30, dz * 30];
+      if (landHeight(car.x, car.z) > car.y) continue; // inside the mountain
+      for (let i = 0; i < 60; i++) {
+        stepCar(car, IDLE);
+        const away = Math.hypot(car.x - x, car.z - z);
+        assert(away > 2.5, `in it from ${way}, ${up} m up`);
+      }
+      hits++;
+    }
+  }
+  assert(hits > 8, `${hits}`);
+  assert(wallAlong(0, x - 20, z, 40, 0, y + 6) < 1);
 });
 
 onMountain("the slope starts right at the edge of the road", () => {

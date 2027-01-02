@@ -750,7 +750,7 @@ export function addHotel(kit: Kit) {
 }
 
 /** How high the middle of the clocks is. */
-export const CLOCK_FACE = 13.3;
+const CLOCK_FACE = 13.3;
 /** A lookout like those on the houses, but much taller, and with clocks. */
 export function addClockTower(kit: Kit) {
   const wall = BOARDS[0];

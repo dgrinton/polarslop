@@ -405,18 +405,56 @@ const BOULDERS = BOULDERS_RIGHT.map(({ progress, length, height }) => {
   const ahead = { x: Math.sin(heading), z: Math.cos(heading) };
   const place = { x, z, right: rightOf(heading), ahead };
   return {
-    ...{ x, y, z, reach: length + BOULDER_DEEP },
+    ...{ x, z, reach: length + BOULDER_DEEP, foot: y - BOULDER_FOOT },
     sides: sidesOf(boulderShape(length), place, y + height),
   };
 });
-/** The sides of those by the drop, which stop shots too. */
-export const BOULDER_SIDES = BOULDERS.flatMap(({ sides }) => sides);
+
+/**
+ * The clock tower is inside the last bend before the hairpin: how far past the
+ * edge, and how far below the road its floor is.
+ */
+const CLOCK = { progress: 922, out: 12, down: 5.3 };
+/** It faces those who come from here. */
+const CLOCK_SEEN = 866;
+/** Where its middle is. Its front is on the left of its heading. */
+export const CLOCK_TOWER = (() => {
+  const { x, y, z, heading } = PASS.at(CLOCK.progress);
+  const right = rightOf(heading);
+  const aside = edgesAt(CLOCK.progress).right.to + CLOCK.out;
+  const at = { x: x + right.x * aside, z: z + right.z * aside };
+  const from = PASS.at(CLOCK_SEEN);
+  const facing = Math.atan2(at.z - from.z, from.x - at.x);
+  return { ...at, y: y - CLOCK.down, heading: facing };
+})();
+/** The tower, and the hall behind it. Heights are above and below the floor. */
+const CLOCK_PARTS = [
+  { front: -2.5, back: 2.5, half: 2.5, top: 17, foot: 11 },
+  { front: 2, back: 14.1, half: 3.6, top: 8, foot: 11 },
+].map(({ front, back, half, top, foot }) => {
+  const { x, y, z, heading } = CLOCK_TOWER;
+  const ahead = { x: Math.sin(heading), z: Math.cos(heading) };
+  const shape = [[front, -half], [back, -half], [back, half], [front, half]];
+  return {
+    ...{ x, z, reach: back + half, foot: y - foot },
+    sides: sidesOf(
+      shape as unknown as Shape,
+      { x, z, right: rightOf(heading), ahead },
+      y + top,
+    ),
+  };
+});
+
+/** What's solid all the way round, on the side of the drop. */
+const BY_DROP = [...BOULDERS, ...CLOCK_PARTS];
+/** The sides of those, which stop shots too. */
+export const BOULDER_SIDES = BY_DROP.flatMap(({ sides }) => sides);
 
 /** The nearest point of one of those, if that's within reach. */
 export function nearestBoulder(x: number, y: number, z: number, reach: number) {
-  for (const { x: bx, y: by, z: bz, reach: far, sides } of BOULDERS) {
+  for (const { x: bx, z: bz, reach: far, foot, sides } of BY_DROP) {
     if (Math.hypot(x - bx, z - bz) > far + reach) continue;
-    if (y >= sides[0].top || y < by - BOULDER_FOOT) continue;
+    if (y >= sides[0].top || y < foot) continue;
     const found = nearestSide(sides, x, z, reach);
     if (!found) continue;
     return {

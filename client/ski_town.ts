@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { rightOf } from "../shared/guide.ts";
 import {
+  CLOCK_TOWER,
   edgesAt,
   frontOf,
   landHeight,
@@ -26,7 +27,6 @@ import {
   addClockTower,
   addHotel,
   addHouse,
-  CLOCK_FACE,
   FLOOR,
   FOOT,
   HOTEL,
@@ -116,13 +116,6 @@ const RIDGE: [x: number, z: number][] = [
   [176, -87],
   [96, -112],
 ];
-/**
- * The clock tower is inside the last bend before the hairpin: how far past the
- * edge, and how high its clocks are above the road, where everyone sees them.
- */
-const CLOCK = { progress: 922, out: 12, up: 8 };
-/** It faces those who come from here. */
-const CLOCK_SEEN = 866;
 
 interface Site {
   position: THREE.Vector3;
@@ -383,15 +376,10 @@ export function buildSkiTown() {
     });
   });
 
-  const tower = beside(
-    CLOCK.progress,
-    edgesAt(CLOCK.progress).right.to + CLOCK.out,
-    CLOCK.up - CLOCK_FACE,
-  );
-  const from = beside(CLOCK_SEEN, 0);
+  const { x: towerX, y: towerY, z: towerZ, heading } = CLOCK_TOWER;
   const clock = {
-    position: tower,
-    heading: Math.atan2(tower.z - from.z, from.x - tower.x),
+    position: new THREE.Vector3(towerX, towerY, towerZ),
+    heading,
   };
   // And where its hall is.
   const [hallX, hallY, hallZ] = placed(clock, [-10, 0, 0]);
