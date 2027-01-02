@@ -187,7 +187,7 @@ deathMissilesEl.addEventListener("change", () => {
 });
 
 const TRACK_LABELS: Record<TrackName, string> = {
-  wharf: "Wharf",
+  wharf: "Polar Slop",
   mountain: "Mountain",
   speedway: "Speedway",
   freeway: "Tokyo freeway",
