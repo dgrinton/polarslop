@@ -329,8 +329,6 @@ function updateViews(alpha: number, dt: number) {
   updateWeapons(game, alpha);
   updateMarker(game, alpha);
   updateTeammates(game, alpha);
-  const hasResults = round?.phase === "over" || round?.phase === "finished";
-  updateReticles(hasResults ? null : game, alpha);
 }
 
 const showStatus = () => updateStatus(game, room, full, teams, goal, rounds);
@@ -423,6 +421,10 @@ function frame(now: number) {
   updateCrowd(dt);
   updateSpeedLines(game, dt);
   updateNames(game, alpha, dt);
+  // Not before the camera has moved, or they'd trail behind the cars, by more in
+  // some frames than in others.
+  const hasResults = round?.phase === "over" || round?.phase === "finished";
+  updateReticles(hasResults ? null : game, alpha);
   updateSound(game, effects, alpha, helicopter, paused);
   updateMusic({
     round,
