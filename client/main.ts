@@ -48,6 +48,7 @@ import { updateHud, updateStatus } from "./hud.ts";
 import { onPress, readControls } from "./input.ts";
 import { connectedPads } from "./gamepad.ts";
 import { updateHelicopter } from "./helicopter.ts";
+import { Inbox } from "./inbox.ts";
 import { updateLights } from "./lights.ts";
 import { enableLobby, type Options, updateLobby } from "./lobby.ts";
 import { flip, setMirrored } from "./mirror.ts";
@@ -83,6 +84,8 @@ let game: Prediction | null = null;
 let ours: Prediction | null = null;
 /** The last we heard of it. */
 let latest: Snapshot | null = null;
+/** What arrived since the last frame. */
+const inbox = new Inbox();
 /** The bots that we watch, while our room is in the lobby. */
 let demo: Demo | null = null;
 let round: Round | null = null;
@@ -120,6 +123,7 @@ function receive(message: ServerMessage) {
     debugEl.hidden = !debug;
     ours = new Prediction(message.id);
     latest = null;
+    inbox.clear();
     if (!demo) {
       game = ours;
       resetCamera();
@@ -128,16 +132,23 @@ function receive(message: ServerMessage) {
     for (let i = 0; i < guests; i++) send({ type: "addGuest" });
   } else if (ours) {
     countUpdate();
-    latest = message;
-    // They've started without us.
-    if (demo && message.round.phase !== "lobby") stopWatching();
-    if (!demo) {
-      ours.receive(message, accumulator / DT);
-      show(message);
-    }
-    if (isNew) setUpRoom(message);
-    isNew = false;
+    inbox.add(message);
   }
+}
+
+/** Once per frame, however many snapshots there were. */
+function catchUp() {
+  const snapshot = inbox.take();
+  if (!snapshot || !ours) return;
+  latest = snapshot;
+  // They've started without us.
+  if (demo && snapshot.round.phase !== "lobby") stopWatching();
+  if (!demo) {
+    ours.receive(snapshot, accumulator / DT);
+    show(snapshot);
+  }
+  if (isNew) setUpRoom(snapshot);
+  isNew = false;
 }
 
 /** If we opened this room, rather than joined someone's, set it up as before. */
@@ -176,6 +187,7 @@ function shareDevices() {
 
 function disconnected() {
   ours = latest = null;
+  inbox.clear();
   // The bots don't need the server.
   if (!demo) clearGame();
 }
@@ -320,6 +332,7 @@ let lastCode = 0;
 let last = performance.now();
 function frame(now: number) {
   const began = performance.now();
+  catchUp();
   // Clamp so a backgrounded tab doesn't fast-forward when it returns.
   const elapsed = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
