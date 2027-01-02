@@ -2,7 +2,7 @@
 // @ts-types="@types/three"
 import * as THREE from "three";
 import { spotOn } from "../shared/body.ts";
-import { MAX_PLAYERS } from "../shared/track.ts";
+import { heightAbove, MAX_PLAYERS } from "../shared/track.ts";
 import {
   CHARGE_TICKS,
   LASER_RADIUS,
@@ -36,7 +36,7 @@ const FULL = 0.4;
 const SHRINKS_FROM = 8;
 /** The glow is this much wider than the beam itself. */
 const GLOW_WIDTH = 1.9;
-/** It burns the road if its far end is no higher than this. */
+/** It burns the road if its far end is no higher than this above it. */
 const BURNS_BELOW = 1.3;
 /** Rings that a shot sends along the beam. */
 const RINGS = 7;
@@ -324,9 +324,8 @@ export function updateLaserCannons(
     shots.set(shooterOf(effect), { shot: effect, age: 0 });
     scatter(effect, game);
     // From a car in the air, it goes over the road.
-    if (effect.toY < BURNS_BELOW) {
-      burnLine(effect, { x: effect.toX, z: effect.toZ });
-    }
+    const end = { x: effect.toX, y: effect.toY, z: effect.toZ };
+    if (heightAbove(end) < BURNS_BELOW) burnLine(effect, end);
   }
   const time = performance.now() / 1000 % 100;
   beams.forEach((beam, id) => {
