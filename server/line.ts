@@ -30,7 +30,9 @@ const SWEEPS = 150;
 /** The part of the grip that bots use in bends, and to slow down. */
 const CORNERING = 0.7;
 /** And on the icy speedway, where drifting wide ends in the sea. */
-const ICY_CORNERING = 0.6;
+const ICY_CORNERING = 0.7;
+/** Its bends are so wide and steady that there's little to go wrong. */
+const SPEEDWAY_CORNERING = 1.3;
 const BRAKING = 0.6;
 /** Nothing is ever braked for harder than this, in m/s². */
 const MOST_BRAKING = 20;
@@ -115,7 +117,11 @@ function findLine(margin: number, lane = 0): Point[] {
       bend: 2 * turn / (apart(a, here) + apart(here, b)),
     };
   });
-  const cornering = isIcy() ? ICY_CORNERING : CORNERING;
+  const cornering = isIcy()
+    ? ICY_CORNERING
+    : trackInUse() === "speedway"
+    ? SPEEDWAY_CORNERING
+    : CORNERING;
   const limits = shape.map(({ bend, heading }, i) => {
     // On a bank, its own weight also pulls a car round.
     const [x, , z] = surfaceAt(line[i].x, line[i].z)?.normal ?? [0, 1, 0];

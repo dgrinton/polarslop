@@ -15,7 +15,7 @@ import {
   type Input,
   isAirborne,
   isStranded,
-  TOP_SPEED,
+  topSpeed,
 } from "../shared/sim.ts";
 import { rightOf } from "../shared/guide.ts";
 import {
@@ -23,6 +23,8 @@ import {
   centreline,
   distanceToBend,
   headingAt,
+  isIcy,
+  isOn,
   isOverRoad,
   LAP_LENGTH,
   progressAt,
@@ -299,9 +301,11 @@ export class Bot {
   ): Input {
     this.#skill = SKILLS[difficulty];
     const plan = this.#plan(racer, pickups, world);
-    if (!this.#skill.isCareful || !isAlive(racer) || world.locked > 0) {
-      return plan;
-    }
+    // The dry speedway has nothing to fall off.
+    const isSafe = isOn("speedway") && !isIcy();
+    if (
+      !this.#skill.isCareful || isSafe || !isAlive(racer) || world.locked > 0
+    ) return plan;
     this.#lookout ??= new Lookout(this.random);
     return this.#lookout.check(
       plan,
@@ -411,7 +415,7 @@ export class Bot {
     const wantedSpeed = turning
       ? TURNING_SPEED
       : pace < 1
-      ? Math.min(most, TOP_SPEED) * pace
+      ? Math.min(most, topSpeed()) * pace
       : most * pace;
     const [pull, damp] = this.#isBackwards
       ? [BACKWARDS_PULL, BACKWARDS_DAMP]

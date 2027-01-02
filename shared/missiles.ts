@@ -1,6 +1,6 @@
 /** Revenge for knocked-out players: lock on to a car, then launch a missile. */
 import { touchesFragile } from "./fragile.ts";
-import { type Car, DT, hasFallen, IDLE, TOP_SPEED } from "./sim.ts";
+import { type Car, DT, hasFallen, IDLE, topSpeed } from "./sim.ts";
 import { rightOf } from "./guide.ts";
 import {
   besideTrack,
@@ -72,7 +72,7 @@ const SINK_SPEED = 15;
  * Missiles always fly at this speed: 5 km/h faster than a car that's flat out.
  * So they only creep up on those, but soon catch anyone who slows down.
  */
-export const MISSILE_SPEED = TOP_SPEED + 5 / 3.6;
+export const missileSpeed = () => topSpeed() + 5 / 3.6;
 /** The tightest they can turn, in metres. The wider, the easier to dodge. */
 const TURNING_CIRCLE = 60;
 /** In the bends they aim for where a car will be, up to this many seconds ahead. */
@@ -214,8 +214,8 @@ function spreadOf(missile: Missile, car: Car) {
   const gap = distanceTo(missile, car);
   const spread = (gap - CLOSED_DISTANCE) / (SPREAD_DISTANCE - CLOSED_DISTANCE);
   // When it's catching up fast, it needs room to turn towards the target.
-  const closing = Math.max(1, MISSILE_SPEED - paceOf(missile, car));
-  const run = gap * MISSILE_SPEED / closing;
+  const closing = Math.max(1, missileSpeed() - paceOf(missile, car));
+  const run = gap * missileSpeed() / closing;
   const room = run ** 2 / (4 * TURNING_CIRCLE * 2 * HALF_WIDTH);
   return Math.max(0, Math.min(1, spread, room));
 }
@@ -234,7 +234,7 @@ function aimFor(missile: Missile, car: Car) {
   const { progress, aside: off } = besideTrack(car.x, car.z);
   // There's room to spare in the bends.
   if (distanceToBend(progress) === 0) {
-    const lead = Math.min(MAX_LEAD, gap / MISSILE_SPEED);
+    const lead = Math.min(MAX_LEAD, gap / missileSpeed());
     return { x: spot.x + car.vx * lead, y, z: spot.z + car.vz * lead };
   }
   const right = rightOf(headingAt(progress));
@@ -274,7 +274,7 @@ function stepMissile(missile: Missile, world: World) {
   const blind = missile.blind > 0;
   if (blind) missile.blind--;
   const car = blind ? undefined : targetOf(missile, world);
-  const step = MISSILE_SPEED * DT;
+  const step = missileSpeed() * DT;
   // When blinded, fly straight on, and level.
   if (!blind) steer(missile, step, world, car);
 

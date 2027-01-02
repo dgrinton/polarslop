@@ -5,7 +5,7 @@ import {
   hasFallen,
   isAirborne,
   isFlipped,
-  TOP_SPEED,
+  topSpeed,
 } from "../shared/sim.ts";
 import { isLaunched, planFlight } from "../shared/quadcopter.ts";
 import { CHARGE_TICKS, isFlaming } from "../shared/weapons.ts";
@@ -328,8 +328,8 @@ function playEngines(
     const sideways = car.vx * Math.cos(car.heading) -
       car.vz * Math.sin(car.heading);
     gearbox.update({
-      speed: ahead / TOP_SPEED,
-      sideways: sideways / TOP_SPEED,
+      speed: ahead / topSpeed(),
+      sideways: sideways / topSpeed(),
       wheelspin: car.wheelspin,
       throttle: input.throttle,
       isFree: game.world.locked > 0 || isAirborne(car) || isFlipped(car) ||

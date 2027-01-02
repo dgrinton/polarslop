@@ -370,7 +370,7 @@ Deno.test("a bot strays from its line while it's off the screen", () => {
   const strayed = (fromLeader: number) => {
     let total = 0, ticks = 0;
     // Always the same luck, and enough of it to even out.
-    for (let seed = 1; seed <= 4; seed++) {
+    for (let seed = 1; seed <= 8; seed++) {
       let last = seed;
       const random = () => (last = last * 48271 % 2147483647) / 2147483647;
       const game = new Game({ minPlayers: Infinity, pickups: false, random });

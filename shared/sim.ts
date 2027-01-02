@@ -60,15 +60,18 @@ export { GRAVITY } from "./body.ts";
 
 export const DT = 1 / 60;
 
-const ACCEL = 15; // forwards or in reverse
 const BRAKE = 20;
 const DRAG = 0.1; // how quickly cars coast to a stop
 /**
  * As fast as the engine takes a car, either way. It fades as it gets there, so
  * that this doesn't depend on drag. The higher FADE, the later it does.
  */
-const MAX_SPEED = 55.5;
 const FADE = 4;
+/** That speed, and how hard the engine pushes, forwards or in reverse. */
+const USUAL_GEARS = { top: 55.5, pull: 15 };
+/** Long ones: faster in the end, at about 260 km/h, but slower to get there. */
+const SPEEDWAY_GEARS = { top: 270 / 3.6, pull: 12 };
+const gears = () => isOn("speedway") ? SPEEDWAY_GEARS : USUAL_GEARS;
 // How well the tyres grip depends on what's under them: see materials.ts.
 /** How much of the grip used by the engine and brakes is lost to cornering. */
 const SHARING = 0.8;
@@ -171,6 +174,8 @@ const WOBBLE_RATE = 7;
  */
 const LEAN = 0.3;
 const WALL_BOUNCE = 0.2;
+/** Scraping along a wall slows cars by this part of how hard they're pressed to it. */
+const WALL_FRICTION = 0.4;
 export const CAR_RADIUS = 1.4;
 // Cars hit each other as two circles, one over each axle.
 export const BUMPER_OFFSET = 0.85;
@@ -216,23 +221,28 @@ export const SUNK_Y = SEA_LEVEL - 8;
 const BURIED_Y = VALLEY - 10;
 
 /** How hard the engine pushes, at some speed in the direction it's pushing. */
-function enginePower(speed: number, boost: number) {
-  const part = Math.max(0, speed / (MAX_SPEED * boost)) ** FADE;
+function enginePower(speed: number, boost: number, { top, pull } = gears()) {
+  const part = Math.max(0, speed / (top * boost)) ** FADE;
   // At the maximum, it's just enough to make up for the drag.
-  const least = DRAG * MAX_SPEED;
-  return boost * Math.max(0, ACCEL + (least - ACCEL) * part);
+  const least = DRAG * top;
+  return boost * Math.max(0, pull + (least - pull) * part);
 }
 
 /** How far a car drives to reach what counts as its top speed, in metres. */
 const RUN_UP = 400;
 /** The speed it has by then, from a standing start. */
-export const TOP_SPEED = (() => {
+function speedAfterRunUp(gears: typeof USUAL_GEARS) {
   let speed = 0;
   for (let driven = 0; driven < RUN_UP; driven += speed * DT) {
-    speed = (speed + enginePower(speed, 1) * DT) * Math.exp(-DRAG * DT);
+    speed = (speed + enginePower(speed, 1, gears) * DT) * Math.exp(-DRAG * DT);
   }
   return speed;
-})();
+}
+/** On every track but the speedway. */
+export const TOP_SPEED = speedAfterRunUp(USUAL_GEARS);
+const SPEEDWAY_SPEED = speedAfterRunUp(SPEEDWAY_GEARS);
+/** On this one. */
+export const topSpeed = () => isOn("speedway") ? SPEEDWAY_SPEED : TOP_SPEED;
 
 /**
  * The part of its weight that the front gains, and the rear loses, when slowing
@@ -876,6 +886,7 @@ function bounceOut(
   const speed = Math.hypot(car.vx, car.vz);
   car.vx += outX * into * (1 + bounce);
   car.vz += outZ * into * (1 + bounce);
+  if (!blade) scrapeAlong(car, outX, outZ, into);
   if (blade === "slide") {
     const up = Math.min(MOST_TIP, TIP_UP * speed);
     car.vy += up;
@@ -909,7 +920,19 @@ function bounceOff(car: Mover, near: { x: number; z: number }) {
   if (into > 0) {
     car.vx -= nx * into * (1 + WALL_BOUNCE);
     car.vz -= nz * into * (1 + WALL_BOUNCE);
+    scrapeAlong(car, nx, nz, into);
   }
+}
+
+/** Slows a car along a wall, given which way that is and how fast it went into it. */
+function scrapeAlong(car: Mover, nx: number, nz: number, into: number) {
+  // Balls roll along it, and blasts should still throw cars over it.
+  if (!isCar(car) || isAirborne(car)) return;
+  const along = car.vx * -nz + car.vz * nx;
+  const lost = Math.sign(along) *
+    Math.min(Math.abs(along), WALL_FRICTION * into * (1 + WALL_BOUNCE));
+  car.vx += nz * lost;
+  car.vz -= nx * lost;
 }
 
 /**

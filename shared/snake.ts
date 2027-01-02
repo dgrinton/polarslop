@@ -15,7 +15,7 @@ import {
   DT,
   hasFallen,
   isAirborne,
-  TOP_SPEED,
+  topSpeed,
 } from "./sim.ts";
 import { rightOf } from "./guide.ts";
 import {
@@ -56,7 +56,7 @@ export const MAX_SNAKES = 8;
 
 /** It's this many times as fast as any car, so that it gets past those it hits. */
 const LEAD = 1.25;
-export const SNAKE_SPEED = LEAD * TOP_SPEED;
+export const snakeSpeed = () => LEAD * topSpeed();
 /** In bends as tight as the wharf's, where everyone is slower. */
 const BEND_SPEED = 32;
 /** So this is how hard it corners, in m/s²: the wider the bend, the faster. */
@@ -216,7 +216,7 @@ function wantedSpeed(world: World, { owner, progress }: Snake) {
   // Cars that catch up have a boost, and mustn't catch their own snake.
   const racer = world.racers.find((r) => r.id === owner);
   const pace = racer && isAlive(racer) ? paceOf(racer.car) : 0;
-  let wanted = Math.max(SNAKE_SPEED, LEAD * pace);
+  let wanted = Math.max(snakeSpeed(), LEAD * pace);
   // Slow down in time for the bends.
   const sight = wanted ** 2 / (2 * SLOW_DOWN);
   for (const { room, radius } of bendsAhead(progress, sight)) {

@@ -16,7 +16,7 @@ import {
   LOCK_LEEWAY,
   LOCK_RADIUS,
   LOCK_TICKS,
-  MISSILE_SPEED,
+  missileSpeed,
 } from "../shared/missiles.ts";
 import {
   BUMPER_RADIUS,
@@ -1362,7 +1362,7 @@ Deno.test("missiles launched together don't overlap", () => {
     const { game, target, drive } = salvo(off, 25);
     const { missiles } = game.world;
     // Until half a second before they hit. By then they may touch.
-    const near = 0.5 * (MISSILE_SPEED - 25);
+    const near = 0.5 * (missileSpeed() - 25);
     while (target.car.z - missiles[0].z > near) {
       for (const [i, a] of missiles.entries()) {
         for (const b of missiles.slice(i + 1)) {
@@ -1579,7 +1579,7 @@ Deno.test("missiles catch any car on a straight that isn't flat out", () => {
       ticks++;
       if (game.world.missiles.length === 0) break;
       const flown = Math.hypot(m.x - x, m.z - z) / DT;
-      assertAlmostEquals(flown, MISSILE_SPEED, 1e-6);
+      assertAlmostEquals(flown, missileSpeed(), 1e-6);
     }
     return a.health < MAX_HEALTH ? ticks : Infinity;
   };

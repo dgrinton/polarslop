@@ -8,7 +8,7 @@ import {
   launchSnake,
   SNAKE_LENGTH,
   SNAKE_RADIUS,
-  SNAKE_SPEED,
+  snakeSpeed,
 } from "./snake.ts";
 import {
   isOverRoad,
@@ -134,7 +134,7 @@ for (const track of TRACK_NAMES) {
 
 Deno.test("the snake is faster than whoever fired it, with any boost", () => {
   const { game, p } = lineUp();
-  const speed = 1.1 * SNAKE_SPEED;
+  const speed = 1.1 * snakeSpeed();
   p.car.vz = speed;
   const snake = release(game, p);
   for (let i = 0; i < 90; i++) {
@@ -159,7 +159,7 @@ Deno.test("the snake stays on the road, lap after lap", () => {
     game.tick();
     assert(snake.age < 60 * 120);
   }
-  assert(fastest >= SNAKE_SPEED - 1e-6);
+  assert(fastest >= snakeSpeed() - 1e-6);
   assertEquals(game.world.snakes, [snake]);
 });
 

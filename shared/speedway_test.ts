@@ -56,7 +56,7 @@ function carAt(progress: number, aside: number, speed: number, turn = 0): Car {
   };
 }
 
-/** Flat out, steering along a lane. */
+/** As fast as cars go elsewhere, steering along a lane. */
 function drive(car: Car, lane: number) {
   const speed = Math.hypot(car.vx, car.vz);
   const { progress } = besideTrack(car.x, car.z);
@@ -67,12 +67,12 @@ function drive(car: Car, lane: number) {
   const steer = 3 * wrap(error) - 0.8 * (car.yawRate - wrap(turn) * speed);
   stepCar(car, {
     ...IDLE,
-    throttle: 1,
+    throttle: speed < TOP_SPEED ? 1 : 0,
     steer: Math.max(-1, Math.min(1, steer)),
   });
 }
 
-onSpeedway("every lane of the speedway can be held flat out", () => {
+onSpeedway("every lane of the speedway can be held at speed", () => {
   for (const lane of LANES) {
     const car = carAt(20, lane, TOP_SPEED * 0.9);
     for (let i = 0; i < 60 * 40; i++) {
@@ -84,6 +84,20 @@ onSpeedway("every lane of the speedway can be held flat out", () => {
       assert(!isFlipped(car));
     }
   }
+});
+
+onSpeedway("riding the wall round a bend is slower than driving it", () => {
+  const speedAfter = (aside: number, steer: number | undefined) => {
+    const car = carAt(LAP_LENGTH / 4, aside, TOP_SPEED);
+    for (let i = 0; i < 60 * 3; i++) {
+      if (steer === undefined) drive(car, aside);
+      else stepCar(car, { ...IDLE, throttle: 1, steer });
+    }
+    return Math.hypot(car.vx, car.vz);
+  };
+  const ridden = speedAfter(HALF_WIDTH - CAR_RADIUS, 0);
+  const driven = speedAfter(0, undefined);
+  assert(ridden < 0.9 * driven, `${ridden} m/s, not ${driven}`);
 });
 
 onSpeedway("the banks are smooth, and steeper in the bends", () => {
