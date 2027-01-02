@@ -51,6 +51,7 @@ import { connectedPads } from "./gamepad.ts";
 import { updateHelicopter } from "./helicopter.ts";
 import { Inbox } from "./inbox.ts";
 import { updateLights } from "./lights.ts";
+import { showLaps } from "./laps.ts";
 import { enableLobby, type Options, updateLobby } from "./lobby.ts";
 import { flip, setMirrored } from "./mirror.ts";
 import { showTrack } from "./mountain.ts";
@@ -170,6 +171,7 @@ function setUpRoom({ round, host, world }: Snapshot) {
 function show(snapshot: Snapshot) {
   ({ round, pickups, host, teams, goal, rounds, paused } = snapshot);
   options = snapshot;
+  showLaps(snapshot);
   shareDevices();
   setMirrored(snapshot.mirror);
   // First, as all the rest depends on it.
@@ -202,6 +204,7 @@ function clearGame() {
   round = null;
   pickups = [];
   paused = false;
+  showLaps(null);
 }
 
 /** Let the bots play by the settings of our room, which stays in the lobby. */

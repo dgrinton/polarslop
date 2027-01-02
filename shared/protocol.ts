@@ -1,4 +1,5 @@
 /** Messages between client and server, as JSON over a WebSocket. */
+import type { BestLap, Laps } from "./laps.ts";
 import { TRACK_NAMES, type TrackName } from "./track.ts";
 import { type Weapon, WEAPON_NAMES } from "./weapons.ts";
 import { MAX_GOAL, MAX_SUDDEN_DEATH, type Rounds } from "./scoring.ts";
@@ -124,6 +125,10 @@ export interface Snapshot {
   start: number;
   /** Weapons waiting on the track. What's inside stays secret. */
   pickups: { id: number; x: number; y: number; z: number }[];
+  /** Lap times of someone who's practising alone. Or else null. */
+  laps: Laps | null;
+  /** In the lobby, the best few for the chosen track, fastest first. */
+  bestLaps: BestLap[];
   /** Effects since the previous snapshot. */
   effects: Effect[];
 }
@@ -180,7 +185,7 @@ function parseGuests(sent: unknown): GuestInput[] | null {
 }
 
 /** On one line, without characters that are invisible or mess up the text. */
-function cleanName(name: string) {
+export function cleanName(name: string) {
   const visible = name.normalize("NFC").replace(/\s+/g, " ")
     .replace(/\p{C}/gu, "").trim();
   return [...visible].slice(0, MAX_NAME_LENGTH).join("").trim();

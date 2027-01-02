@@ -1,8 +1,9 @@
 /**
  * Serves the client and runs the games.
  * Options: --host=0.0.0.0 (to allow other machines), --port=8000,
- * --bots=1 (how many a new room starts with), --debug (let any player reset the
- * game, knock themselves out and so on)
+ * --bots=1 (how many a new room starts with), --laps=data/laps.json (where to
+ * save the best laps, which otherwise last until it stops), --debug (let any
+ * player reset the game, knock themselves out and so on)
  */
 import {
   encode,
@@ -12,6 +13,8 @@ import {
 import { DEFAULT_GOAL, DEFAULT_SUDDEN_DEATH } from "../shared/scoring.ts";
 import { DT } from "../shared/sim.ts";
 import { Game, type Player } from "./game.ts";
+import { keepLaps } from "./lap_file.ts";
+import { BestLaps } from "./laps.ts";
 import { type Room, Rooms } from "./rooms.ts";
 
 const TICKS_PER_SNAPSHOT = 2;
@@ -36,12 +39,19 @@ async function readPage(path: string) {
   return (await Deno.readTextFile(path)).replace("{version}", version);
 }
 
+/** From all rooms. */
+const bestLaps = new BestLaps();
+const lapFile = option("laps", "");
+if (lapFile) await keepLaps(bestLaps, lapFile);
+else console.warn("Lap times won't be saved: that takes --laps=<file>");
+
 const rooms = new Rooms(() => {
   const game = new Game({
     lobby: true,
     goal: DEFAULT_GOAL,
     suddenDeath: DEFAULT_SUDDEN_DEATH,
     debug: Deno.args.includes("--debug"),
+    bestLaps,
   });
   for (let i = 0; i < Number(option("bots", "0")); i++) game.addBot();
   return game;

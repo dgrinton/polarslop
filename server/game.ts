@@ -1,5 +1,6 @@
 /** The authoritative game. Knows nothing about sockets or clocks. */
 import { isStandingStill } from "../shared/fave.ts";
+import type { Laps } from "../shared/laps.ts";
 import {
   type ClientMessage,
   type Difficulty,
@@ -61,6 +62,7 @@ import {
   type World,
 } from "../shared/world.ts";
 import { Bot } from "./bot.ts";
+import { BestLaps, LapTimer } from "./laps.ts";
 import { Pickups } from "./pickups.ts";
 
 /** For players without a name. */
@@ -90,6 +92,9 @@ export const STALEMATE_TICKS = 5 * 60;
 const CLEAR_AROUND_START = 5;
 /** While practicing, cars don't come back closer to others than this. */
 const CLEAR_OF_CARS = 7;
+
+/** How many of the best laps to show in the lobby. */
+const BEST_SHOWN = 3;
 
 const MAX_QUEUE = 30;
 /** Ticks without input before letting go of a player's controls. */
@@ -129,6 +134,8 @@ interface Options {
   random?: () => number;
   /** Let players use the controls that are meant for testing. */
   debug?: boolean;
+  /** Where lap times go. Rooms can share it. */
+  bestLaps?: BestLaps;
 }
 
 export class Game {
@@ -180,6 +187,9 @@ export class Game {
   #testing = false;
   #tick = 0;
   #effects: Effect[] = [];
+  /** Only while someone is practising alone. */
+  #timer: LapTimer | null = null;
+  readonly #bestLaps: BestLaps;
   readonly debug: boolean;
   readonly #botsOnly: boolean;
   readonly #minPlayers: number;
@@ -198,12 +208,14 @@ export class Game {
       changeWalls = true,
       random = Math.random,
       debug = false,
+      bestLaps = new BestLaps(),
     }: Options = {},
   ) {
     this.round = { phase: lobby ? "lobby" : "waiting", winner: null };
     this.goal = goal;
     this.rounds = { number: 0, suddenDeath };
     this.debug = debug;
+    this.#bestLaps = bestLaps;
     this.#botsOnly = botsOnly;
     this.#minPlayers = minPlayers;
     this.#changeWalls = changeWalls;
@@ -477,12 +489,56 @@ export class Game {
     if (this.#isStopped) {
       for (const p of this.players) p.input = { ...IDLE };
     }
-    this.#effects.push(...stepWorld(this.world));
+    const effects = stepWorld(this.world);
+    this.#effects.push(...effects);
     if (this.round.phase === "playing") this.#dropStragglers();
     this.#pickups?.tick(this.players);
+    this.#timeLap(effects.length > 0);
     // The camera follows the leader too, so this is where everyone's looking.
     const first = leaderOf(this.world);
     if (first) this.#front = progressAt(first.car.x, first.car.z);
+  }
+
+  /** Bots or other people could be in the way, or give a push. */
+  #timeLap(hadEffects: boolean) {
+    const [racer] = this.players;
+    const isAlone = this.players.length === 1 && !racer.isBot;
+    if (this.round.phase !== "waiting" || !isAlone) {
+      this.#timer = null;
+      return;
+    }
+    this.#timer ??= new LapTimer();
+    const time = this.#timer.tick(racer, this.start, hadEffects);
+    if (time === null || !this.#hasUsualCars) return;
+    const { track, icy } = this.world;
+    this.#bestLaps.add(track, icy, racer.name, time);
+  }
+
+  /**
+   * Small ones have more room. Mirroring doesn't matter for lap times, and
+   * neither do the other rules, as laps with weapons don't count.
+   */
+  get #hasUsualCars() {
+    return this.world.rules.size === USUAL_RULES.size;
+  }
+
+  /** To show to whoever is practising alone. */
+  get laps(): Laps | null {
+    if (!this.#timer) return null;
+    const { current, spoiled, last, best } = this.#timer;
+    const isSaved = this.#hasUsualCars;
+    const { track, icy } = this.world;
+    const saved = isSaved ? this.#bestLaps.of(track, icy) : [];
+    // From before, if that was better.
+    const before = saved.find(({ name }) => name === this.players[0]?.name);
+    return {
+      current,
+      spoiled,
+      last,
+      best: before ? Math.min(before.ticks, best ?? Infinity) : best,
+      record: saved[0] ?? null,
+      isSaved,
+    };
   }
 
   /** Move everyone to another track. */
@@ -795,7 +851,10 @@ export class Game {
     const effects = this.#effects;
     this.#effects = [];
     const { round, goal, rounds, mirror, teams, start, pickups } = this;
-    const { endWalls, difficulty, banned } = this;
+    const { endWalls, difficulty, banned, laps } = this;
+    const bestLaps = round.phase === "lobby"
+      ? this.#bestLaps.of(world.track, world.icy).slice(0, BEST_SHOWN)
+      : [];
     const host = this.host?.id ?? -1;
     return this.players.map((p) => [
       p,
@@ -815,6 +874,8 @@ export class Game {
         teams,
         start,
         pickups,
+        laps,
+        bestLaps,
         effects,
       },
     ]);

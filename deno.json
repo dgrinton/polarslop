@@ -3,9 +3,9 @@
     "version": "deno run --allow-run=git --allow-write=client/dist server/version.ts",
     "bundle": "deno bundle --platform=browser -o client/dist/main.js client/main.ts",
     "build": "deno task version && deno task bundle",
-    "dev": "deno task version --watch & deno task bundle --watch & deno run --allow-net --allow-read=client --watch server/main.ts --debug",
+    "dev": "deno task version --watch & deno task bundle --watch & deno run --allow-net --allow-read=client,data --allow-write=data --watch server/main.ts --debug --laps=data/laps.json",
     "check": "deno check client server shared",
-    "test": "deno test shared server client"
+    "test": "deno test --allow-read --allow-write shared server client"
   },
   "imports": {
     "three": "npm:three@0.188.0",

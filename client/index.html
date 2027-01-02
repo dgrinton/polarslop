@@ -47,6 +47,14 @@
       opacity: 0.45;
       text-decoration: line-through;
     }
+    #laps {
+      top: 64px;
+      left: auto;
+      right: 20px;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      white-space: pre-line;
+    }
     #version {
       bottom: 3px;
       font-size: 11px;
@@ -338,6 +346,20 @@
       bottom: 5px;
       color: #fff;
       text-shadow: 0 1px 4px #000c;
+    }
+    #lobby #best-laps h3 {
+      font-size: 15px;
+    }
+    #best-laps-list {
+      margin: 4px 0 0;
+      padding: 0;
+      list-style: none;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    #best-laps-list li {
+      display: flex;
+      justify-content: space-between;
     }
     #lobby .row[hidden] {
       display: none;
@@ -759,6 +781,13 @@
     .touch #status {
       font-size: 12px;
     }
+    .touch #laps {
+      top: 56px;
+      font-size: 12px;
+    }
+    .touch.menu-open #laps {
+      display: none;
+    }
     .touch #hint {
       left: 180px;
       right: 280px;
@@ -1104,6 +1133,10 @@
           <input id="icy" type="checkbox"></label>
         <label class="row host-only">Mirror mode
           <input id="mirror" type="checkbox"></label>
+        <div id="best-laps" hidden>
+          <h3>Best laps</h3>
+          <ol id="best-laps-list"></ol>
+        </div>
       </div>
     </div>
     <div id="volume-row">
@@ -1135,6 +1168,7 @@
       </div>
     </div>
     <div id="status" class="hud"></div>
+    <div id="laps" class="hud" hidden></div>
     <div id="performance" class="hud" hidden></div>
     <div id="banner"></div>
     <div id="hint"></div>

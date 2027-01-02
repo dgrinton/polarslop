@@ -77,6 +77,14 @@ or 8 if there are none. You can fire missiles at them, like those who are out,
 but without waiting 5 seconds between them. With just one bot, it laps the track
 alone, without weapons or rounds.
 
+Practising alone, without bots, your laps are timed from the start line, and the
+best ones for each track are kept. A lap doesn't count if you fall off, cut
+across the grass of the speedway, go back over the line or use a weapon. After
+any of those, the next one starts at the line. Having a weapon is fine, except
+for a quadcopter, which works by itself. Laps in mirror mode count like any other,
+and the icy speedway has a list of its own. Only cars of the usual size get on the
+lists. The three best are in the lobby, below the tracks.
+
 |           | Keyboard          | Controller         | Phone          |
 | --------- | ----------------- | ------------------ | -------------- |
 | Drive     | WASD or arrows    | Stick and triggers | ◀, ▶ and Brake |
@@ -147,8 +155,13 @@ The version is at the bottom left: the number of commits, and the last one.
 
 ```
 deno task build
-deno run --allow-net --allow-read=client server/main.ts --host=0.0.0.0
+deno run --allow-net --allow-read=client,data --allow-write=data server/main.ts --host=0.0.0.0 --laps=data/laps.json
 ```
+
+The best laps are saved in the file after `--laps`, and Deno has to be allowed to
+read and write its folder. Without either, it says so when it starts, and forgets
+them when it stops. If you replace the whole folder of the game for a new version, keep that
+file somewhere else. To start the lists again, stop the server and delete it.
 
 To play together, enter the same room name, or share the address once you're in:
 it has the room in it, like `/?room=frosty-seal`. A room closes when the last
