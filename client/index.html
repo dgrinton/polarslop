@@ -61,7 +61,8 @@
       gap: 8px;
       color: #fff;
       font: 14px/1.5 system-ui, sans-serif;
-      text-shadow: 0 1px 3px #000a;
+      /* Readable on the white of a flash, too. */
+      text-shadow: 0 0 2px #000, 0 1px 4px #000;
     }
     #volume-row label {
       display: flex;
@@ -220,6 +221,10 @@
     }
     #help {
       top: 16px;
+    }
+    /* Keeps our own name, which is above the others, below the menus. */
+    #names {
+      isolation: isolate;
     }
     #names div {
       position: fixed;
@@ -1022,6 +1027,27 @@
       <a id="back" href="../" hidden>Back to the bucket</a>
     </form>
     <div id="turn-phone">Turn your phone sideways</div>
+    <!-- What comes later is drawn on top. The flash hides the names and sights,
+    but not the menus. -->
+    <div id="names"></div>
+    <div id="touch">
+      <div id="touch-steer">
+        <div id="touch-left">
+          <svg viewBox="-10 -10 20 20">
+            <path d="M4 -7 L-6 0 L4 7 Z" />
+          </svg>
+        </div>
+        <div id="touch-right">
+          <svg viewBox="-10 -10 20 20">
+            <path d="M-4 -7 L6 0 L-4 7 Z" />
+          </svg>
+        </div>
+      </div>
+      <div id="touch-brake">Brake</div>
+      <div id="touch-fire">Fire</div>
+    </div>
+    <div id="reticles"></div>
+    <div id="flash"></div>
     <div id="lobby" hidden>
       <div id="lobby-main" class="lobby-panel">
         <h2 id="lobby-title"></h2>
@@ -1088,25 +1114,6 @@
       <label>Volume
         <input id="volume" type="range" min="0" max="100" value="100"></label>
     </div>
-    <div id="names"></div>
-    <div id="touch">
-      <div id="touch-steer">
-        <div id="touch-left">
-          <svg viewBox="-10 -10 20 20">
-            <path d="M4 -7 L-6 0 L4 7 Z" />
-          </svg>
-        </div>
-        <div id="touch-right">
-          <svg viewBox="-10 -10 20 20">
-            <path d="M-4 -7 L6 0 L-4 7 Z" />
-          </svg>
-        </div>
-      </div>
-      <div id="touch-brake">Brake</div>
-      <div id="touch-fire">Fire</div>
-    </div>
-    <div id="reticles"></div>
-    <div id="flash"></div>
     <div id="help" class="hud">
       <div class="playing-only">
         <div
